@@ -167,4 +167,30 @@ describe('CampaignEngine Stage Progression', () => {
     expect(engine.currentStage).toBe(2);
     expect(onStageAdvance).toHaveBeenCalledWith(2, expect.any(Array));
   });
+
+  it('fires bonus completion callbacks, low-hull squad comms, and performance metrics', () => {
+    const onBonusCompleted = vi.fn();
+    const onTransmission = vi.fn();
+    const onMissionSuccess = vi.fn();
+    const engine = new CampaignEngine(CAMPAIGN_MISSIONS[1], {
+      onBonusCompleted,
+      onTransmission,
+      onMissionSuccess,
+    });
+
+    // Op 2 Stage 1 optional bonus is at [-58, 62]
+    engine.update(1, -58, 62, 0.85);
+    expect(onBonusCompleted).toHaveBeenCalledTimes(1);
+    expect(engine.currentStage).toBe(1); // Bonus never advances stage early
+
+    // Dip hull below 35% -> triggers Doc low-hull radio alert once
+    engine.update(1, 0, 0, 0.28);
+    const lowHullCall = onTransmission.mock.calls.find((c) => c[0].id === 't_squad_low_hull');
+    expect(lowHullCall).toBeDefined();
+
+    const perf = engine.getPerformance();
+    expect(perf.bonusCompleted).toBe(1);
+    expect(perf.bonusTotal).toBe(1);
+    expect(perf.hullRemainingPct).toBe(28);
+  });
 });

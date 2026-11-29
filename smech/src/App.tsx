@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Menu from './components/Menu';
 import GameView from './components/GameView';
 import GameOver from './components/GameOver';
@@ -6,6 +6,7 @@ import CampaignMap from './components/CampaignMap';
 import CampaignDebrief from './components/CampaignDebrief';
 import MechBuilder from './components/MechBuilder';
 import { AudioManager } from './game/audio';
+import { SoundtrackDirector } from './game/soundtrack';
 import { randomSeedCode } from './game/world';
 import { loadSettings, saveSettings, type Settings } from './game/settings';
 import { loadRecords, submitRecord } from './game/records';
@@ -20,10 +21,12 @@ import {
 } from './game/garage';
 import {
   completeCampaignMission,
+  computeMissionPayout,
   loadCampaign,
   saveCampaign,
   type CampaignMission,
   type CampaignState,
+  type MissionPerformance,
   type SalvageItem,
 } from './game/campaign';
 import type { ControlMode, GameStats, VehicleType } from './game/types';
@@ -45,6 +48,7 @@ export default function App() {
   const [campaign, setCampaign] = useState<CampaignState>(() => loadCampaign());
   const [campaignMission, setCampaignMission] = useState<CampaignMission | null>(null);
   const [debriefMission, setDebriefMission] = useState<CampaignMission | null>(null);
+  const [debriefPerformance, setDebriefPerformance] = useState<MissionPerformance | null>(null);
 
   // The built configuration must keep a stable identity: the simulation
   // rebuilds itself whenever it changes, and a fresh object every render
@@ -54,6 +58,8 @@ export default function App() {
   // into state (only for rendering) — never read a ref during render.
   const audioRef = useRef<AudioManager | null>(null);
   const [audio, setAudio] = useState<AudioManager | null>(null);
+  const soundtrackRef = useRef<SoundtrackDirector | null>(null);
+  const [soundtrack, setSoundtrack] = useState<SoundtrackDirector | null>(null);
 
   const ensureAudio = useCallback((): AudioManager => {
     if (!audioRef.current) {
@@ -67,8 +73,38 @@ export default function App() {
     return manager;
   }, [settings]);
 
+  const ensureSoundtrack = useCallback((): SoundtrackDirector => {
+    if (!soundtrackRef.current) {
+      soundtrackRef.current = new SoundtrackDirector();
+      setSoundtrack(soundtrackRef.current);
+    }
+    const director = soundtrackRef.current;
+    director.setVolume(settings.music);
+    director.setMuted(settings.music <= 0.001);
+    void director.start();
+    return director;
+  }, [settings.music]);
+
+  useEffect(() => {
+    const director = soundtrackRef.current;
+    if (!director) return;
+    if (screen === 'menu' || screen === 'campaign' || screen === 'forge') {
+      director.setMood('hangar');
+    } else if (screen === 'debrief') {
+      director.setMood('victory');
+    }
+  }, [screen]);
+
+  useEffect(() => {
+    return () => {
+      soundtrackRef.current?.dispose();
+    };
+  }, []);
+
   const start = useCallback((v: VehicleType, c: ControlMode, sd: string) => {
     ensureAudio();
+    const director = ensureSoundtrack();
+    director.setMood('patrol');
     setCampaignMission(null);
     setVehicle(v);
     setControls(c);
@@ -76,32 +112,39 @@ export default function App() {
     setStats(null);
     setSession((s) => s + 1);
     setScreen('playing');
-  }, [ensureAudio]);
+  }, [ensureAudio, ensureSoundtrack]);
 
   const startCampaignMission = useCallback((mission: CampaignMission) => {
     ensureAudio();
+    const director = ensureSoundtrack();
+    director.setMood('patrol');
     const frame = frameOf(garage.equipped);
     setVehicle(frame);
-    setControls('arcade');
     setSeed(mission.seed);
     setCampaignMission(mission);
     setStats(null);
     setSession((s) => s + 1);
     setScreen('playing');
-  }, [ensureAudio, garage.equipped]);
+  }, [ensureAudio, ensureSoundtrack, garage.equipped]);
 
-  const handleCampaignVictory = useCallback((mission: CampaignMission) => {
+  const handleCampaignVictory = useCallback((mission: CampaignMission, performance?: MissionPerformance) => {
     setDebriefMission(mission);
+    setDebriefPerformance(performance ?? null);
     setScreen('debrief');
   }, []);
 
   const handleConfirmDebrief = useCallback((chosenSalvage?: SalvageItem) => {
     if (debriefMission) {
-      const updatedCampaign = completeCampaignMission(campaign, debriefMission.id, chosenSalvage);
+      const updatedCampaign = completeCampaignMission(campaign, debriefMission.id, chosenSalvage, debriefPerformance);
       setCampaign(updatedCampaign);
       saveCampaign(updatedCampaign);
-      const bonusScrap = chosenSalvage?.kind === 'scrap' ? chosenSalvage.value : 0;
-      const totalCreditsEarned = debriefMission.rewards.credits + bonusScrap;
+      const payout = computeMissionPayout(debriefMission, debriefPerformance);
+      const bonusScrap = !chosenSalvage
+        ? 0
+        : chosenSalvage.kind === 'scrap'
+          ? chosenSalvage.value
+          : Math.floor(chosenSalvage.value * 0.5);
+      const totalCreditsEarned = payout.totalCredits + bonusScrap;
       setGarage((current) => {
         const nextGarage = grantCredits(current, totalCreditsEarned);
         saveGarage(nextGarage);
@@ -109,15 +152,18 @@ export default function App() {
       });
     }
     setDebriefMission(null);
+    setDebriefPerformance(null);
     setCampaignMission(null);
     setScreen('campaign');
-  }, [campaign, debriefMission]);
+  }, [campaign, debriefMission, debriefPerformance]);
 
   const updateSettings = useCallback((next: Settings) => {
     setSettings(next);
     saveSettings(next);
     audioRef.current?.setVolume(next.volume);
     audioRef.current?.setMusicVolume(next.music);
+    soundtrackRef.current?.setVolume(next.music);
+    soundtrackRef.current?.setMuted(next.music <= 0.001);
   }, []);
 
   const bankLoot = useCallback((amount: number) => {
@@ -156,6 +202,8 @@ export default function App() {
       <CampaignMap
         campaign={campaign}
         garage={garage}
+        controls={controls}
+        onControlsChange={setControls}
         onUpdateCampaign={(next) => {
           setCampaign(next);
           saveCampaign(next);
@@ -200,13 +248,15 @@ export default function App() {
           onGameOver={handleGameOver}
           onAbort={() => setScreen(campaignMission ? 'campaign' : 'menu')}
           campaignMission={campaignMission}
+          pilotSkills={campaignMission ? campaign.skills : undefined}
           onCampaignVictory={handleCampaignVictory}
-          soundtrack={null}
+          soundtrack={soundtrack}
         />
       )}
       {screen === 'debrief' && debriefMission && (
         <CampaignDebrief
           mission={debriefMission}
+          performance={debriefPerformance}
           onConfirmDebrief={handleConfirmDebrief}
         />
       )}

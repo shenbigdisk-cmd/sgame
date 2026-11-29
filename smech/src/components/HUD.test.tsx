@@ -467,4 +467,23 @@ describe('floating radar and additional weapons', () => {
     const threatened = renderHud({ weapons, priOverheat: true, lockWarning: 1 });
     expect(threatened.querySelector('.cp-notice')?.textContent).toContain('Sniper lock');
   });
+
+  it('shows pre-overheat arcs, slim reactor bar, and killstreak pill without adding text to the sight', () => {
+    const hot = renderHud({
+      priIsHeat: true,
+      priHeat: 0.65,
+      secIsHeat: true,
+      secHeat: 0.85,
+      power: 45,
+      powerMax: 90,
+      streak: 4,
+      streakAge: 1.2,
+    });
+    expect(hot.querySelector('.cp-heat-arc--pri')).not.toBeNull();
+    expect(hot.querySelector('.cp-heat-arc--sec')).not.toBeNull();
+    expect(hot.querySelector('.cp-reticle')?.textContent).toBe('');
+    expect(hot.querySelectorAll('.cp-meter')).toHaveLength(2);
+    expect(hot.querySelector('.cp-reactor')?.getAttribute('aria-valuenow')).toBe('45');
+    expect(hot.querySelector('.cp-streak')?.textContent).toBe('×4 STREAK');
+  });
 });

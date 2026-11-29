@@ -626,14 +626,48 @@ export class AudioManager {
     this.T(d, { type: 'sawtooth', f0: 520, f1: 380, dur: 0.3, gain: 0.07, delay: 0.38 });
   }
 
+  private lastShellClink = 0;
+
   /** `weight` scales the footfall: ~0.7 for light mechs up to 1.6 for heavies. */
-  playFootstep(weight = 1) {
+  playFootstep(weight = 1, surface: 'ground' | 'water' | 'metal' = 'ground') {
     const d = this.route(0, 0.18);
     const w = clamp(weight, 0.5, 2);
     this.T(d, { type: 'sine', f0: 72 / w, f1: 28, dur: 0.14 * w, gain: 0.5 * Math.min(1.2, w) });
     this.N(d, { dur: 0.16, type: 'lowpass', f0: 320 / Math.sqrt(w), f1: 55, gain: 0.45 });
-    this.T(d, { type: 'square', f0: rr(280, 360), f1: 200, dur: 0.035, gain: 0.04, delay: 0.02 });
-    this.N(d, { dur: 0.14, type: 'highpass', f0: 4500, gain: 0.03, delay: 0.05 });
+    if (surface === 'water') {
+      // Heavy wading water splash & foam hiss
+      this.N(d, { dur: 0.28, type: 'bandpass', f0: rr(900, 1400), f1: 360, q: 1.1, gain: 0.36 });
+      this.N(d, { dur: 0.22, type: 'highpass', f0: 2600, gain: 0.14, delay: 0.03 });
+    } else if (surface === 'metal') {
+      // Hollow metallic deck/bridge clang
+      const f = rr(185, 240);
+      this.T(d, { type: 'triangle', f0: f, f1: f * 0.78, dur: 0.14, gain: 0.16 });
+      this.T(d, { type: 'sine', f0: f * 2.74, f1: f * 2.5, dur: 0.09, gain: 0.07, delay: 0.01 });
+      this.N(d, { dur: 0.08, type: 'bandpass', f0: 1600, q: 3.5, gain: 0.12 });
+    } else {
+      this.T(d, { type: 'square', f0: rr(280, 360), f1: 200, dur: 0.035, gain: 0.04, delay: 0.02 });
+      this.N(d, { dur: 0.14, type: 'highpass', f0: 4500, gain: 0.03, delay: 0.05 });
+    }
+  }
+
+  /** Crisp metallic clink when an ejected brass shell casing bounces on terrain. */
+  playShellBounce() {
+    const now = this.ctx.currentTime;
+    if (now - this.lastShellClink < 0.055) return;
+    this.lastShellClink = now;
+    const d = this.route(rr(-0.35, 0.35), 0.11);
+    const f = rr(3100, 4400);
+    this.T(d, { type: 'sine', f0: f, f1: f * 0.94, dur: 0.045, gain: 0.14 });
+    this.T(d, { type: 'triangle', f0: f * 1.48, f1: f * 1.38, dur: 0.032, gain: 0.09, delay: 0.008 });
+  }
+
+  /** Distant rolling storm thunder triggered by sky lightning flashes. */
+  playThunder(intensity = 0.8) {
+    const d = this.route(rr(-0.6, 0.6), clamp(intensity * 0.38, 0.12, 0.42));
+    const delay = rr(0.35, 0.95);
+    this.N(d, { dur: 1.9, type: 'lowpass', f0: 420, f1: 68, q: 0.9, gain: 0.52, delay });
+    this.N(d, { dur: 2.8, type: 'lowpass', f0: 145, f1: 42, gain: 0.46, delay: delay + 0.18 });
+    this.T(d, { type: 'sine', f0: 54, f1: 24, dur: 1.4, gain: 0.28, delay: delay + 0.08 });
   }
 
   // ---------------------------------------------------------------------------

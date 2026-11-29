@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
 import { Game } from '../game/engine';
 import type { AudioManager } from '../game/audio';
 import type { ControlMode, GameStats, HudState, VehicleType } from '../game/types';
 import type { Settings } from '../game/settings';
-import type { CampaignMission, CampaignObjective, RadioTransmission } from '../game/campaign';
+import type { CampaignMission, CampaignObjective, MissionPerformance, RadioTransmission } from '../game/campaign';
+import type { PilotSkillRanks } from '../game/pilotSkills';
 import { CampaignEngine } from '../game/campaignEngine';
 import { CampaignWorldManager, type ObjectiveWaypoint } from '../game/campaignWorld';
+import { heightAt } from '../game/world';
 import type { SoundtrackDirector } from '../game/soundtrack';
 import HUD from './HUD';
 import CampaignHUD from './CampaignHUD';
@@ -32,7 +35,8 @@ interface Props {
   onGameOver: (s: GameStats) => void;
   onAbort: () => void;
   campaignMission?: CampaignMission | null;
-  onCampaignVictory?: (mission: CampaignMission) => void;
+  pilotSkills?: PilotSkillRanks;
+  onCampaignVictory?: (mission: CampaignMission, performance?: MissionPerformance) => void;
   soundtrack?: SoundtrackDirector | null;
 }
 
@@ -56,6 +60,7 @@ export default function GameView({
   onGameOver,
   onAbort,
   campaignMission,
+  pilotSkills,
   onCampaignVictory,
   soundtrack,
 }: Props) {
@@ -71,10 +76,12 @@ export default function GameView({
   // Campaign objective and radio comms state
   const campaignEngineRef = useRef<CampaignEngine | null>(null);
   const worldManagerRef = useRef<CampaignWorldManager | null>(null);
-  const prevKillsRef = useRef(0);
   const lastSoundtrackUpdateRef = useRef(0);
   const lastWaypointUpdateRef = useRef(0);
+  const lastCampaignTickRef = useRef(0);
+  const pausedRef = useRef(true);
   const soundtrackRef = useRef(soundtrack);
+  const pilotSkillsRef = useRef(pilotSkills);
   const [objectives, setObjectives] = useState<CampaignObjective[]>(() =>
     campaignMission ? campaignMission.objectives.map((o) => ({ ...o })) : [],
   );
@@ -89,27 +96,51 @@ export default function GameView({
   }, [soundtrack]);
 
   useEffect(() => {
+    pilotSkillsRef.current = pilotSkills;
+  }, [pilotSkills]);
+
+  useEffect(() => {
     if (!campaignMission) return;
     const engine = new CampaignEngine(campaignMission, {
-      onTransmission: (t) => setActiveTransmission(t),
+      onTransmission: (t) => {
+        setActiveTransmission(t);
+        audio.playBeacon?.(0);
+      },
       onObjectiveUpdate: () => {
         setObjectives([...engine.objectives]);
         setCampaignStage(engine.currentStage);
+      },
+      onBonusCompleted: (obj) => {
+        audio.playUpgrade?.();
+        gameRef.current?.announceBanner('BONUS OBJECTIVE SECURED', `${obj.title.toUpperCase()} · +25% PAY`);
       },
       onStageAdvance: (stage, newSpawns) => {
         setObjectives([...engine.objectives]);
         setCampaignStage(stage);
         extractionReadyRef.current = engine.extractionReady;
         setExtractionReady(engine.extractionReady);
+        audio.playWaveClear?.();
         const g = gameRef.current;
         if (g) {
+          const nextPrimary = engine.objectives.find((o) => o.stage === stage && !o.optional);
+          g.announceBanner(
+            engine.extractionReady
+              ? 'ALL TARGETS SECURED — EXTRACT'
+              : `STAGE ${stage} // ${(nextPrimary?.title || 'NEW ORDERS').toUpperCase()}`,
+          );
+          // Allied resupply drop between combat stages
+          if (!engine.extractionReady && stage >= 2) {
+            const px = g.playerPos.x + (Math.random() - 0.5) * 26;
+            const pz = g.playerPos.z + (Math.random() - 0.5) * 26;
+            g.callAlliedResupply(px, pz, stage === 2 ? 'repair' : 'shield', 'OVERLORD — FIELD RESUPPLY POD INBOUND');
+          }
           for (const s of newSpawns) {
-            g.spawnTacticalEnemy(s.kind, s.pos[0], s.pos[1], s.boss, false);
+            g.spawnTacticalEnemy(s.kind, s.pos[0], s.pos[1], s.boss, false, s.name);
           }
         }
       },
-      onMissionSuccess: () => {
-        onCampaignVictory?.(campaignMission);
+      onMissionSuccess: (perf) => {
+        onCampaignVictory?.(campaignMission, perf);
       },
     });
     campaignEngineRef.current = engine;
@@ -117,8 +148,8 @@ export default function GameView({
     setCampaignStage(engine.currentStage);
     extractionReadyRef.current = engine.extractionReady;
     setExtractionReady(engine.extractionReady);
-    prevKillsRef.current = 0;
-  }, [campaignMission, onCampaignVictory]);
+    lastCampaignTickRef.current = 0;
+  }, [campaignMission, onCampaignVictory, audio]);
 
   // A failure while building the simulation (no WebGL, corrupt sector, ...)
   // happens inside a timer callback, so it never reaches the error boundary on
@@ -153,6 +184,9 @@ export default function GameView({
           audio,
           settings: settingsRef.current,
           campaignMode: Boolean(campaignMission),
+          pilotSkills: pilotSkillsRef.current,
+          externalMusic: Boolean(soundtrackRef.current),
+          onMusicToggle: (on) => soundtrackRef.current?.setMuted(!on),
           onEnemyKilled: (e) => {
             campaignEngineRef.current?.onEnemyKilled(e.kind, e.pos, e.boss);
           },
@@ -182,20 +216,32 @@ export default function GameView({
             }
 
             if (engine && g) {
+              const realDt =
+                !pausedRef.current && nextHud.alive && lastCampaignTickRef.current > 0
+                  ? Math.min(0.1, Math.max(0, (now - lastCampaignTickRef.current) / 1000))
+                  : 0;
+              lastCampaignTickRef.current = !pausedRef.current && nextHud.alive ? now : 0;
+
               const hpRatio = nextHud.maxHp > 0 ? nextHud.hp / nextHud.maxHp : 1;
-              engine.update(0.05, g.playerPos.x, g.playerPos.z, hpRatio);
+              if (realDt > 0) {
+                engine.update(realDt, g.playerPos.x, g.playerPos.z, hpRatio);
+              }
               if (engine.extractionReady !== extractionReadyRef.current) {
                 extractionReadyRef.current = engine.extractionReady;
                 setExtractionReady(engine.extractionReady);
               }
 
               if (worldManagerRef.current) {
-                worldManagerRef.current.update(
-                  0.05,
-                  g.playerPos.x,
-                  g.playerPos.z,
-                  engine.extractionReady,
-                );
+                if (realDt > 0) {
+                  worldManagerRef.current.update(
+                    realDt,
+                    g.playerPos.x,
+                    g.playerPos.z,
+                    engine.extractionReady,
+                    engine.currentStage,
+                    engine.objectives,
+                  );
+                }
 
                 if (now - lastWaypointUpdateRef.current > 200) {
                   lastWaypointUpdateRef.current = now;
@@ -215,6 +261,8 @@ export default function GameView({
           onLoot,
           onGameOver: (st) => onGameOverRef.current(st),
           onPause: (p) => {
+            pausedRef.current = p;
+            if (p) lastCampaignTickRef.current = 0;
             setPaused(p);
             if (!p) setEverLocked(true);
           },
@@ -224,13 +272,17 @@ export default function GameView({
         (window as unknown as { __steelGame?: Game }).__steelGame = g;
         if (campaignMission) {
           worldManagerRef.current = new CampaignWorldManager(g.worldScene, campaignMission, audio, {
+            onInstallationHit: (name, _hp, damage, pos) => {
+              if (pos && damage) g?.registerInstallationHit(name, pos, damage, false);
+            },
             onInstallationDestroyed: (_id, name, x, z) => {
+              g?.registerInstallationHit(name, new THREE.Vector3(x, heightAt(x, z) + 4, z), 0, true);
               campaignEngineRef.current?.onInstallationDestroyed(name, { x, z });
             },
           });
           const initialSpawns = campaignEngineRef.current?.getSpawnsForStage(1) || [];
           for (const s of initialSpawns) {
-            g.spawnTacticalEnemy(s.kind, s.pos[0], s.pos[1], s.boss, false);
+            g.spawnTacticalEnemy(s.kind, s.pos[0], s.pos[1], s.boss, false, s.name);
           }
         }
         g.start();

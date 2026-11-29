@@ -1,4 +1,4 @@
-import {reserveRecharge} from '../game/forge';
+import { reserveRecharge } from '../game/forge';
 import { useMemo, useState } from 'react';
 import {
   SLOT_LABELS,
@@ -7,19 +7,25 @@ import {
   getComponent,
   buildStats,
   frameOf,
+  type ComponentDef,
   type ComponentSlot,
 } from '../game/forge';
 import {
   buildNewMech,
   calculateBuildCost,
+  calculateRefitDelta,
   generateCoolMechName,
   MAX_MECH_NAME,
+  refitCustomMech,
+  type CustomMech,
   type GarageState,
 } from '../game/garage';
 import { VEHICLES } from '../game/vehicles';
+import FactoryView from './FactoryView';
 
 interface Props {
   garage: GarageState;
+  editingMech?: CustomMech | null;
   onBuild: (newGarage: GarageState) => void;
   onCancel: () => void;
   accent: string;
@@ -38,23 +44,90 @@ const SLOT_ORDER: ComponentSlot[] = [
 
 const formatCredits = (n: number) => n.toLocaleString('en-US');
 
-export default function MechBuilder({ garage, onBuild, onCancel, accent }: Props) {
+interface StatDelta {
+  label: string;
+  positive: boolean;
+}
+
+function withMounted(
+  base: Partial<Record<ComponentSlot, string>>,
+  slot: ComponentSlot,
+  comp: ComponentDef,
+): Partial<Record<ComponentSlot, string>> {
+  const next = { ...base, [slot]: comp.id };
+  if (slot === 'specialQ' || slot === 'specialE') {
+    const other = slot === 'specialQ' ? 'specialE' : 'specialQ';
+    const mounted = base[other] ? getComponent(base[other]!) : undefined;
+    if (comp.weapon && mounted?.weapon === comp.weapon) {
+      const previous = base[slot];
+      if (previous && getComponent(previous)?.weapon !== comp.weapon) next[other] = previous;
+      else delete next[other];
+    }
+  }
+  return next;
+}
+
+function computeDeltas(
+  current: ReturnType<typeof buildStats>,
+  candidate: ReturnType<typeof buildStats>,
+  currentComp: ComponentDef | undefined,
+  candidateComp: ComponentDef,
+): StatDelta[] {
+  const deltas: StatDelta[] = [];
+  const dHp = candidate.maxHp - current.maxHp;
+  if (dHp !== 0) deltas.push({ label: `${dHp > 0 ? '+' : ''}${dHp} HP`, positive: dHp > 0 });
+  const dShield = candidate.shield - current.shield;
+  if (dShield !== 0) deltas.push({ label: `${dShield > 0 ? '+' : ''}${dShield} SP`, positive: dShield > 0 });
+  const dSpeed = Math.round(candidate.maxSpeed * 3.2) - Math.round(current.maxSpeed * 3.2);
+  if (dSpeed !== 0) deltas.push({ label: `${dSpeed > 0 ? '+' : ''}${dSpeed} KM/H`, positive: dSpeed > 0 });
+  const dPower = candidate.powerCapacity - current.powerCapacity;
+  if (dPower !== 0) deltas.push({ label: `${dPower > 0 ? '+' : ''}${dPower} KJ`, positive: dPower > 0 });
+  const dMass = Number((candidate.mass - current.mass).toFixed(1));
+  if (Math.abs(dMass) >= 0.1) deltas.push({ label: `${dMass > 0 ? '+' : ''}${dMass.toFixed(1)} T`, positive: dMass < 0 });
+  if (candidateComp.range !== undefined && currentComp?.range !== undefined) {
+    const dRange = candidateComp.range - currentComp.range;
+    if (dRange !== 0) deltas.push({ label: `${dRange > 0 ? '+' : ''}${dRange}M RNG`, positive: dRange > 0 });
+  }
+  if (candidateComp.stability !== undefined && currentComp?.stability !== undefined) {
+    const dStab = Math.round((candidateComp.stability - currentComp.stability) * 100);
+    if (dStab !== 0) deltas.push({ label: `${dStab > 0 ? '+' : ''}${dStab}% STAB`, positive: dStab > 0 });
+  }
+  return deltas.slice(0, 4);
+}
+
+export default function MechBuilder({ garage, editingMech, onBuild, onCancel, accent }: Props) {
+  const isRefit = Boolean(editingMech);
   const [selectedSlot, setSelectedSlot] = useState<ComponentSlot>('frame');
   const [draftEquipped, setDraftEquipped] = useState<Partial<Record<ComponentSlot, string>>>(() => ({
-    ...garage.equipped,
+    ...(editingMech ? editingMech.equipped : garage.equipped),
   }));
-  const [draftName, setDraftName] = useState(() => generateCoolMechName());
+  const [draftName, setDraftName] = useState(() => (editingMech ? editingMech.name : generateCoolMechName()));
   const [error, setError] = useState<string | null>(null);
 
   const totalCost = useMemo(() => calculateBuildCost(draftEquipped), [draftEquipped]);
-  const canAfford = garage.credits >= totalCost;
+  const refit = useMemo(
+    () => (editingMech ? calculateRefitDelta(editingMech, draftEquipped) : null),
+    [editingMech, draftEquipped],
+  );
+  const dueCost = refit ? refit.delta : totalCost;
+  const canAfford = dueCost <= 0 || garage.credits >= dueCost;
   const stats = useMemo(() => buildStats(draftEquipped), [draftEquipped]);
   const deficit = stats.powerDraw > stats.powerOutput;
 
   const currentFrame = frameOf(draftEquipped);
   const currentFrameVehicle = VEHICLES[currentFrame] ?? VEHICLES.warden;
+  const mountedInSlot = draftEquipped[selectedSlot] ? getComponent(draftEquipped[selectedSlot]!) : undefined;
 
   const handleBuild = () => {
+    if (editingMech) {
+      const res = refitCustomMech(garage, editingMech.id, draftName, draftEquipped);
+      if (!res.ok) {
+        setError('INSUFFICIENT CREDITS TO REFIT THIS MECH');
+        return;
+      }
+      onBuild(res.state);
+      return;
+    }
     const res = buildNewMech(garage, draftName, draftEquipped);
     if (!res.ok) {
       setError('INSUFFICIENT CREDITS TO BUILD THIS MECH');
@@ -72,7 +145,7 @@ export default function MechBuilder({ garage, onBuild, onCancel, accent }: Props
             ← CANCEL
           </button>
           <div className="builder-title-group">
-            <h2>BUILD NEW MECH</h2>
+            <h2>{isRefit ? 'REFIT CUSTOM MECH' : 'BUILD NEW MECH'}</h2>
             <span className="builder-subtitle">CHASSIS: {currentFrameVehicle.name.toUpperCase()}</span>
           </div>
         </div>
@@ -107,9 +180,9 @@ export default function MechBuilder({ garage, onBuild, onCancel, accent }: Props
             <strong className="builder-credits">{formatCredits(garage.credits)} CR</strong>
           </div>
           <div className="builder-cost-info">
-            <span className="builder-label">BUILD COST</span>
-            <strong className={`builder-cost ${canAfford ? 'text-amber-300' : 'text-red-400'}`}>
-              {formatCredits(totalCost)} CR
+            <span className="builder-label">{isRefit ? (dueCost < 0 ? 'REFIT REFUND' : 'REFIT DELTA') : 'BUILD COST'}</span>
+            <strong className={`builder-cost ${dueCost < 0 ? 'text-emerald-300' : canAfford ? 'text-amber-300' : 'text-red-400'}`}>
+              {dueCost < 0 ? `+${formatCredits(Math.abs(dueCost))} CR` : `${formatCredits(dueCost)} CR`}
             </strong>
           </div>
           <button
@@ -118,7 +191,15 @@ export default function MechBuilder({ garage, onBuild, onCancel, accent }: Props
             onClick={handleBuild}
             className={`builder-build-btn ${canAfford ? 'is-ready' : 'is-disabled'}`}
           >
-            {canAfford ? `BUILD MECH (${formatCredits(totalCost)} CR)` : `NEED ${formatCredits(totalCost)} CR`}
+            {isRefit
+              ? dueCost < 0
+                ? `SAVE REFIT (+${formatCredits(Math.abs(dueCost))} CR)`
+                : canAfford
+                  ? `SAVE REFIT (${formatCredits(dueCost)} CR)`
+                  : `NEED ${formatCredits(dueCost)} CR`
+              : canAfford
+                ? `BUILD MECH (${formatCredits(totalCost)} CR)`
+                : `NEED ${formatCredits(totalCost)} CR`}
           </button>
         </div>
       </header>
@@ -168,6 +249,15 @@ export default function MechBuilder({ garage, onBuild, onCancel, accent }: Props
                 </button>
               );
             })}
+          </div>
+
+          {/* Live 3D Factory Turntable */}
+          <div className="builder-preview-stage">
+            <FactoryView
+              equipped={draftEquipped}
+              accent={accent}
+              label={draftName || currentFrameVehicle.shortName}
+            />
           </div>
 
           {/* Live Specs Readout at bottom of sidebar */}
@@ -238,26 +328,15 @@ export default function MechBuilder({ garage, onBuild, onCancel, accent }: Props
             {/* List of components available for this slot */}
             {componentsForSlot(selectedSlot).map((comp) => {
               const isMounted = draftEquipped[selectedSlot] === comp.id;
+              const deltas = isMounted
+                ? []
+                : computeDeltas(stats, buildStats(withMounted(draftEquipped, selectedSlot, comp)), mountedInSlot, comp);
               return (
                 <div
                   key={comp.id}
                   className={`builder-comp-card ${isMounted ? 'is-mounted' : ''}`}
                   onClick={() => {
-                    setDraftEquipped((prev) => {
-                      const next = { ...prev, [selectedSlot]: comp.id };
-                      // Two catalogue variants can share a weapon id (e.g. missile pods).
-                      // Swap rather than silently charging for a duplicate the engine cannot mount.
-                      if (selectedSlot === 'specialQ' || selectedSlot === 'specialE') {
-                        const other = selectedSlot === 'specialQ' ? 'specialE' : 'specialQ';
-                        const mounted = prev[other] ? getComponent(prev[other]!) : undefined;
-                        if (comp.weapon && mounted?.weapon === comp.weapon) {
-                          const previous = prev[selectedSlot];
-                          if (previous && getComponent(previous)?.weapon !== comp.weapon) next[other] = previous;
-                          else delete next[other];
-                        }
-                      }
-                      return next;
-                    });
+                    setDraftEquipped((prev) => withMounted(prev, selectedSlot, comp));
                   }}
                 >
                   <div className="builder-comp-header">
@@ -277,6 +356,19 @@ export default function MechBuilder({ garage, onBuild, onCancel, accent }: Props
                   </div>
 
                   <p className="builder-comp-desc">{comp.desc}</p>
+
+                  {deltas.length > 0 && (
+                    <div className="builder-comp-deltas" aria-label="Stat changes compared to mounted part">
+                      {deltas.map((delta) => (
+                        <span
+                          key={delta.label}
+                          className={`builder-delta-chip ${delta.positive ? 'is-positive' : 'is-negative'}`}
+                        >
+                          {delta.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="builder-comp-specs">
                     {comp.range !== undefined ? <span>MAX RANGE: {comp.range} M</span> : null}

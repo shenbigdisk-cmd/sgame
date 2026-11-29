@@ -25,8 +25,15 @@ export default function FactoryView({ equipped, accent, label }: Props) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
+    if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    } catch {
+      // Headless / jsdom environments have no WebGL context.
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -80,15 +87,15 @@ export default function FactoryView({ equipped, accent, label }: Props) {
 
     const resize = () => {
       const parent = canvas.parentElement;
-      const w = parent?.clientWidth ?? 320;
-      const h = parent?.clientHeight ?? 260;
+      const w = parent?.clientWidth || 320;
+      const h = parent?.clientHeight || 260;
       renderer.setSize(w, h, false);
       camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
     };
     resize();
-    const observer = new ResizeObserver(resize);
-    if (canvas.parentElement) observer.observe(canvas.parentElement);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    if (observer && canvas.parentElement) observer.observe(canvas.parentElement);
 
     let raf = 0;
     const clock = new THREE.Clock();
@@ -97,15 +104,13 @@ export default function FactoryView({ equipped, accent, label }: Props) {
       const dt = Math.min(clock.getDelta(), 0.1);
       const s = spin.current;
       if (!s.dragging) s.yaw += dt * 0.28;
-      const mech = mechRef.current;
-      if (mech) {
-        mech.rotation.y = s.yaw;
-        mech.rotation.x = s.pitch;
-      }
+      // Orbit the camera cleanly around the stationary mech on the turntable.
+      const dist = 10.6 * s.zoom;
+      const horiz = Math.cos(s.pitch) * dist;
       camera.position.set(
-        Math.sin(s.yaw) * 11 * s.zoom,
-        3.4 + s.pitch * 6,
-        Math.cos(s.yaw) * 11 * s.zoom,
+        Math.sin(s.yaw) * horiz,
+        3.2 + Math.sin(s.pitch) * dist * 0.75,
+        Math.cos(s.yaw) * horiz,
       );
       camera.lookAt(0, 3.1, 0);
       renderer.render(scene, camera);
@@ -114,7 +119,7 @@ export default function FactoryView({ equipped, accent, label }: Props) {
 
     return () => {
       cancelAnimationFrame(raf);
-      observer.disconnect();
+      observer?.disconnect();
       if (mechRef.current) {
         scene.remove(mechRef.current);
         disposeMech(mechRef.current);

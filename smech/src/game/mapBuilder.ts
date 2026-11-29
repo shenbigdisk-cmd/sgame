@@ -295,6 +295,10 @@ export interface MapResult {
   fires: THREE.Vector3[];
   barrels: ExplosiveBarrel[];
   waterTexture: THREE.Texture;
+  groundMat: THREE.MeshStandardMaterial;
+  waterMat: THREE.MeshStandardMaterial;
+  waterMeshes: THREE.Mesh[];
+  waterLevel: number;
   /** move the perimeter fence to a new radius */
   setRadius: (r: number) => void;
   /** show or hide the fence visuals without changing the movement limit */
@@ -390,12 +394,15 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   });
   const shoreGeo = new THREE.RingGeometry(1, 1.045, 72);
   const shoreMat = new THREE.MeshBasicMaterial({ color: 0xaac8b8, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
+  const waterMeshes: THREE.Mesh[] = [];
+  const waterLevel = WATER[0]?.level ?? RIVERS[0]?.level ?? -1.5;
   for (const w of WATER) {
     const water = new THREE.Mesh(waterGeo, waterMat);
     water.rotation.x = -Math.PI / 2;
     water.scale.set(w.rx, w.rz, 1);
     water.position.set(w.x, w.level, w.z);
     water.receiveShadow = true;
+    waterMeshes.push(water);
     const shore = new THREE.Mesh(shoreGeo, shoreMat);
     shore.rotation.x = -Math.PI / 2;
     shore.scale.set(w.rx, w.rz, 1);
@@ -416,6 +423,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     riverMesh.rotation.z = -angle;
     riverMesh.position.set(cx, r.level, cz);
     riverMesh.receiveShadow = true;
+    waterMeshes.push(riverMesh);
     parent.add(riverMesh);
   }
 
@@ -460,35 +468,152 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     parent.add(road);
   }
 
-  // ---- distant mountains & industrial flare stacks ----------------------
-  const mGeo = new THREE.ConeGeometry(1, 1, 7, 1);
-  const mMat = new THREE.MeshStandardMaterial({ color: 0x5a524a, roughness: 1, flatShading: true });
-  for (let i = 0; i < 38; i++) {
-    const a = (i / 38) * TWO_PI + rand(-0.08, 0.08);
-    const r = rand(470, 600);
-    const h = rand(70, 165);
-    const m = new THREE.Mesh(mGeo, mMat);
-    m.scale.set(rand(100, 190), h, rand(100, 190));
-    m.position.set(Math.sin(a) * r, h / 2 - 4, Math.cos(a) * r);
-    m.rotation.y = rand(0, TWO_PI);
-    parent.add(m);
-  }
+  // ---- sculpted multi-layer mountain horizon & industrial flare stacks ---
+  const buildMountainRing = (
+    innerR: number,
+    outerR: number,
+    minH: number,
+    maxH: number,
+    seedOff: number,
+    baseCol: THREE.Color,
+    midCol: THREE.Color,
+    crestCol: THREE.Color,
+  ) => {
+    const segA = 160;
+    const rings = 5; // 0 = inner foot, 1..2 = rising slope, 3 = ridge crest, 4 = outer backslope
+    const verts: number[] = [];
+    const cols: number[] = [];
+    const idx: number[] = [];
+    const tmpC = new THREE.Color();
 
-  // Distant industrial communication towers / refinery stacks on the horizon
-  const towerGeo = new THREE.CylinderGeometry(0.8, 2.2, 55, 6);
+    const ridgeProfile = (theta: number) => {
+      // Multi-octave ridged noise for craggy alpine/mesa silhouette
+      const n1 = Math.abs(Math.sin(theta * 3 + seedOff) * 0.55 + Math.cos(theta * 5 - seedOff * 0.7) * 0.45);
+      const n2 = 1 - Math.abs(Math.sin(theta * 11 + seedOff * 1.9));
+      const n3 = Math.sin(theta * 19 + seedOff * 3.1) * 0.5 + 0.5;
+      const n4 = Math.sin(theta * 37 - seedOff * 2.3) * 0.5 + 0.5;
+      const raw = n1 * 0.5 + n2 * n2 * 0.28 + n3 * 0.14 + n4 * 0.08;
+      return minH + Math.pow(Math.max(0, Math.min(1, raw)), 1.35) * (maxH - minH);
+    };
+
+    const ringFrac = [0, 0.26, 0.55, 0.78, 1.0];
+    const hScale = [0.0, 0.34, 0.82, 1.0, 0.0];
+
+    for (let ia = 0; ia <= segA; ia++) {
+      const a = (ia / segA) * TWO_PI;
+      const sinA = Math.sin(a);
+      const cosA = Math.cos(a);
+      const peakH = ridgeProfile(a);
+      const radialJitter = Math.sin(a * 13 + seedOff) * 26 + Math.cos(a * 23 - seedOff) * 14;
+
+      for (let ir = 0; ir < rings; ir++) {
+        const f = ringFrac[ir];
+        const r = innerR + (outerR - innerR) * f + radialJitter * (ir === 0 || ir === rings - 1 ? 0.35 : 1);
+        const subNoise = ir === 1 || ir === 2 ? Math.sin(a * 29 + ir * 2.1 + seedOff) * 7.5 : 0;
+        const y = ir === 0 || ir === rings - 1 ? -14 : peakH * hScale[ir] + subNoise;
+        verts.push(sinA * r, y, cosA * r);
+
+        const elevT = Math.max(0, Math.min(1, y / Math.max(1, maxH)));
+        if (elevT < 0.55) {
+          tmpC.copy(baseCol).lerp(midCol, elevT / 0.55);
+        } else {
+          tmpC.copy(midCol).lerp(crestCol, (elevT - 0.55) / 0.45);
+        }
+        // Subtle crevice shadow modulation
+        const shade = 0.88 + 0.18 * Math.sin(a * 21 + ir * 1.4 + seedOff);
+        cols.push(tmpC.r * shade, tmpC.g * shade, tmpC.b * shade);
+      }
+    }
+
+    for (let ia = 0; ia < segA; ia++) {
+      for (let ir = 0; ir < rings - 1; ir++) {
+        const a0 = ia * rings + ir;
+        const a1 = (ia + 1) * rings + ir;
+        idx.push(a0, a0 + 1, a1, a1, a0 + 1, a1 + 1);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.96,
+      metalness: 0.04,
+      flatShading: true,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    parent.add(mesh);
+  };
+
+  // Inner weathered mesa foothills + outer towering ridge peaks derived from biome palette
+  const gCol = new THREE.Color(theme.ground);
+  const fCol = new THREE.Color(theme.fog);
+  const innerBase = gCol.clone().multiplyScalar(0.62);
+  const innerMid = gCol.clone().multiplyScalar(0.84).lerp(fCol, 0.18);
+  const innerCrest = gCol.clone().lerp(new THREE.Color(0xd8cfc4), 0.32).lerp(fCol, 0.25);
+  const outerBase = innerBase.clone().lerp(fCol, 0.35);
+  const outerMid = innerMid.clone().lerp(fCol, 0.45);
+  const outerCrest = innerCrest.clone().lerp(fCol, 0.52);
+
+  buildMountainRing(410, 560, 26, 95, 1.3, innerBase, innerMid, innerCrest);
+  buildMountainRing(520, 740, 62, 185, 4.7, outerBase, outerMid, outerCrest);
+
+  // Distant industrial communication towers / refinery flare stacks on the horizon
+  const towerGeo = new THREE.CylinderGeometry(0.7, 2.3, 58, 6);
+  const armGeo = new THREE.BoxGeometry(10, 0.7, 0.7);
   const towerMat = new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.8, metalness: 0.8 });
-  const beaconMatDistant = new THREE.MeshBasicMaterial({ color: 0xff2020 });
-  const beaconGeo = new THREE.SphereGeometry(1.6, 6, 6);
+  const beaconGeo = new THREE.SphereGeometry(1.5, 8, 8);
+  const flareGeo = new THREE.ConeGeometry(2.6, 8.5, 6);
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * TWO_PI + rand(-0.12, 0.12);
-    const r = rand(430, 560);
-    const y0 = heightAt(Math.sin(a) * r, Math.cos(a) * r);
+    const r = rand(425, 545);
+    const tx = Math.sin(a) * r;
+    const tz = Math.cos(a) * r;
+    const y0 = heightAt(tx, tz);
     const tower = new THREE.Mesh(towerGeo, towerMat);
-    tower.position.set(Math.sin(a) * r, y0 + 26, Math.cos(a) * r);
+    tower.position.set(tx, y0 + 27, tz);
     parent.add(tower);
-    const beacon = new THREE.Mesh(beaconGeo, beaconMatDistant);
-    beacon.position.set(Math.sin(a) * r, y0 + 54, Math.cos(a) * r);
-    parent.add(beacon);
+
+    const arm = new THREE.Mesh(armGeo, towerMat);
+    arm.position.set(tx, y0 + 44, tz);
+    arm.rotation.y = a;
+    parent.add(arm);
+
+    const isFlareStack = i % 3 === 0;
+    const phase = i * 1.37;
+    if (isFlareStack) {
+      const flareMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(2.4, 1.05, 0.28),
+        toneMapped: false,
+        transparent: true,
+        opacity: 0.88,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const flare = new THREE.Mesh(flareGeo, flareMat);
+      flare.position.set(tx, y0 + 59.5, tz);
+      parent.add(flare);
+      animators.push((_dt, t) => {
+        const flick = 0.78 + 0.35 * Math.sin(t * 9.5 + phase) * Math.cos(t * 5.2 - phase);
+        flare.scale.set(0.85 + flick * 0.25, 0.75 + flick * 0.55, 0.85 + flick * 0.25);
+        flareMat.opacity = 0.65 + flick * 0.3;
+      });
+    } else {
+      const beaconMatDistant = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(2.6, 0.22, 0.16),
+        toneMapped: false,
+      });
+      const beacon = new THREE.Mesh(beaconGeo, beaconMatDistant);
+      beacon.position.set(tx, y0 + 57, tz);
+      parent.add(beacon);
+      animators.push((_dt, t) => {
+        const pulse = Math.pow(0.5 + 0.5 * Math.sin(t * 2.6 + phase), 4);
+        beacon.scale.setScalar(0.55 + pulse * 0.9);
+      });
+    }
   }
 
   // ---- perimeter fence & catenary power cables ---------------------------
@@ -1763,15 +1888,27 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
       const marker = new THREE.Group();
       const y = heightAt(x,z);
       marker.position.set(x,y,z);
-      const neon = new THREE.MeshBasicMaterial({ color: reward === 'repair' ? 0x63ffba : 0xffaf46 });
+      const neonColor = reward === 'repair' ? new THREE.Color(0.55, 2.1, 1.45) : new THREE.Color(2.2, 1.4, 0.45);
+      const neon = new THREE.MeshBasicMaterial({ color: neonColor, toneMapped: false });
       const path = Array.from({length: 49}, (_, i) => {
         const dx = Math.sin(i * TWO_PI / 48) * 9, dz = Math.cos(i * TWO_PI / 48) * 9;
         return new THREE.Vector3(dx, heightAt(x+dx,z+dz)-y+0.35, dz);
       });
-      marker.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 48, 0.13, 4), neon));
-      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(1.8), new THREE.MeshBasicMaterial({color: neon.color, wireframe: true}));
+      marker.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 48, 0.14, 4), neon));
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(1.8), new THREE.MeshBasicMaterial({color: neonColor, wireframe: true, toneMapped: false}));
       beacon.position.y = 6; marker.add(beacon);
-      animators.push((dt,t) => { if(marker.visible) { beacon.rotation.y += dt; beacon.position.y = 6 + Math.sin(t*2)*0.6; } });
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: reward === 'repair' ? 0x63ffba : 0xffaf46,
+        transparent: true,
+        opacity: 0.12,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 2.4, 34, 12, 1, true), beamMat);
+      beam.position.y = 17;
+      marker.add(beam);
+      animators.push((dt,t) => { if(marker.visible) { beacon.rotation.y += dt; beacon.position.y = 6 + Math.sin(t*2)*0.6; beamMat.opacity = 0.09 + 0.05 * Math.sin(t * 2.4); } });
       parent.add(marker);
       // Two offset blast screens shelter the capture ring without closing it.
       // A pilot can take the longer open side or punch a direct firing lane.
@@ -1796,5 +1933,5 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     for (const d of radarDishes) d.rotation.y += dt * 0.9;
   };
 
-  return { structures, relays, fires, barrels, waterTexture, setRadius, setBoundaryVisible, animate };
+  return { structures, relays, fires, barrels, waterTexture, groundMat, waterMat, waterMeshes, waterLevel, setRadius, setBoundaryVisible, animate };
 }

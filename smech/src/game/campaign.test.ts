@@ -6,6 +6,8 @@ import {
   SQUAD,
   addCampaignXp,
   completeCampaignMission,
+  computeMissionPayout,
+  computeMissionRank,
   createFreshCampaign,
   isMissionUnlocked,
   loadCampaign,
@@ -144,5 +146,32 @@ describe('Campaign data and state persistence', () => {
         }
       }
     }
+  });
+
+  it('gives every operation an optional bonus objective and tracks best performance rank', () => {
+    for (const mission of CAMPAIGN_MISSIONS) {
+      const bonuses = mission.objectives.filter((o) => o.optional);
+      expect(bonuses.length).toBeGreaterThanOrEqual(1);
+    }
+
+    const sRank = computeMissionRank({ elapsedSec: 150, hullRemainingPct: 88, bonusCompleted: 1, bonusTotal: 1 });
+    expect(sRank).toBe('S');
+    const cRank = computeMissionRank({ elapsedSec: 420, hullRemainingPct: 12, bonusCompleted: 0, bonusTotal: 1 });
+    expect(cRank).toBe('C');
+
+    const mission = CAMPAIGN_MISSIONS[0];
+    const perfS = { elapsedSec: 150, kills: 11, hullRemainingPct: 90, bonusCompleted: 1, bonusTotal: 1, rank: sRank };
+    const payout = computeMissionPayout(mission, perfS);
+    expect(payout.bonusCredits).toBe(Math.round(mission.rewards.credits * 0.45));
+    expect(payout.totalXp).toBe(mission.rewards.xp + Math.round(mission.rewards.xp * 0.45));
+
+    const fresh = createFreshCampaign();
+    const afterB = completeCampaignMission(fresh, mission.id, undefined, { ...perfS, rank: 'B' });
+    expect(afterB.missionGrades?.[mission.id]).toBe('B');
+    const afterS = completeCampaignMission(afterB, mission.id, undefined, perfS);
+    expect(afterS.missionGrades?.[mission.id]).toBe('S');
+    // Replaying with a lower rank never downgrades the best medal
+    const afterC = completeCampaignMission(afterS, mission.id, undefined, { ...perfS, rank: 'C' });
+    expect(afterC.missionGrades?.[mission.id]).toBe('S');
   });
 });

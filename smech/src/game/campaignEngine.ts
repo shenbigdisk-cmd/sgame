@@ -1,11 +1,19 @@
-import type { CampaignMission, CampaignObjective, RadioTransmission, TacticalSpawn } from './campaign';
+import {
+  computeMissionRank,
+  type CampaignMission,
+  type CampaignObjective,
+  type MissionPerformance,
+  type RadioTransmission,
+  type TacticalSpawn,
+} from './campaign';
 import type { EnemyKind } from './types';
 
 export interface CampaignEngineCallbacks {
   onTransmission?: (transmission: RadioTransmission) => void;
   onObjectiveUpdate?: (objective: CampaignObjective) => void;
+  onBonusCompleted?: (objective: CampaignObjective) => void;
   onStageAdvance?: (stage: number, newSpawns: TacticalSpawn[]) => void;
-  onMissionSuccess?: () => void;
+  onMissionSuccess?: (performance: MissionPerformance) => void;
 }
 
 export class CampaignEngine {
@@ -17,6 +25,9 @@ export class CampaignEngine {
   extractionReady = false;
   missionCompleted = false;
   timeElapsed = 0;
+  kills = 0;
+  lastHullRatio = 1;
+  private lowHullAlerted = false;
 
   constructor(mission: CampaignMission, callbacks: CampaignEngineCallbacks = {}) {
     this.mission = mission;
@@ -47,6 +58,7 @@ export class CampaignEngine {
   }
 
   onEnemyKilled(kind: EnemyKind, _pos?: { x: number; z: number }, isBoss?: boolean): void {
+    this.kills += 1;
     let changed = false;
     const activeStageObjs = this.objectives.filter(
       (o) => o.stage === this.currentStage && !o.completed,
@@ -64,6 +76,7 @@ export class CampaignEngine {
         obj.currentCount += 1;
         if (obj.currentCount >= obj.targetCount) {
           obj.completed = true;
+          if (obj.optional) this.notifyBonus(obj);
         }
         changed = true;
         this.callbacks.onObjectiveUpdate?.(obj);
@@ -73,6 +86,7 @@ export class CampaignEngine {
           obj.currentCount += 1;
           if (obj.currentCount >= obj.targetCount) {
             obj.completed = true;
+            if (obj.optional) this.notifyBonus(obj);
           }
           changed = true;
           this.callbacks.onObjectiveUpdate?.(obj);
@@ -84,6 +98,36 @@ export class CampaignEngine {
     if (changed) {
       this.evaluateStageProgress();
     }
+  }
+
+  private notifyBonus(obj: CampaignObjective): void {
+    this.callbacks.onBonusCompleted?.(obj);
+    this.callbacks.onTransmission?.({
+      id: `bonus_${obj.id}`,
+      sender: 'Cpl. Park',
+      callsign: 'GHOST',
+      text: `Bonus secured: ${obj.title}. Command is crediting RAVEN squad with hazard pay.`,
+    });
+  }
+
+  getPerformance(): MissionPerformance {
+    const bonusObjs = this.objectives.filter((o) => o.optional);
+    const bonusCompleted = bonusObjs.filter((o) => o.completed).length;
+    const hullRemainingPct = Math.round(Math.max(0, Math.min(1, this.lastHullRatio)) * 100);
+    const elapsedSec = Math.round(this.timeElapsed);
+    return {
+      elapsedSec,
+      kills: this.kills,
+      hullRemainingPct,
+      bonusCompleted,
+      bonusTotal: bonusObjs.length,
+      rank: computeMissionRank({
+        elapsedSec,
+        hullRemainingPct,
+        bonusCompleted,
+        bonusTotal: bonusObjs.length,
+      }),
+    };
   }
 
   onInstallationDestroyed(idOrName: string, pos?: { x: number; z: number }): void {
@@ -108,6 +152,7 @@ export class CampaignEngine {
         obj.currentCount += 1;
         if (obj.currentCount >= obj.targetCount) {
           obj.completed = true;
+          if (obj.optional) this.notifyBonus(obj);
         }
         changed = true;
         this.callbacks.onObjectiveUpdate?.(obj);
@@ -120,10 +165,22 @@ export class CampaignEngine {
     }
   }
 
-  update(dt: number, playerX: number, playerZ: number, _playerHpRatio: number): void {
+  update(dt: number, playerX: number, playerZ: number, playerHpRatio: number): void {
     this.timeElapsed += dt;
+    this.lastHullRatio = playerHpRatio;
 
     if (this.missionCompleted) return;
+
+    // One-shot tactical squad callout when hull dips below 35%
+    if (!this.lowHullAlerted && playerHpRatio > 0 && playerHpRatio < 0.35) {
+      this.lowHullAlerted = true;
+      this.callbacks.onTransmission?.({
+        id: 't_squad_low_hull',
+        sender: 'WO. Okafor',
+        callsign: 'DOC',
+        text: 'Raven, your armor is critical! Break line of sight and grab field repair pods!',
+      });
+    }
 
     // Check active zone infiltrate / hold / extraction objectives
     const activeStageObjs = this.objectives.filter(
@@ -139,9 +196,10 @@ export class CampaignEngine {
         if (dist <= radius) {
           obj.completed = true;
           obj.currentCount = 1;
+          if (obj.optional) this.notifyBonus(obj);
           this.callbacks.onObjectiveUpdate?.(obj);
           this.evaluateStageProgress();
-          return;
+          if (!obj.optional) return;
         }
       } else if (obj.type === 'hold_zone' && obj.pos) {
         // Defense stage: the timer only runs while the player holds the ring.
@@ -160,6 +218,7 @@ export class CampaignEngine {
           if (obj.currentCount >= obj.targetCount) {
             obj.currentCount = obj.targetCount;
             obj.completed = true;
+            if (obj.optional) this.notifyBonus(obj);
             this.callbacks.onObjectiveUpdate?.(obj);
             this.evaluateStageProgress();
             return;
@@ -178,7 +237,7 @@ export class CampaignEngine {
           obj.currentCount = 1;
           this.missionCompleted = true;
           this.callbacks.onObjectiveUpdate?.(obj);
-          this.callbacks.onMissionSuccess?.();
+          this.callbacks.onMissionSuccess?.(this.getPerformance());
           return;
         }
       }
@@ -213,7 +272,7 @@ export class CampaignEngine {
         // No further stages
         if (!this.missionCompleted) {
           this.missionCompleted = true;
-          this.callbacks.onMissionSuccess?.();
+          this.callbacks.onMissionSuccess?.(this.getPerformance());
         }
       }
     }

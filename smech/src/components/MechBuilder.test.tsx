@@ -213,4 +213,49 @@ describe('MechBuilder Component', () => {
     expect(updatedGarage.customMechs.length).toBe(1);
     expect(updatedGarage.credits).toBeLessThan(mockGarage.credits);
   });
+
+  it('embeds the 3D factory preview, displays stat deltas, and supports refit mode', async () => {
+    const onBuild = vi.fn();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const existingMech = {
+      id: 'mech_refit_1',
+      name: 'VANGUARD-1',
+      frame: 'warden' as const,
+      equipped: { ...STARTER_EQUIPPED },
+      cost: calculateBuildCost(STARTER_EQUIPPED),
+      createdAt: 1,
+    };
+    const garageWithCustom: GarageState = {
+      ...mockGarage,
+      customMechs: [existingMech],
+      activeMechId: existingMech.id,
+    };
+
+    await act(async () => {
+      root.render(
+        <MechBuilder
+          garage={garageWithCustom}
+          editingMech={existingMech}
+          onBuild={onBuild}
+          onCancel={vi.fn()}
+          accent="#c0f069"
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('REFIT CUSTOM MECH');
+    expect(container.querySelector('.forge-view-canvas')).not.toBeNull();
+    expect(container.querySelectorAll('.builder-delta-chip').length).toBeGreaterThan(0);
+
+    const buildBtn = container.querySelector('.builder-build-btn') as HTMLButtonElement;
+    expect(buildBtn.textContent).toContain('SAVE REFIT (0 CR)');
+    await act(async () => {
+      buildBtn.click();
+    });
+    expect(onBuild).toHaveBeenCalledTimes(1);
+    expect(onBuild.mock.calls[0][0].credits).toBe(garageWithCustom.credits);
+  });
 });

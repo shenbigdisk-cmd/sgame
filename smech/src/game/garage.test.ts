@@ -5,7 +5,9 @@ import {
   LEGACY_GARAGE_STORAGE_KEY,
   MAX_BLUEPRINTS,
   STARTING_CREDITS,
+  buildNewMech,
   buyComponent,
+  calculateRefitDelta,
   creditsForRun,
   equipComponent,
   fitOutCost,
@@ -13,6 +15,7 @@ import {
   grantCredits,
   loadBlueprint,
   loadGarage,
+  refitCustomMech,
   renameMech,
   saveBlueprint,
   saveGarage,
@@ -373,5 +376,31 @@ describe('Pyre orbital factory upgrade', () => {
     const restored = loadGarage();
     expect(restored.equipped.specialQ).toBeUndefined();
     expect(restored.equipped.specialE).toBe('x_orbital');
+  });
+});
+
+describe('custom mech refitting', () => {
+  it('charges only the positive cost delta on upgrades and refunds 50% on downgrades', () => {
+    const start = { ...DEFAULT_GARAGE, credits: 5000 };
+    const built = buildNewMech(start, 'IRON WOLF', STARTER_EQUIPPED);
+    expect(built.ok).toBe(true);
+    const mech = built.mech!;
+    const upgradedEquipped = { ...mech.equipped, reactor: 'c_titan' };
+    const deltaInfo = calculateRefitDelta(mech, upgradedEquipped);
+    expect(deltaInfo.delta).toBeGreaterThan(0);
+    expect(deltaInfo.delta).toBeLessThan(deltaInfo.newCost);
+
+    const refit = refitCustomMech(built.state, mech.id, 'IRON WOLF MK II', upgradedEquipped);
+    expect(refit.ok).toBe(true);
+    expect(refit.state.credits).toBe(built.state.credits - deltaInfo.delta);
+    expect(refit.state.customMechs).toHaveLength(1);
+    expect(refit.state.customMechs[0].name).toBe('IRON WOLF MK II');
+
+    const strippedEquipped = { frame: 'f_warden' };
+    const downgradeInfo = calculateRefitDelta(refit.mech!, strippedEquipped);
+    expect(downgradeInfo.delta).toBeLessThan(0);
+    const downgraded = refitCustomMech(refit.state, mech.id, 'LIGHT WOLF', strippedEquipped);
+    expect(downgraded.ok).toBe(true);
+    expect(downgraded.state.credits).toBe(refit.state.credits - downgradeInfo.delta);
   });
 });

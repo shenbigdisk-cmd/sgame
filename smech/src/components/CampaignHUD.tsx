@@ -46,18 +46,29 @@ export default function CampaignHUD({
   missionTitle,
   operationName,
 }: CampaignHUDProps) {
-  const [hiddenId, setHiddenId] = useState<string | null>(null);
+  const [queue, setQueue] = useState<RadioTransmission[]>(() => (transmission ? [transmission] : []));
+  const [lastSeenId, setLastSeenId] = useState<string | null>(() => transmission?.id ?? null);
   const [collapsed, setCollapsed] = useState(false);
 
-  useEffect(() => {
-    if (!transmission) return;
-    const timer = setTimeout(() => setHiddenId(transmission.id), 6000);
-    return () => clearTimeout(timer);
-  }, [transmission]);
+  if (transmission && transmission.id !== lastSeenId) {
+    setLastSeenId(transmission.id);
+    if (!queue.some((item) => item.id === transmission.id)) {
+      setQueue((prev) => [...prev, transmission]);
+    }
+  }
 
-  const activeTransmission =
-    transmission && hiddenId !== transmission.id ? transmission : null;
+  const activeTransmission = queue[0] ?? null;
+
+  useEffect(() => {
+    if (!activeTransmission) return;
+    const timer = setTimeout(() => {
+      setQueue((prev) => prev.slice(1));
+    }, 5800);
+    return () => clearTimeout(timer);
+  }, [activeTransmission]);
+
   const activeObjectives = objectives.filter((obj) => obj.stage === stage && !obj.completed);
+  const totalStages = Math.max(stage, ...objectives.map((o) => o.stage), 1);
 
   return (
     <>
@@ -67,11 +78,25 @@ export default function CampaignHUD({
           <header className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="truncate text-[9px] font-bold uppercase tracking-[0.18em] text-amber-300">
-                {operationName || missionTitle || 'SORTIE'} <span className="text-slate-500">//</span> STAGE {stage}
+                {operationName || missionTitle || 'SORTIE'} <span className="text-slate-500">//</span> STAGE {stage}/{totalStages}
               </div>
               {missionTitle && operationName && (
                 <div className="truncate text-[9px] tracking-wider text-slate-400">{missionTitle}</div>
               )}
+              <div className="mt-1 flex items-center gap-1" aria-hidden="true">
+                {Array.from({ length: totalStages }, (_, idx) => {
+                  const s = idx + 1;
+                  const cls =
+                    s < stage
+                      ? 'bg-emerald-400'
+                      : s === stage
+                        ? extractionReady
+                          ? 'bg-emerald-300 animate-pulse'
+                          : 'bg-amber-400'
+                        : 'bg-slate-700';
+                  return <span key={s} className={`h-1 flex-1 rounded-full ${cls}`} />;
+                })}
+              </div>
             </div>
             <button
               type="button"

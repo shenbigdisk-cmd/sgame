@@ -7,8 +7,24 @@
  */
 
 import * as THREE from 'three';
-import type { CampaignMission } from './campaign';
+import type { CampaignMission, CampaignObjective } from './campaign';
 import type { AudioManager } from './audio';
+import { heightAt } from './layout';
+
+interface ZoneMarker {
+  id: string;
+  stage: number;
+  type: 'infiltrate_zone' | 'hold_zone';
+  optional: boolean;
+  x: number;
+  z: number;
+  radius: number;
+  group: THREE.Group;
+  ring: THREE.Mesh;
+  beacon: THREE.Mesh;
+  column: THREE.Mesh;
+  progressDisc?: THREE.Mesh;
+}
 
 export interface ObjectiveWaypoint {
   id: string;
@@ -41,7 +57,7 @@ export interface MilitaryInstallation {
 
 export interface CampaignWorldCallbacks {
   onInstallationDestroyed?: (id: string, name: string, x: number, z: number) => void;
-  onInstallationHit?: (name: string, hpRemaining: number) => void;
+  onInstallationHit?: (name: string, hpRemaining: number, damage?: number, pos?: THREE.Vector3) => void;
 }
 
 export class CampaignWorldManager {
@@ -50,6 +66,7 @@ export class CampaignWorldManager {
   private audio: AudioManager;
   private callbacks: CampaignWorldCallbacks;
   private installations: MilitaryInstallation[] = [];
+  private zoneMarkers: ZoneMarker[] = [];
   private extractionPad: THREE.Group | null = null;
   private extractionLightRing: THREE.Mesh | null = null;
   private beaconPillar: THREE.Mesh | null = null;
@@ -67,7 +84,92 @@ export class CampaignWorldManager {
     this.callbacks = callbacks;
 
     this.spawnInstallations();
+    this.spawnZoneMarkers();
     this.spawnExtractionPad();
+  }
+
+  private spawnZoneMarkers() {
+    for (const obj of this.mission.objectives) {
+      if (obj.type !== 'infiltrate_zone' && obj.type !== 'hold_zone') continue;
+      const [x, z] = obj.pos;
+      const radius = obj.radius || (obj.type === 'hold_zone' ? 35 : 26);
+      const y = heightAt(x, z) + 0.35;
+      const group = new THREE.Group();
+      group.position.set(x, y, z);
+
+      const baseHex = obj.optional ? 0x22d3ee : obj.type === 'hold_zone' ? 0xa78bfa : 0x38bdf8;
+      const hdrColor = new THREE.Color(baseHex).multiplyScalar(1.65);
+
+      const ringGeo = new THREE.RingGeometry(Math.max(1, radius - 1.15), radius, 48);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: hdrColor,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      group.add(ring);
+
+      const colGeo = new THREE.CylinderGeometry(0.65, 2.6, 54, 14, 1, true);
+      const colMat = new THREE.MeshBasicMaterial({
+        color: baseHex,
+        transparent: true,
+        opacity: 0.16,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const column = new THREE.Mesh(colGeo, colMat);
+      column.position.y = 27;
+      group.add(column);
+
+      const beaconGeo = new THREE.OctahedronGeometry(2.1, 0);
+      const beaconMat = new THREE.MeshBasicMaterial({
+        color: hdrColor,
+        wireframe: true,
+        toneMapped: false,
+      });
+      const beacon = new THREE.Mesh(beaconGeo, beaconMat);
+      beacon.position.y = 7.5;
+      group.add(beacon);
+
+      let progressDisc: THREE.Mesh | undefined;
+      if (obj.type === 'hold_zone') {
+        const discGeo = new THREE.CircleGeometry(radius - 1.2, 48);
+        const discMat = new THREE.MeshBasicMaterial({
+          color: 0x34d399,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.22,
+          depthWrite: false,
+        });
+        progressDisc = new THREE.Mesh(discGeo, discMat);
+        progressDisc.rotation.x = -Math.PI / 2;
+        progressDisc.position.y = 0.06;
+        progressDisc.scale.setScalar(0.01);
+        group.add(progressDisc);
+      }
+
+      group.visible = obj.stage === 1;
+      this.scene.add(group);
+      this.zoneMarkers.push({
+        id: obj.id,
+        stage: obj.stage,
+        type: obj.type,
+        optional: Boolean(obj.optional),
+        x,
+        z,
+        radius,
+        group,
+        ring,
+        beacon,
+        column,
+        progressDisc,
+      });
+    }
   }
 
   private spawnInstallations() {
@@ -96,7 +198,8 @@ export class CampaignWorldManager {
     z: number,
   ): MilitaryInstallation {
     const group = new THREE.Group();
-    group.position.set(x, 0, z);
+    const groundY = heightAt(x, z);
+    group.position.set(x, groundY, z);
 
     let turretMesh: THREE.Object3D | undefined;
     let beaconMesh: THREE.Mesh | undefined;
@@ -292,7 +395,7 @@ export class CampaignWorldManager {
       type,
       x,
       z,
-      y: 0,
+      y: groundY,
       radius: type === 'roadblock' ? 10 : 7.5,
       hp: maxHp,
       maxHp,
@@ -310,7 +413,7 @@ export class CampaignWorldManager {
     const { x, z, radius } = this.mission.extractionZone;
 
     const group = new THREE.Group();
-    group.position.set(x, 0.4, z);
+    group.position.set(x, heightAt(x, z) + 0.4, z);
 
     // Landing ring
     const ringGeo = new THREE.RingGeometry(radius * 0.75, radius, 32);
@@ -362,7 +465,8 @@ export class CampaignWorldManager {
       const dist = Math.hypot(closestX - inst.x, closestZ - inst.z);
 
       if (dist <= inst.radius) {
-        this.damageInstallation(inst, damage);
+        const hitPos = new THREE.Vector3(closestX, Math.max(inst.y + 3.5, start.y + t * (end.y - start.y)), closestZ);
+        this.damageInstallation(inst, damage, hitPos);
         return true;
       }
     }
@@ -375,16 +479,17 @@ export class CampaignWorldManager {
       const dist = Math.hypot(pos.x - inst.x, pos.z - inst.z);
       if (dist <= splashRadius + inst.radius) {
         const falloff = 1 - Math.max(0, dist - inst.radius) / splashRadius;
-        this.damageInstallation(inst, damage * falloff);
+        this.damageInstallation(inst, damage * falloff, new THREE.Vector3(inst.x, inst.y + 4, inst.z));
       }
     }
   }
 
-  private damageInstallation(inst: MilitaryInstallation, amount: number): void {
-    if (inst.destroyed) return;
+  private damageInstallation(inst: MilitaryInstallation, amount: number, hitPos?: THREE.Vector3): void {
+    if (inst.destroyed || amount <= 0) return;
 
     inst.hp = Math.max(0, inst.hp - amount);
-    this.callbacks.onInstallationHit?.(inst.name, inst.hp);
+    const impact = hitPos ?? new THREE.Vector3(inst.x, inst.y + 4, inst.z);
+    this.callbacks.onInstallationHit?.(inst.name, inst.hp, amount, impact);
 
     // Update HP bar
     if (inst.barFg) {
@@ -435,13 +540,40 @@ export class CampaignWorldManager {
 
   update(
     dt: number,
-    _playerX: number,
-    _playerZ: number,
+    playerX: number,
+    playerZ: number,
     extractionReady: boolean,
+    currentStage = 1,
+    liveObjectives?: CampaignObjective[],
   ): void {
     this.time += dt;
 
-    // Animate active installation elements (radar rotation, beacon pulse)
+    // Animate 3D tactical zone rings (infiltrate & hold objectives)
+    for (const zm of this.zoneMarkers) {
+      const live = liveObjectives?.find((o) => o.id === zm.id);
+      const active = live ? live.stage === currentStage && !live.completed : zm.stage === currentStage;
+      zm.group.visible = active;
+      if (!active) continue;
+
+      zm.beacon.rotation.y += dt * 1.4;
+      zm.beacon.position.y = 7.5 + Math.sin(this.time * 2.6) * 0.9;
+      const dist = Math.hypot(playerX - zm.x, playerZ - zm.z);
+      const inside = dist <= zm.radius;
+      const ringMat = zm.ring.material as THREE.MeshBasicMaterial;
+      const colMat = zm.column.material as THREE.MeshBasicMaterial;
+      const pulse = 0.58 + Math.sin(this.time * 4.5) * 0.22;
+      ringMat.opacity = inside ? 0.92 : pulse;
+      colMat.opacity = inside ? 0.24 : 0.13 + Math.sin(this.time * 3) * 0.04;
+
+      if (zm.type === 'hold_zone' && zm.progressDisc) {
+        const ratio = live && live.targetCount > 0 ? Math.min(1, live.currentCount / live.targetCount) : 0;
+        zm.progressDisc.scale.setScalar(Math.max(0.01, ratio));
+        ringMat.color.setHex(inside ? 0x34d399 : 0xa78bfa).multiplyScalar(1.65);
+        colMat.color.setHex(inside ? 0x34d399 : 0xa78bfa);
+      }
+    }
+
+    // Animate active installation elements (radar rotation, beacon pulse, billboard HP bars)
     for (const inst of this.installations) {
       if (inst.destroyed) continue;
 
@@ -453,9 +585,15 @@ export class CampaignWorldManager {
         }
       }
 
+      if (inst.barGroup) {
+        inst.barGroup.rotation.y = Math.atan2(playerX - inst.x, playerZ - inst.z);
+      }
+
       if (inst.beaconMesh) {
+        const mat = inst.beaconMesh.material as THREE.MeshBasicMaterial;
+        mat.transparent = true;
         const pulse = 0.4 + Math.sin(this.time * 6) * 0.5;
-        (inst.beaconMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0.2, pulse);
+        mat.opacity = Math.max(0.2, pulse);
       }
     }
 
@@ -540,6 +678,22 @@ export class CampaignWorldManager {
       });
     }
     this.installations = [];
+
+    for (const zm of this.zoneMarkers) {
+      this.scene.remove(zm.group);
+      zm.group.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (m.isMesh) {
+          m.geometry?.dispose();
+          if (Array.isArray(m.material)) {
+            m.material.forEach((mat) => mat.dispose());
+          } else {
+            m.material?.dispose();
+          }
+        }
+      });
+    }
+    this.zoneMarkers = [];
 
     if (this.extractionPad) {
       this.scene.remove(this.extractionPad);

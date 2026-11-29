@@ -1632,6 +1632,74 @@ canvas {
   flex-shrink: 0;
 }
 
+/* Live 3D Factory Preview inside Builder Sidebar */
+.builder-preview-stage {
+  position: relative;
+  height: 190px;
+  flex-shrink: 0;
+  border: 1px solid rgba(192, 240, 105, 0.25);
+  background: radial-gradient(circle at 50% 42%, rgba(28, 48, 46, 0.72), rgba(8, 14, 16, 0.96));
+  overflow: hidden;
+  border-radius: 2px;
+}
+.builder-preview-stage .forge-view {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+}
+.builder-preview-stage .forge-view-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+.builder-preview-stage .forge-view-canvas:active {
+  cursor: grabbing;
+}
+.builder-preview-stage .forge-view-caption {
+  position: absolute;
+  inset: auto 8px 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  color: rgba(210, 232, 224, 0.78);
+  pointer-events: none;
+}
+.builder-preview-stage .forge-view-caption em {
+  font-style: normal;
+  color: rgba(192, 240, 105, 0.8);
+}
+
+/* Stat-delta badges on Forge component cards */
+.builder-comp-deltas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+.builder-delta-chip {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+}
+.builder-delta-chip.is-positive {
+  color: #8ef2b8;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+.builder-delta-chip.is-negative {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.32);
+}
+
 /* Specs card at bottom of sidebar */
 .builder-specs-card {
   flex-shrink: 0;

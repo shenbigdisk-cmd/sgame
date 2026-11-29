@@ -409,6 +409,20 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         radius: 40,
       },
       {
+        id: 'obj_kestrel_bonus_jammer',
+        stage: 2,
+        type: 'demolish_installation',
+        title: 'Destroy Vanguard Comms Jammer',
+        desc: 'Optional: Demolish the ridge jammer generator for +25% bonus pay and XP.',
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        pos: [75, -95],
+        radius: 20,
+        installationName: 'COMMS JAMMER GENERATOR',
+        optional: true,
+      },
+      {
         id: 'obj_kestrel_fob',
         stage: 3,
         type: 'secure_fob',
@@ -528,6 +542,19 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         completed: false,
         pos: [0, 100],
         radius: 25,
+      },
+      {
+        id: 'obj_trail_bonus_cache',
+        stage: 1,
+        type: 'infiltrate_zone',
+        title: 'Intercept Syndicate Drop Cache',
+        desc: 'Optional: Swing through the western canal dead-drop before entering the relay for +25% bonus pay.',
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        pos: [-58, 62],
+        radius: 24,
+        optional: true,
       },
       {
         id: 'obj_trail_snipers',
@@ -671,6 +698,20 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         completed: false,
         pos: [40, 60],
         radius: 45,
+      },
+      {
+        id: 'obj_harvest_bonus_depot',
+        stage: 2,
+        type: 'demolish_installation',
+        title: 'Demolish Vanguard Siege Beacon',
+        desc: 'Optional: Destroy the forward siege generator east of Vessk for +25% bonus pay and XP.',
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        pos: [95, 20],
+        radius: 20,
+        installationName: 'SIEGE BEACON GENERATOR',
+        optional: true,
       },
       {
         id: 'obj_harvest_roadblock',
@@ -833,6 +874,19 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         radius: 45,
       },
       {
+        id: 'obj_ghost_bonus_uplink',
+        stage: 3,
+        type: 'infiltrate_zone',
+        title: 'Recover Forged Targeting Relay',
+        desc: 'Optional: Sweep the eastern ridge relay for encrypted Syndicate logs (+25% bonus pay).',
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        pos: [72, -108],
+        radius: 24,
+        optional: true,
+      },
+      {
         id: 'obj_ghost_extract',
         stage: 4,
         type: 'reach_extraction',
@@ -941,6 +995,20 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         pos: [-80, 0],
         radius: 40,
         targetKind: 'heavy',
+      },
+      {
+        id: 'obj_reckon_bonus_radar',
+        stage: 1,
+        type: 'demolish_installation',
+        title: 'Destroy Artillery Fire-Control Post',
+        desc: 'Optional: Flatten the fire-control FOB north-west of the approach for +25% bonus pay.',
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        pos: [-52, 72],
+        radius: 20,
+        installationName: 'FIRE-CONTROL FOB',
+        optional: true,
       },
       {
         id: 'obj_reckon_core',
@@ -1076,6 +1144,19 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         radius: 45,
       },
       {
+        id: 'obj_bane_bonus_blackbox',
+        stage: 1,
+        type: 'infiltrate_zone',
+        title: 'Secure Broker Black-Box Beacon',
+        desc: 'Optional: Recover the downed Syndicate courier transponder west of the ridge (+25% bonus pay).',
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        pos: [-65, 55],
+        radius: 24,
+        optional: true,
+      },
+      {
         id: 'obj_bane_duel',
         stage: 2,
         type: 'eliminate_warlord',
@@ -1169,6 +1250,65 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
 // Campaign state & progression
 // ---------------------------------------------------------------------------
 
+export type MissionRank = 'S' | 'A' | 'B' | 'C';
+
+export interface MissionPerformance {
+  elapsedSec: number;
+  kills: number;
+  hullRemainingPct: number;
+  bonusCompleted: number;
+  bonusTotal: number;
+  rank: MissionRank;
+}
+
+const RANK_ORDER: Record<MissionRank, number> = { C: 1, B: 2, A: 3, S: 4 };
+
+/** Grade a completed sortie from S (Ace) down to C based on bonus clears, hull, and speed. */
+export function computeMissionRank(input: {
+  elapsedSec: number;
+  hullRemainingPct: number;
+  bonusCompleted: number;
+  bonusTotal: number;
+}): MissionRank {
+  let score = 0;
+  if (input.hullRemainingPct >= 75) score += 3;
+  else if (input.hullRemainingPct >= 50) score += 2;
+  else if (input.hullRemainingPct >= 25) score += 1;
+
+  if (input.elapsedSec <= 210) score += 2;
+  else if (input.elapsedSec <= 330) score += 1;
+
+  if (input.bonusTotal > 0 && input.bonusCompleted >= input.bonusTotal) score += 2;
+  else if (input.bonusCompleted > 0) score += 1;
+
+  if (score >= 6) return 'S';
+  if (score >= 4) return 'A';
+  if (score >= 2) return 'B';
+  return 'C';
+}
+
+export function computeMissionPayout(
+  mission: CampaignMission,
+  perf?: MissionPerformance | null,
+): { baseCredits: number; bonusCredits: number; totalCredits: number; baseXp: number; bonusXp: number; totalXp: number } {
+  const baseCredits = mission.rewards.credits;
+  const baseXp = mission.rewards.xp;
+  if (!perf) {
+    return { baseCredits, bonusCredits: 0, totalCredits: baseCredits, baseXp, bonusXp: 0, totalXp: baseXp };
+  }
+  const bonusMul = perf.bonusCompleted * 0.25 + (perf.rank === 'S' ? 0.2 : perf.rank === 'A' ? 0.1 : 0);
+  const bonusCredits = Math.round(baseCredits * bonusMul);
+  const bonusXp = Math.round(baseXp * bonusMul);
+  return {
+    baseCredits,
+    bonusCredits,
+    totalCredits: baseCredits + bonusCredits,
+    baseXp,
+    bonusXp,
+    totalXp: baseXp + bonusXp,
+  };
+}
+
 export interface CampaignState {
   version: number;
   pilotName: string;
@@ -1179,6 +1319,7 @@ export interface CampaignState {
   skills: Record<PilotSkillId, number>;
   factions: Record<FactionId, number>;
   completedMissionIds: string[];
+  missionGrades?: Record<string, MissionRank>;
   activeMissionId: string | null;
   salvageInventory: SalvageItem[];
 }
@@ -1229,6 +1370,7 @@ export function createFreshCampaign(pilotName = 'Raven', callsign = 'RAVEN-1'): 
       syndicate_black: 0,
     },
     completedMissionIds: [],
+    missionGrades: {},
     activeMissionId: CAMPAIGN_MISSIONS[0].id,
     salvageInventory: [],
   };
@@ -1248,6 +1390,7 @@ export function loadCampaign(): CampaignState {
       skills: { ...base.skills, ...(parsed.skills || {}) },
       factions: { ...base.factions, ...(parsed.factions || {}) },
       completedMissionIds: Array.isArray(parsed.completedMissionIds) ? parsed.completedMissionIds : [],
+      missionGrades: parsed.missionGrades && typeof parsed.missionGrades === 'object' ? parsed.missionGrades : {},
       salvageInventory: Array.isArray(parsed.salvageInventory) ? parsed.salvageInventory : [],
     };
   } catch {
@@ -1309,6 +1452,7 @@ export function completeCampaignMission(
   state: CampaignState,
   missionId: string,
   chosenSalvage?: SalvageItem,
+  perf?: MissionPerformance | null,
 ): CampaignState {
   const mission = CAMPAIGN_MISSIONS.find((m) => m.id === missionId);
   if (!mission) return state;
@@ -1321,19 +1465,30 @@ export function completeCampaignMission(
   const nextMissionId = nextMissionIndex < CAMPAIGN_MISSIONS.length ? CAMPAIGN_MISSIONS[nextMissionIndex].id : null;
   const nextSalvage = chosenSalvage ? [...state.salvageInventory, chosenSalvage] : state.salvageInventory;
 
+  const prevGrades = state.missionGrades ?? {};
+  const prevRank = prevGrades[missionId];
+  const nextRank = perf?.rank;
+  const bestRank =
+    nextRank && (!prevRank || RANK_ORDER[nextRank] > RANK_ORDER[prevRank])
+      ? nextRank
+      : prevRank;
+  const nextGrades = bestRank ? { ...prevGrades, [missionId]: bestRank } : prevGrades;
+  const payout = computeMissionPayout(mission, perf);
+
   const withXp = addCampaignXp(
     {
       ...state,
       completedMissionIds: nextCompleted,
+      missionGrades: nextGrades,
       activeMissionId: nextMissionId,
       salvageInventory: nextSalvage,
       factions: {
         ...state.factions,
         allied_command: (state.factions.allied_command || 0) + 25,
-        free_militia: (state.factions.free_militia || 0) + 10,
+        free_militia: (state.factions.free_militia || 0) + 10 + (perf?.bonusCompleted ? 5 * perf.bonusCompleted : 0),
       },
     },
-    mission.rewards.xp,
+    payout.totalXp,
   );
 
   saveCampaign(withXp);

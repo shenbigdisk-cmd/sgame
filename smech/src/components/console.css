@@ -488,6 +488,22 @@
 .thumb-glacier + .op-card-label i {
   background: #77b3b7;
 }
+.op-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.op-refit {
+  font: 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  color: #c0f069;
+  padding: 4px 12px;
+}
+.op-refit:hover {
+  color: #e6ffb0;
+}
 .op-sell {
   padding: 4px 12px;
 }

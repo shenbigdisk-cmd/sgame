@@ -40,6 +40,44 @@ export interface HealthBar {
   fg: THREE.Mesh;
 }
 
+let cachedContactShadowMat: THREE.MeshBasicMaterial | null = null;
+const contactShadowGeo = new THREE.PlaneGeometry(1, 1);
+contactShadowGeo.rotateX(-Math.PI / 2);
+
+function addContactShadow(group: THREE.Group, width: number, depth: number, opacity = 0.46) {
+  if (typeof document === 'undefined' || (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))) return;
+  if (!cachedContactShadowMat) {
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      const g = ctx.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.49);
+      g.addColorStop(0, 'rgba(6,8,12,0.92)');
+      g.addColorStop(0.55, 'rgba(6,8,12,0.52)');
+      g.addColorStop(1, 'rgba(6,8,12,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    cachedContactShadowMat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+  }
+  const disc = new THREE.Mesh(contactShadowGeo, cachedContactShadowMat);
+  disc.scale.set(width, 1, depth);
+  disc.position.y = 0.08;
+  disc.castShadow = false;
+  disc.receiveShadow = false;
+  group.add(disc);
+}
+
 // ---------------------------------------------------------------------------
 // Mesh Utilities
 // ---------------------------------------------------------------------------
@@ -353,6 +391,7 @@ export function createTankMesh(p: Palette): TankMesh {
 
   group.add(turret);
   setShadows(group);
+  addContactShadow(group, 6.2, 8.0);
   return { group, turret, flashMats: [hull, dark] };
 }
 
@@ -582,6 +621,7 @@ export function createMechMesh(p: Palette, heavy: boolean): MechMesh {
 
   group.add(torso);
   setShadows(group);
+  addContactShadow(group, 5.2 * s, 5.2 * s);
   return { group, torso, legs, flashMats: [hull, dark] };
 }
 
@@ -671,6 +711,7 @@ export function createSapperMesh(p: Palette): SapperMesh {
 
   group.add(torso);
   setShadows(group);
+  addContactShadow(group, 4.2, 4.6);
   return { group, torso, flashMats: [hull, dark] };
 }
 
@@ -721,6 +762,7 @@ export function createSkimmerMesh(p: Palette): TankMesh {
 
   group.add(turret);
   setShadows(group);
+  addContactShadow(group, 5.6, 5.6, 0.32);
   return { group, turret, flashMats: [hull, dark] };
 }
 

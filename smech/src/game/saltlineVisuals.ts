@@ -410,6 +410,7 @@ export const AGX_GRADE_SHADER = {
     uResolution: { value: new THREE.Vector2(1, 1) },
     uTime: { value: 0 },
     uDamage: { value: 0 },
+    uImpact: { value: 0 },
     uLowHealth: { value: 0 },
     uVignette: { value: 0.38 },
     uSaturation: { value: 1.05 },
@@ -428,7 +429,7 @@ export const AGX_GRADE_SHADER = {
   fragmentShader: `
     uniform sampler2D tDiffuse;
     uniform vec2 uResolution;
-    uniform float uTime, uDamage, uLowHealth, uVignette, uSaturation, uSharpen, uFxaa, uFlash, uExposure;
+    uniform float uTime, uDamage, uImpact, uLowHealth, uVignette, uSaturation, uSharpen, uFxaa, uFlash, uExposure;
     varying vec2 vUv;
 
     const mat3 SL_REC2020_TO_SRGB = mat3(
@@ -481,8 +482,20 @@ export const AGX_GRADE_SHADER = {
 
     void main() {
       vec2 texel = 1.0 / uResolution;
-      vec4 center = texture2D(tDiffuse, vUv);
-      vec3 col = center.rgb * uExposure;
+      vec2 uvCentered = vUv - 0.5;
+      float chroma = clamp(uDamage * 0.008 + uImpact * 0.006, 0.0, 0.012);
+      vec3 centerRgb;
+      if (chroma > 0.0004) {
+        vec2 offset = uvCentered * chroma * (0.4 + dot(uvCentered, uvCentered) * 2.4);
+        centerRgb = vec3(
+          texture2D(tDiffuse, vUv + offset).r,
+          texture2D(tDiffuse, vUv).g,
+          texture2D(tDiffuse, vUv - offset).b
+        );
+      } else {
+        centerRgb = texture2D(tDiffuse, vUv).rgb;
+      }
+      vec3 col = centerRgb * uExposure;
 
       // FXAA anti-aliasing
       if (uFxaa > 0.5) {
@@ -580,6 +593,7 @@ export function enhanceGroundMaterial(material: THREE.Material): void {
     shader.uniforms.tNoise = { value: noise };
     shader.uniforms.uTime = { value: 0 };
     shader.uniforms.uWetness = { value: 0.65 };
+    shader.uniforms.uRain = { value: 0.65 };
 
     shader.vertexShader = `
       varying vec3 vWorldPos;
@@ -597,6 +611,7 @@ export function enhanceGroundMaterial(material: THREE.Material): void {
       uniform sampler2D tNoise;
       uniform float uTime;
       uniform float uWetness;
+      uniform float uRain;
 
       float gNoise(vec2 p) {
         return texture2D(tNoise, p / 256.0).r;
@@ -609,6 +624,33 @@ export function enhanceGroundMaterial(material: THREE.Material): void {
           a *= 0.5;
         }
         return s / 0.875;
+      }
+      vec3 gHash3(vec2 p) {
+        vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.xxy + q.yzz) * q.zyx);
+      }
+      // Saltline expanding concentric raindrop ring normal derivative
+      vec2 gRainRing(vec2 xz, float cell, float speed, float seed) {
+        vec2 uv = xz / cell;
+        vec2 id = floor(uv);
+        vec2 f = fract(uv);
+        float tt = uTime * speed + gHash3(id + seed).x * 9.0;
+        float cyc = floor(tt), life = fract(tt);
+        vec3 h = gHash3(id + seed + cyc * 7.31);
+        vec3 hc = gHash3(id.yx + cyc * 3.71 + seed * 5.0);
+        float on = step(h.z, 0.14 + 0.58 * uRain);
+        float rmax = mix(0.10, 0.38, h.x * h.x);
+        vec2 c = mix(vec2(rmax + 0.05), vec2(0.95 - rmax), hc.xy);
+        vec2 dv = (f - c) * cell;
+        float d = length(dv);
+        float r = life * rmax * cell;
+        float w = 0.014 + 0.045 * life;
+        float x = (d - r) / w;
+        float ring = x * exp(-x * x) * 2.3;
+        float amp = 1.0 - life;
+        amp = amp * amp * on * mix(0.35, 1.0, h.y) * smoothstep(0.0, 0.06, life);
+        return (dv / max(d, 1e-4)) * ring * amp;
       }
 
       ${shader.fragmentShader}
@@ -672,11 +714,15 @@ export function enhanceGroundMaterial(material: THREE.Material): void {
       '#include <normal_fragment_maps>',
       `
       #include <normal_fragment_maps>
-      // Rain ripples on puddles
-      if (puddle > 0.05) {
-        vec2 ripUV = gxz * 2.2 + vec2(sin(uTime * 2.5 + gxz.y * 3.0), cos(uTime * 2.8 + gxz.x * 3.0)) * 0.15;
-        float rip = sin(ripUV.x * 12.0) * cos(ripUV.y * 12.0) * 0.06 * puddle;
-        normal = normalize(normal + vec3(rip, 0.0, rip));
+      // Saltline expanding concentric raindrop ripples on puddles
+      if (puddle > 0.04 && uRain > 0.01) {
+        float camDist = length(cameraPosition - vWorldPos);
+        float nearFade = 1.0 - smoothstep(32.0, 72.0, camDist);
+        if (nearFade > 0.01) {
+          vec2 rip = gRainRing(gxz, 0.95, 1.25, 1.7) + gRainRing(gxz + vec2(0.47, 0.31), 0.62, 1.65, 9.3) * 0.72;
+          float k = 0.14 * puddle * nearFade * uRain;
+          normal = normalize(normal + vec3(rip.x * k, 0.0, rip.y * k));
+        }
       }
       `
     );
@@ -684,7 +730,7 @@ export function enhanceGroundMaterial(material: THREE.Material): void {
 }
 
 // ---------------------------------------------------------------------------
-// 5b. Procedural Flowing Water & Ripple Wave Shading (Saltline Water Shader)
+// 5b. Procedural Flowing Water, Rain Ripples & Real-Time Planar Reflections
 // ---------------------------------------------------------------------------
 export function enhanceWaterMaterial(material: THREE.Material): void {
   const noise = getNoiseTexture();
@@ -692,6 +738,10 @@ export function enhanceWaterMaterial(material: THREE.Material): void {
     material.userData.shader = shader;
     shader.uniforms.tNoise = { value: noise };
     shader.uniforms.uTime = { value: 0 };
+    shader.uniforms.uRain = { value: 0.65 };
+    shader.uniforms.uRefl = { value: null };
+    shader.uniforms.uReflMatrix = { value: new THREE.Matrix4() };
+    shader.uniforms.uReflOn = { value: 0.0 };
 
     shader.vertexShader = `
       varying vec3 vWaterWorldPos;
@@ -707,7 +757,36 @@ export function enhanceWaterMaterial(material: THREE.Material): void {
     shader.fragmentShader = `
       varying vec3 vWaterWorldPos;
       uniform sampler2D tNoise;
+      uniform sampler2D uRefl;
+      uniform mat4 uReflMatrix;
       uniform float uTime;
+      uniform float uRain;
+      uniform float uReflOn;
+
+      vec3 wHash3(vec2 p) {
+        vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.xxy + q.yzz) * q.zyx);
+      }
+      float wRainRing(vec2 xz, float cell, float speed, float seed) {
+        vec2 uv = xz / cell;
+        vec2 id = floor(uv);
+        vec2 f = fract(uv);
+        float tt = uTime * speed + wHash3(id + seed).x * 9.0;
+        float cyc = floor(tt), life = fract(tt);
+        vec3 h = wHash3(id + seed + cyc * 7.31);
+        vec3 hc = wHash3(id.yx + cyc * 3.71 + seed * 5.0);
+        float on = step(h.z, 0.16 + 0.55 * uRain);
+        float rmax = mix(0.10, 0.38, h.x * h.x);
+        vec2 c = mix(vec2(rmax + 0.05), vec2(0.95 - rmax), hc.xy);
+        float d = length((f - c) * cell);
+        float r = life * rmax * cell;
+        float w = 0.018 + 0.05 * life;
+        float x = (d - r) / w;
+        float amp = (1.0 - life) * (1.0 - life) * on * mix(0.35, 1.0, h.y) * smoothstep(0.0, 0.06, life);
+        return exp(-x * x) * amp;
+      }
+
       ${shader.fragmentShader}
     `.replace(
       '#include <map_fragment>',
@@ -719,32 +798,127 @@ export function enhanceWaterMaterial(material: THREE.Material): void {
       float n1 = texture2D(tNoise, flow1).r;
       float n2 = texture2D(tNoise, flow2).g;
       float ripple = (n1 + n2) * 0.5;
+      vec2 waveSlope = vec2(n1 - 0.5, n2 - 0.5);
 
-      // River flow ripple highlights and glints
-      diffuseColor.rgb += vec3(0.08, 0.18, 0.22) * (ripple - 0.5) * 1.35;
+      // River flow ripple highlights, Fresnel depth tint, and foam glints
+      vec3 viewDirW = normalize(cameraPosition - vWaterWorldPos);
+      float fresnel = pow(1.0 - max(viewDirW.y, 0.0), 3.0);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.70 + vec3(0.26, 0.40, 0.46), fresnel * 0.52);
+      diffuseColor.rgb += vec3(0.08, 0.18, 0.22) * (ripple - 0.5) * 1.45;
+
+      // Raindrop rings on water surface
+      if (uRain > 0.01) {
+        float wDist = length(cameraPosition - vWaterWorldPos);
+        float rFade = 1.0 - smoothstep(28.0, 76.0, wDist);
+        if (rFade > 0.01) {
+          float rr = wRainRing(vWaterWorldPos.xz, 1.2, 1.3, 2.3) + wRainRing(vWaterWorldPos.xz + 0.55, 0.78, 1.7, 7.1) * 0.65;
+          diffuseColor.rgb += vec3(0.45, 0.58, 0.64) * rr * rFade * uRain * 0.55;
+          waveSlope += vec2(rr * 0.18);
+        }
+      }
+
+      // Real-time planar mirror reflection (distorted by water ripples)
+      if (uReflOn > 0.5) {
+        vec4 reflClip = uReflMatrix * vec4(vWaterWorldPos, 1.0);
+        vec2 reflUv = (reflClip.xy / max(reflClip.w, 0.001)) * 0.5 + 0.5;
+        reflUv += waveSlope * 0.024;
+        if (reflUv.x > 0.002 && reflUv.x < 0.998 && reflUv.y > 0.002 && reflUv.y < 0.998) {
+          vec3 reflCol = texture2D(uRefl, reflUv).rgb;
+          float reflMix = clamp(0.24 + fresnel * 0.68, 0.0, 0.88);
+          diffuseColor.rgb = mix(diffuseColor.rgb, reflCol, reflMix);
+        }
+      }
+
       float foam = smoothstep(0.74, 0.90, ripple);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.95, 0.92), foam * 0.42);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.96, 0.94), foam * 0.44);
       `
     );
   };
 }
 
 // ---------------------------------------------------------------------------
-// 6. Procedural Paint Damage & Weathering for Obstacles (Saltline paintDmg model)
+// 5c. Lightweight Half-Res Real-Time Planar Water Reflection Manager
+// ---------------------------------------------------------------------------
+export class PlanarWaterReflection {
+  readonly target: THREE.WebGLRenderTarget;
+  readonly matrix = new THREE.Matrix4();
+  private reflCamera = new THREE.PerspectiveCamera();
+  private waterY: number;
+
+  constructor(waterY: number, resolution = 512) {
+    this.waterY = waterY;
+    this.target = new THREE.WebGLRenderTarget(resolution, resolution, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      depthBuffer: true,
+    });
+  }
+
+  /** Render mirrored world above waterY into half-res reflection buffer. */
+  render(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    hiddenObjects: THREE.Object3D[]
+  ) {
+    // Only reflect when camera is above the water plane
+    if (camera.position.y <= this.waterY + 0.25) return;
+
+    const rCam = this.reflCamera;
+    rCam.fov = camera.fov;
+    rCam.aspect = camera.aspect;
+    rCam.near = camera.near;
+    rCam.far = Math.min(camera.far, 720);
+    rCam.updateProjectionMatrix();
+
+    // Mirror camera position & look-at across y = waterY
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    rCam.position.set(camera.position.x, 2 * this.waterY - camera.position.y, camera.position.z);
+    const target = rCam.position.clone().add(new THREE.Vector3(fwd.x, -fwd.y, fwd.z));
+    rCam.up.set(up.x, -up.y, up.z).normalize();
+    rCam.lookAt(target);
+    rCam.updateMatrixWorld();
+
+    this.matrix.multiplyMatrices(rCam.projectionMatrix, rCam.matrixWorldInverse);
+
+    const prevStates = hiddenObjects.map((o) => o.visible);
+    for (const o of hiddenObjects) o.visible = false;
+    const prevTarget = renderer.getRenderTarget();
+    const prevShadow = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(this.target);
+    renderer.clear();
+    renderer.render(scene, rCam);
+    renderer.setRenderTarget(prevTarget);
+    renderer.shadowMap.autoUpdate = prevShadow;
+    for (let i = 0; i < hiddenObjects.length; i++) hiddenObjects[i].visible = prevStates[i];
+  }
+
+  dispose() {
+    this.target.dispose();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 6. World-Space Triplanar Paint Damage, Rust Streaks & Wet Top Sheen (Saltline SL_TRIPLANAR + paintDmg)
 // ---------------------------------------------------------------------------
 export function enhanceObstacleMaterial(
   material: THREE.Material,
-  options: { wearAmount?: number; rustAmount?: number } = {}
+  options: { wearAmount?: number; rustAmount?: number; wetness?: number } = {}
 ): void {
   const noise = getNoiseTexture();
   const wearAmount = options.wearAmount ?? 0.55;
   const rustAmount = options.rustAmount ?? 0.65;
+  const wetness = options.wetness ?? 0.45;
 
   material.onBeforeCompile = (shader) => {
     material.userData.shader = shader;
     shader.uniforms.tNoise = { value: noise };
     shader.uniforms.uWear = { value: wearAmount };
     shader.uniforms.uRust = { value: rustAmount };
+    shader.uniforms.uWet = { value: wetness };
 
     shader.vertexShader = `
       varying vec3 vObstacleWorldPos;
@@ -754,8 +928,16 @@ export function enhanceObstacleMaterial(
       '#include <begin_vertex>',
       `
       #include <begin_vertex>
-      vObstacleWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-      vObstacleWorldNormal = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
+      vec4 oWp = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        oWp = instanceMatrix * oWp;
+      #endif
+      vObstacleWorldPos = (modelMatrix * oWp).xyz;
+      vec3 oWn = normal;
+      #ifdef USE_INSTANCING
+        oWn = mat3(instanceMatrix) * oWn;
+      #endif
+      vObstacleWorldNormal = normalize((modelMatrix * vec4(oWn, 0.0)).xyz);
       `
     );
 
@@ -765,6 +947,7 @@ export function enhanceObstacleMaterial(
       uniform sampler2D tNoise;
       uniform float uWear;
       uniform float uRust;
+      uniform float uWet;
 
       float oNoise(vec2 p) {
         return texture2D(tNoise, p / 256.0).r;
@@ -778,6 +961,12 @@ export function enhanceObstacleMaterial(
         }
         return s / 0.875;
       }
+      float oTriFbm(vec3 wp, vec3 w, float scale) {
+        return oFbm(wp.zy * scale) * w.x + oFbm(wp.xz * scale) * w.y + oFbm(wp.xy * scale) * w.z;
+      }
+      float oTriNoise(vec3 wp, vec3 w, float scale) {
+        return oNoise(wp.zy * scale) * w.x + oNoise(wp.xz * scale) * w.y + oNoise(wp.xy * scale) * w.z;
+      }
 
       ${shader.fragmentShader}
     `.replace(
@@ -786,35 +975,47 @@ export function enhanceObstacleMaterial(
       #include <map_fragment>
       vec3 wp = vObstacleWorldPos;
       vec3 wn = normalize(vObstacleWorldNormal);
-      vec2 puv = abs(wn.y) > 0.5 ? wp.xz : (abs(wn.x) > 0.5 ? wp.zy : wp.xy);
+      // Smooth world-space triplanar blend weights (no UV stretching on any prop size)
+      vec3 triW = pow(abs(wn), vec3(4.0));
+      triW /= max(triW.x + triW.y + triW.z, 1e-4);
 
-      // Procedural paint chipping (Saltline chipsF & paintDmg)
-      float wearPattern = oFbm(puv * 0.22 + vec2(14.3, 8.7));
-      float fineFlakes = oNoise(puv * 4.2) * 0.6 + oNoise(puv * 14.0) * 0.4;
-      float chip = smoothstep(0.72 - uWear * 0.16, 0.77, wearPattern * 0.6 + fineFlakes * 0.4);
+      // Macro grime & clustered paint chipping (Saltline paintDmg)
+      float dmgCluster = smoothstep(0.46, 0.78, oTriFbm(wp + vec3(9.2, 3.4, 7.1), triW, 0.11));
+      float wearPattern = oTriFbm(wp + vec3(14.3, 8.7, 2.1), triW, 0.28);
+      float fineFlakes = oTriNoise(wp, triW, 4.5) * 0.6 + oTriNoise(wp, triW, 15.0) * 0.4;
+      float dmgSignal = (wearPattern * 0.62 + fineFlakes * 0.38) * (0.55 + 0.55 * dmgCluster);
+      float chip = smoothstep(0.70 - uWear * 0.16, 0.76, dmgSignal);
 
       // Dark substrate metal exposed under chipped paint
-      vec3 bareMetal = vec3(0.08, 0.085, 0.095);
-      diffuseColor.rgb = mix(diffuseColor.rgb, bareMetal, chip * 0.94);
+      vec3 bareMetal = vec3(0.085, 0.09, 0.10);
+      diffuseColor.rgb = mix(diffuseColor.rgb, bareMetal, chip * 0.92);
 
-      // Rust halo around chipped areas
-      float rustZone = smoothstep(0.56 - uRust * 0.14, 0.68, wearPattern * 0.6 + fineFlakes * 0.4) * (1.0 - chip);
-      vec3 rustColor = vec3(0.42, 0.18, 0.07);
-      diffuseColor.rgb = mix(diffuseColor.rgb, rustColor, rustZone * 0.72);
+      // Oxide halo staining around chipped areas
+      float rustZone = smoothstep(0.54 - uRust * 0.15, 0.68, dmgSignal) * (1.0 - chip);
+      vec3 rustColor = vec3(0.42, 0.17, 0.065);
+      diffuseColor.rgb = mix(diffuseColor.rgb, rustColor, rustZone * 0.75);
 
-      // Vertical rust water streaks running down vertical faces (-Y is gravity)
-      if (abs(wn.y) < 0.45) {
-        float streakNoise = oNoise(vec2(wp.x + wp.z, wp.y * 0.08)) * oNoise(vec2((wp.x + wp.z) * 3.5, wp.y * 0.03));
-        float washout = smoothstep(0.52, 0.76, streakNoise) * rustZone;
-        diffuseColor.rgb = mix(diffuseColor.rgb, rustColor * 0.75, washout * 0.6);
+      // Vertical rust & rain-streaked grime running down vertical faces (-Y gravity)
+      float horizAxis = wp.x * (1.0 - triW.x) + wp.z * triW.x;
+      if (abs(wn.y) < 0.55) {
+        float streakNoise = oNoise(vec2(horizAxis * 1.4, wp.y * 0.09)) * oNoise(vec2(horizAxis * 4.2, wp.y * 0.035));
+        float washout = smoothstep(0.46, 0.74, streakNoise) * (rustZone * 0.85 + 0.25 * dmgCluster);
+        diffuseColor.rgb = mix(diffuseColor.rgb, rustColor * 0.68, washout * 0.62);
       }
+
+      // Wet rain-darkened top faces & damp concrete soak near ground
+      float topWet = smoothstep(0.55, 0.92, wn.y) * uWet;
+      float baseDamp = (1.0 - smoothstep(0.0, 2.4, wp.y)) * uWet * 0.65;
+      float wetMask = clamp(max(topWet, baseDamp), 0.0, 1.0);
+      diffuseColor.rgb *= mix(1.0, 0.72, wetMask * 0.65);
       `
     ).replace(
       '#include <roughnessmap_fragment>',
       `
       #include <roughnessmap_fragment>
-      // Roughness modulation: bare substrate and rust are coarse and matte
-      roughnessFactor = mix(roughnessFactor, 0.92, max(chip * 0.85, rustZone * 0.75));
+      // Bare substrate & rust are matte; rain-soaked top surfaces turn glossy
+      float baseObsRough = mix(roughnessFactor, 0.92, max(chip * 0.85, rustZone * 0.75));
+      roughnessFactor = clamp(mix(baseObsRough, 0.16, wetMask * 0.72), 0.12, 1.0);
       `
     );
   };
@@ -916,6 +1117,29 @@ export function createBeveledBox(
   return geo;
 }
 
+let cachedSoftSprite: THREE.Texture | null = null;
+
+function getSoftParticleSprite(): THREE.Texture | null {
+  if (cachedSoftSprite) return cachedSoftSprite;
+  if (typeof document === 'undefined' || (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))) return null;
+  const size = 64;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,250,238,0.65)');
+  grad.addColorStop(0.75, 'rgba(255,244,225,0.16)');
+  grad.addColorStop(1, 'rgba(255,244,225,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  cachedSoftSprite = tex;
+  return tex;
+}
+
 // ---------------------------------------------------------------------------
 // 9. Ambient Dust Volume (Saltline atmospheric windblown micro-particles)
 // ---------------------------------------------------------------------------
@@ -924,34 +1148,36 @@ export class AmbientDustVolume {
   private positions: Float32Array;
   private velocities: Float32Array;
   private count: number;
-  private bounds = 52; // cube half-span around player (m)
+  private bounds = 54; // cube half-span around player (m)
 
-  constructor(scene: THREE.Scene, count = 220) {
+  constructor(scene: THREE.Scene, count = 260, tint: THREE.ColorRepresentation = 0xdfceb8) {
     this.count = count;
     this.positions = new Float32Array(count * 3);
     this.velocities = new Float32Array(count * 3);
 
     for (let i = 0; i < count; i++) {
       this.positions[i * 3] = (Math.random() - 0.5) * this.bounds * 2;
-      this.positions[i * 3 + 1] = 0.5 + Math.random() * 14;
+      this.positions[i * 3 + 1] = 0.5 + Math.random() * 16;
       this.positions[i * 3 + 2] = (Math.random() - 0.5) * this.bounds * 2;
 
-      this.velocities[i * 3] = 1.4 + Math.random() * 2.2; // wind drift X
-      this.velocities[i * 3 + 1] = (Math.random() - 0.5) * 0.4;
-      this.velocities[i * 3 + 2] = 0.8 + Math.random() * 1.6; // wind drift Z
+      this.velocities[i * 3] = 1.4 + Math.random() * 2.4; // wind drift X
+      this.velocities[i * 3 + 1] = (Math.random() - 0.5) * 0.45;
+      this.velocities[i * 3 + 2] = 0.8 + Math.random() * 1.8; // wind drift Z
     }
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
 
+    const sprite = getSoftParticleSprite();
     const mat = new THREE.PointsMaterial({
-      color: 0xdfceb8,
-      size: 0.18,
+      color: tint,
+      map: sprite,
+      size: sprite ? 0.55 : 0.18,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.5,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      fog: false,
+      fog: true,
     });
 
     this.points = new THREE.Points(geo, mat);
@@ -990,5 +1216,176 @@ export class AmbientDustVolume {
     scene.remove(this.points);
     this.points.geometry.dispose();
     (this.points.material as THREE.Material).dispose();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 10. GPU-Instanced Biome Weather Volume (Saltline kR/Ub Rain/Snow/Ash Shader)
+// ---------------------------------------------------------------------------
+export type WeatherMode = 'rain' | 'snow' | 'ash';
+
+const WEATHER_VERT = `
+uniform float uTime;
+uniform float uMode; // 0 = rain, 1 = snow, 2 = ash
+uniform vec3 uOrigin;
+uniform vec3 uBox;
+uniform vec3 uVel;
+uniform vec3 uSunDir;
+uniform vec3 uSunCol;
+uniform vec3 uAmb;
+attribute vec4 aSeed; // x, y, z initial normalized coords, w speed/size variance
+varying vec2 vUv;
+varying vec3 vCol;
+varying float vAlpha;
+
+// Henyey-Greenstein forward scattering phase function (Saltline wPhase)
+float wPhase(float cosTheta) {
+  float g = 0.72;
+  return (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * cosTheta, 1.5));
+}
+
+void main() {
+  vUv = uv;
+  float sp = 0.78 + 0.44 * aSeed.w;
+  vec3 vel = uVel * sp;
+  // Subtle turbulent drift for snow & ash
+  if (uMode > 0.5) {
+    vel.x += sin(uTime * 1.4 + aSeed.x * 19.0) * (uMode > 1.5 ? 1.8 : 1.1);
+    vel.z += cos(uTime * 1.1 + aSeed.z * 23.0) * (uMode > 1.5 ? 1.5 : 0.9);
+  }
+  vec3 raw = aSeed.xyz * uBox + vel * uTime;
+  // Wrap smoothly inside camera-centered volume
+  vec3 rel = mod(raw - uOrigin + uBox * 0.5, uBox) - uBox * 0.5;
+  vec3 worldPos = uOrigin + rel;
+
+  vec3 toCam = cameraPosition - worldPos;
+  float dist = length(toCam);
+  vec3 viewDir = toCam / max(dist, 1e-4);
+
+  vec3 streakDir = normalize(vel);
+  vec3 side = normalize(cross(streakDir, viewDir));
+  if (length(side) < 0.001) side = vec3(1.0, 0.0, 0.0);
+
+  float width = uMode < 0.5 ? (0.018 + 0.01 * aSeed.w) : (uMode < 1.5 ? 0.11 + 0.08 * aSeed.w : 0.08 + 0.07 * aSeed.w);
+  float len = uMode < 0.5 ? (0.85 + 0.65 * aSeed.w) : width;
+
+  vec3 corner = worldPos + side * (position.x * width) + streakDir * (position.y * len);
+  gl_Position = projectionMatrix * viewMatrix * vec4(corner, 1.0);
+
+  // Forward sun scattering through rain/snow
+  float scatter = wPhase(dot(-viewDir, normalize(uSunDir)));
+  if (uMode < 0.5) {
+    vCol = uAmb * 0.75 + uSunCol * (0.28 + scatter * 1.65);
+    vAlpha = 0.24 + 0.16 * aSeed.w;
+  } else if (uMode < 1.5) {
+    vCol = mix(uAmb, vec3(0.95, 0.98, 1.0), 0.65) + uSunCol * scatter * 0.85;
+    vAlpha = 0.52 + 0.24 * aSeed.w;
+  } else {
+    float hot = step(0.72, aSeed.w);
+    vCol = mix(vec3(0.42, 0.36, 0.32), vec3(2.4, 0.95, 0.28), hot);
+    vAlpha = hot > 0.5 ? 0.85 : 0.36;
+  }
+  // Smooth fade near edges of box & very close to lens
+  float edgeFade = smoothstep(0.0, 2.8, dist) * (1.0 - smoothstep(uBox.x * 0.36, uBox.x * 0.49, length(rel.xz)));
+  vAlpha *= edgeFade;
+}
+`;
+
+const WEATHER_FRAG = `
+uniform float uMode;
+varying vec2 vUv;
+varying vec3 vCol;
+varying float vAlpha;
+
+void main() {
+  float a;
+  if (uMode < 0.5) {
+    // Tapered raindrop streak
+    float cx = 1.0 - abs(vUv.x * 2.0 - 1.0);
+    float cy = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.65, 1.0, vUv.y));
+    a = cx * cx * cy * vAlpha;
+  } else {
+    // Soft circular snowflake / glowing ember
+    float d = length(vUv - 0.5) * 2.0;
+    a = smoothstep(1.0, 0.15, d) * vAlpha;
+  }
+  if (a < 0.008) discard;
+  gl_FragColor = vec4(vCol, a);
+}
+`;
+
+export class BiomeWeatherVolume {
+  readonly mesh: THREE.Mesh;
+  readonly mode: WeatherMode;
+  private material: THREE.ShaderMaterial;
+
+  constructor(
+    scene: THREE.Scene,
+    mode: WeatherMode,
+    count: number,
+    sunDir: THREE.Vector3,
+    sunCol: THREE.Color,
+    ambCol: THREE.Color
+  ) {
+    this.mode = mode;
+    const base = new THREE.PlaneGeometry(1, 1);
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = base.index;
+    geo.attributes.position = base.attributes.position;
+    geo.attributes.uv = base.attributes.uv;
+    base.dispose();
+
+    const seeds = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) {
+      seeds[i * 4] = Math.random();
+      seeds[i * 4 + 1] = Math.random();
+      seeds[i * 4 + 2] = Math.random();
+      seeds[i * 4 + 3] = Math.random();
+    }
+    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
+    geo.instanceCount = count;
+
+    const vel =
+      mode === 'rain'
+        ? new THREE.Vector3(-4.2, -26.0, 2.2)
+        : mode === 'snow'
+          ? new THREE.Vector3(-2.4, -3.6, 1.6)
+          : new THREE.Vector3(2.8, 1.4, 1.5);
+
+    this.material = new THREE.ShaderMaterial({
+      vertexShader: WEATHER_VERT,
+      fragmentShader: WEATHER_FRAG,
+      uniforms: {
+        uTime: { value: 0 },
+        uMode: { value: mode === 'rain' ? 0 : mode === 'snow' ? 1 : 2 },
+        uOrigin: { value: new THREE.Vector3() },
+        uBox: { value: new THREE.Vector3(56, 28, 56) },
+        uVel: { value: vel },
+        uSunDir: { value: sunDir.clone().normalize() },
+        uSunCol: { value: sunCol.clone() },
+        uAmb: { value: ambCol.clone() },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: mode === 'ash' ? THREE.AdditiveBlending : THREE.NormalBlending,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+
+    this.mesh = new THREE.Mesh(geo, this.material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 6;
+    scene.add(this.mesh);
+  }
+
+  update(t: number, focusPos: THREE.Vector3) {
+    this.material.uniforms.uTime.value = t;
+    this.material.uniforms.uOrigin.value.set(focusPos.x, focusPos.y + 8, focusPos.z);
+  }
+
+  destroy(scene: THREE.Scene) {
+    scene.remove(this.mesh);
+    this.mesh.geometry.dispose();
+    this.material.dispose();
   }
 }

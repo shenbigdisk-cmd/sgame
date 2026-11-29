@@ -60,4 +60,15 @@ describe('special cartridges', () => {
     expect(buildConfig(PRESETS[1].equipped).loadout.abilityE).toBe('orbital');
     expect(buildConfig({ frame: 'f_pyre', specialQ: 'x_jump' }).loadout.abilityQ).toBe('cinder');
   });
+
+  it('supports Reserve Magazines bonus capacity on mounted Q/E racks', () => {
+    const rack = new Ordnance(VEHICLES.warden.loadout, 2);
+    expect(rack.capacity('Q')).toBe(7);
+    expect(rack.capacity('E')).toBe(5);
+    expect(rack.count).toEqual({ Q: 7, E: 5 });
+    rack.count.Q = 6;
+    expect(rack.missing).toBe(true);
+    rack.rearm();
+    expect(rack.count).toEqual({ Q: 7, E: 5 });
+  });
 });

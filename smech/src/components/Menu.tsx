@@ -4,7 +4,7 @@ import type { ControlMode, VehicleType } from '../game/types';
 import { VEHICLE_ORDER, VEHICLES, WEAPON_INFO } from '../game/vehicles';
 import { buildConfig, frameOf, getComponent, reserveRecharge } from '../game/forge';
 import { RACK_CAPACITIES } from '../game/ordnance';
-import { getAllMechs, selectMech, sellCustomMech, type GarageState } from '../game/garage';
+import { getAllMechs, selectMech, sellCustomMech, type CustomMech, type GarageState } from '../game/garage';
 import { randomSeedCode } from '../game/rng';
 import { generateLayout } from '../game/layout';
 import { conditionFor } from '../game/sectorRules';
@@ -61,6 +61,7 @@ function Section({ n, children, aside }: { n: string; children: React.ReactNode;
 export default function Menu({ onStart, settings, onSettings, records, garage, onGarage, onOpenCampaign }: Props) {
   const [page, setPage] = useState<Page>('Hangar');
   const [building, setBuilding] = useState(false);
+  const [editingMech, setEditingMech] = useState<CustomMech | null>(null);
   const [controls, setControls] = useState<ControlMode>('arcade');
   const [seed, setSeed] = useState(randomSeedCode);
   const [legend, setLegend] = useState(false);
@@ -82,11 +83,16 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
     return (
       <MechBuilder
         garage={garage}
+        editingMech={editingMech}
         onBuild={(g) => {
           onGarage(g);
+          setEditingMech(null);
           setBuilding(false);
         }}
-        onCancel={() => setBuilding(false)}
+        onCancel={() => {
+          setEditingMech(null);
+          setBuilding(false);
+        }}
         accent="#c0f069"
       />
     );
@@ -197,7 +203,13 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
                   aside={
                     <>
                       {mechs.length > 3 && <span className="op-more-chassis">Scroll →</span>}
-                      <button className="op-build" onClick={() => setBuilding(true)}>
+                      <button
+                        className="op-build"
+                        onClick={() => {
+                          setEditingMech(null);
+                          setBuilding(true);
+                        }}
+                      >
                         <b>+</b> Build mech
                       </button>
                     </>
@@ -233,15 +245,26 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
                           </div>
                         </button>
                         {!m.isPrebuilt && (
-                          <button
-                            className="op-sell"
-                            onClick={() => {
-                              const res = sellCustomMech(garage, m.id);
-                              if (res.ok) onGarage(res.state);
-                            }}
-                          >
-                            Sell · {Math.floor(m.cost / 2)} CR
-                          </button>
+                          <div className="op-card-actions">
+                            <button
+                              className="op-refit"
+                              onClick={() => {
+                                setEditingMech(m);
+                                setBuilding(true);
+                              }}
+                            >
+                              Refit
+                            </button>
+                            <button
+                              className="op-sell"
+                              onClick={() => {
+                                const res = sellCustomMech(garage, m.id);
+                                if (res.ok) onGarage(res.state);
+                              }}
+                            >
+                              Sell · {Math.floor(m.cost / 2)} CR
+                            </button>
+                          </div>
                         )}
                       </article>
                     );

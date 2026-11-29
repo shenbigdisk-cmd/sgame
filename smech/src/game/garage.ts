@@ -629,6 +629,69 @@ export function buildNewMech(
 }
 
 /**
+ * Calculate the net credit delta to refit an existing custom mech.
+ * Positive = credits owed; negative = 50% scrap refund for downgrading.
+ */
+export function calculateRefitDelta(
+  existing: CustomMech,
+  equipped: Partial<Record<ComponentSlot, string>>,
+): { newCost: number; delta: number } {
+  const newCost = calculateBuildCost(equipped);
+  const diff = newCost - existing.cost;
+  const delta = diff >= 0 ? diff : -Math.floor(Math.abs(diff) * 0.5);
+  return { newCost, delta };
+}
+
+/**
+ * Refit an existing custom mech in place, charging only the net upgrade cost
+ * (or refunding 50% of the difference when downgrading).
+ */
+export function refitCustomMech(
+  garage: GarageState,
+  mechId: string,
+  name: string,
+  equipped: Partial<Record<ComponentSlot, string>>,
+): { ok: boolean; state: GarageState; mech?: CustomMech; reason?: 'poor' | 'not_found' } {
+  const currentCustom = garage.customMechs || [];
+  const existing = currentCustom.find((m) => m.id === mechId);
+  if (!existing) return { ok: false, state: garage, reason: 'not_found' };
+
+  const { newCost, delta } = calculateRefitDelta(existing, equipped);
+  if (delta > 0 && garage.credits < delta) {
+    return { ok: false, state: garage, reason: 'poor' };
+  }
+
+  const cleanName = sanitizeName(name) || existing.name;
+  const frame = frameOf(equipped);
+  const updated: CustomMech = {
+    ...existing,
+    name: cleanName,
+    frame,
+    equipped: { ...equipped },
+    cost: newCost,
+  };
+
+  const owned = [...garage.owned];
+  for (const slot of SLOTS) {
+    const compId = equipped[slot];
+    if (compId && !owned.includes(compId)) owned.push(compId);
+  }
+
+  const nextCustom = currentCustom.map((m) => (m.id === mechId ? updated : m));
+  const next: GarageState = {
+    ...garage,
+    credits: garage.credits - delta,
+    owned,
+    customMechs: nextCustom,
+    activeMechId: mechId,
+    mechName: cleanName,
+    equipped: { ...equipped },
+  };
+  saveGarage(next);
+  return { ok: true, state: next, mech: updated };
+}
+
+/**
  * Sell a custom mech for 50% (half price) of its build cost.
  * The 3 prebuilt factory mechs cannot be sold.
  */

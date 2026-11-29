@@ -586,6 +586,9 @@ export default function HUD({
           <div className="cp-stage-line">
             <b>Stage {pad(hud.wave)}</b>
             <span>{pad(hud.enemiesLeft)} hostiles</span>
+            {hud.streak >= 2 && hud.streakAge < 4.5 && (
+              <em className="cp-streak" aria-label={`Kill streak ${hud.streak}`}>×{hud.streak} STREAK</em>
+            )}
           </div>
           {hud.waveTag && <small className="cp-wave">{hud.waveTag}</small>}
           {hud.boss && (
@@ -643,6 +646,34 @@ export default function HUD({
                 strokeWidth="0.65"
                 opacity="0.85"
               />
+              {hud.priIsHeat && (hud.priHeat > 0.08 || hud.priOverheat) && (
+                <circle
+                  className="cp-heat-arc cp-heat-arc--pri"
+                  r="18.5"
+                  pathLength="100"
+                  fill="none"
+                  stroke={hud.priOverheat || hud.priHeat > 0.78 ? '#ff4b3a' : '#f7c95c'}
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeDasharray={`${clamp01(hud.priHeat) * 32} 100`}
+                  transform="rotate(122)"
+                  opacity={hud.priOverheat ? 0.95 : 0.78}
+                />
+              )}
+              {hud.secIsHeat && (hud.secHeat > 0.08 || hud.secOverheat) && (
+                <circle
+                  className="cp-heat-arc cp-heat-arc--sec"
+                  r="18.5"
+                  pathLength="100"
+                  fill="none"
+                  stroke={hud.secOverheat || hud.secHeat > 0.78 ? '#ff4b3a' : '#63e6ff'}
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeDasharray={`${clamp01(hud.secHeat) * 32} 100`}
+                  transform="rotate(-58)"
+                  opacity={hud.secOverheat ? 0.95 : 0.78}
+                />
+              )}
               <circle r="0.65" fill={hud.aimedEnemy ? '#ff4b60' : '#e2fbff'} />
               {hud.hitMarkerAge < 0.28 && (
                 <g className="cp-hit-marker">
@@ -712,6 +743,26 @@ export default function HUD({
               );
             })}
           </div>
+          {hud.powerMax > 1 && (
+            <div
+              className="cp-reactor"
+              role="progressbar"
+              aria-label="Reactor"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(hud.powerMax)}
+              aria-valuenow={Math.round(Math.max(0, Math.min(hud.power, hud.powerMax)))}
+              title={`Reactor: ${Math.round(hud.power)} / ${Math.round(hud.powerMax)} kJ`}
+            >
+              <span>PWR</span>
+              <Bar
+                ratio={hud.power / Math.max(hud.powerMax, 1)}
+                color={hud.power / Math.max(hud.powerMax, 1) < 0.25 ? '#f59e0b' : '#6ee7d8'}
+                height={4}
+                bg="rgba(39, 75, 80, 0.55)"
+              />
+              <b>{Math.round(hud.power)}</b>
+            </div>
+          )}
         </section>
         <section className="cp-weapons" aria-label="Additional weapons">
           <SpecialWeapon slot="Q" weapon={hud.weapons[2]} onWeapon={onWeapon} />

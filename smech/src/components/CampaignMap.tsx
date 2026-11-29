@@ -17,10 +17,13 @@ import {
   type SkillCategory,
 } from '../game/campaign';
 import type { GarageState } from '../game/garage';
+import type { ControlMode } from '../game/types';
 
 interface CampaignMapProps {
   campaign: CampaignState;
   garage: GarageState;
+  controls?: ControlMode;
+  onControlsChange?: (controls: ControlMode) => void;
   onUpdateCampaign: (next: CampaignState) => void;
   onDeployMission: (mission: CampaignMission) => void;
   onOpenForge: () => void;
@@ -30,12 +33,14 @@ interface CampaignMapProps {
 export default function CampaignMap({
   campaign,
   garage,
+  controls = 'arcade',
+  onControlsChange,
   onUpdateCampaign,
   onDeployMission,
   onOpenForge,
   onBackToMenu,
 }: CampaignMapProps) {
-  const [activeTab, setActiveTab] = useState<'contracts' | 'skills' | 'factions' | 'squad'>('contracts');
+  const [activeTab, setActiveTab] = useState<'contracts' | 'skills' | 'factions' | 'squad' | 'salvage'>('contracts');
   const [selectedMission, setSelectedMission] = useState<CampaignMission | null>(() => {
     return (
       CAMPAIGN_MISSIONS.find((m) => m.id === campaign.activeMissionId) ||
@@ -159,6 +164,16 @@ export default function CampaignMap({
         >
           <span>🛡</span> FACTION RELATIONS
         </button>
+        <button
+          onClick={() => setActiveTab('salvage')}
+          className={`flex items-center gap-2 px-6 py-3 text-xs font-bold tracking-wider transition border-b-2 ${
+            activeTab === 'salvage'
+              ? 'border-amber-400 text-amber-300 bg-amber-500/5'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>📦</span> SALVAGE LOCKER ({campaign.salvageInventory.length})
+        </button>
       </div>
 
       {/* Content Area */}
@@ -201,6 +216,11 @@ export default function CampaignMap({
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
+                        {campaign.missionGrades?.[mission.id] && (
+                          <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[9px] font-black text-amber-300 border border-amber-400/60">
+                            RANK {campaign.missionGrades[mission.id]}
+                          </span>
+                        )}
                         {isCompleted && (
                           <span className="rounded bg-emerald-950 px-2 py-0.5 text-[9px] font-bold text-emerald-400 border border-emerald-700">
                             ✓ SECURED
@@ -306,13 +326,25 @@ export default function CampaignMap({
                         {selectedMission.objectives.map((obj) => (
                           <div
                             key={obj.id}
-                            className="flex items-start gap-3 rounded border border-slate-800/80 bg-slate-950/50 p-2.5 text-xs"
+                            className={`flex items-start gap-3 rounded border p-2.5 text-xs ${
+                              obj.optional
+                                ? 'border-cyan-800/70 bg-cyan-950/20'
+                                : 'border-slate-800/80 bg-slate-950/50'
+                            }`}
                           >
-                            <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-amber-400">
-                              STAGE {obj.stage}
+                            <span
+                              className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                                obj.optional
+                                  ? 'bg-cyan-900/70 text-cyan-300'
+                                  : 'bg-slate-800 text-amber-400'
+                              }`}
+                            >
+                              {obj.optional ? `S${obj.stage} BONUS` : `STAGE ${obj.stage}`}
                             </span>
                             <div>
-                              <div className="font-bold text-slate-200">{obj.title}</div>
+                              <div className={`font-bold ${obj.optional ? 'text-cyan-200' : 'text-slate-200'}`}>
+                                {obj.title}
+                              </div>
                               <div className="text-[11px] text-slate-400">{obj.desc}</div>
                             </div>
                           </div>
@@ -337,9 +369,30 @@ export default function CampaignMap({
                   </div>
 
                   {/* Deploy Button */}
-                  <div className="border-t border-slate-800 pt-4 mt-4 flex items-center justify-between">
-                    <div className="text-xs text-slate-400">
-                      BATTLE RIG READY: <span className="font-bold text-white">{garage.mechName}</span>
+                  <div className="border-t border-slate-800 pt-4 mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-4 text-xs text-slate-400">
+                      <div>
+                        BATTLE RIG READY: <span className="font-bold text-white">{garage.mechName}</span>
+                      </div>
+                      {onControlsChange && (
+                        <div className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900/70 p-0.5">
+                          {(['arcade', 'realistic'] as const).map((mode) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              aria-pressed={controls === mode}
+                              onClick={() => onControlsChange(mode)}
+                              className={`rounded px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider transition ${
+                                controls === mode
+                                  ? 'bg-amber-500/25 text-amber-300 border border-amber-500/50'
+                                  : 'text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {mode === 'arcade' ? 'Arcade' : 'Sim'}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <button
                       onClick={() => onDeployMission(selectedMission)}
@@ -356,6 +409,52 @@ export default function CampaignMap({
               )}
             </div>
           </>
+        )}
+
+        {/* Salvage Locker Tab */}
+        {activeTab === 'salvage' && (
+          <div className="flex h-full w-full flex-col gap-4 overflow-y-auto">
+            <div className="flex items-center justify-between rounded border border-slate-800 bg-slate-900/40 p-4 text-xs">
+              <div>
+                <p className="font-bold uppercase tracking-wider text-amber-300">RECOVERED FIELD ARTIFACTS</p>
+                <p className="mt-1 text-slate-400">
+                  War trophies, encrypted black boxes, and scrap ingots recovered during RAVEN squad sorties.
+                </p>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] text-slate-400">TOTAL APPRAISED VALUE</span>
+                <div className="text-base font-black text-amber-400">
+                  {campaign.salvageInventory.reduce((sum, item) => sum + item.value, 0).toLocaleString('en-US')} CR
+                </div>
+              </div>
+            </div>
+
+            {campaign.salvageInventory.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-slate-800 bg-slate-900/20 text-xs text-slate-500">
+                NO SALVAGE RECOVERED YET — COMPLETE AN OPERATION TO CLAIM FIELD ARTIFACTS
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-4">
+                {campaign.salvageInventory.map((item, idx) => (
+                  <div
+                    key={`${item.id}-${idx}`}
+                    className="flex flex-col justify-between rounded-lg border border-amber-900/40 bg-slate-900/50 p-4"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="rounded bg-slate-800 px-2 py-0.5 text-[9px] font-bold uppercase text-amber-300">
+                          {item.kind}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400">{item.value} CR</span>
+                      </div>
+                      <h4 className="mt-2 text-sm font-bold text-white">{item.name}</h4>
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{item.detail}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {/* Squad Tab */}
