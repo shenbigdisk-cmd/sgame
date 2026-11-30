@@ -295,27 +295,15 @@ describe('upgrade and status feedback', () => {
     expect(turret.querySelector('.cp-special-face')?.textContent).toBe('REARM');
   });
 
-  it('adds compact primary and secondary icons only when those weapons have upgrades', () => {
+  it('does not duplicate primary and secondary upgrades at the bottom left', () => {
     const container = renderHud({ weapons: [
       { ...weapons[0], upgradeCount: 2, upgrades: [{ name: 'AP ROUNDS', rank: 2, evolution: false }] },
       weapons[1],
       weapons[2],
       weapons[3],
     ] });
-    const badges = container.querySelectorAll('.cp-main-weapon');
-    expect(badges).toHaveLength(1);
-    expect(badges[0].querySelector('svg')).not.toBeNull();
-    expect(badges[0].querySelector('b')?.textContent).toBe('+2');
-    expect(badges[0].getAttribute('aria-label')).toContain('Primary ROTARY AUTOCANNONS, 2 upgrades');
+    expect(container.querySelector('.cp-main-upgrades')).toBeNull();
     expect(container.querySelectorAll('.cp-weapons button')).toHaveLength(2);
-    expect(renderHud({ weapons }).querySelector('.cp-main-upgrades')).toBeNull();
-
-    const manyRanks = renderHud({ weapons: [
-      { ...weapons[0], upgradeCount: 21, upgrades: [{ name: 'UPGRADES', rank: 21, evolution: false }] },
-      { ...weapons[1], upgradeCount: 12, upgrades: [{ name: 'UPGRADES', rank: 12, evolution: false }] },
-      weapons[2], weapons[3],
-    ] });
-    expect([...manyRanks.querySelectorAll('.cp-main-weapon b')].map((badge) => badge.textContent)).toEqual(['+21', '+12']);
   });
 
   it('renders every status and its countdown without equating undetected with smoke cover', () => {

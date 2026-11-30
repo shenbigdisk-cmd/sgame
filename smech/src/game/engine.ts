@@ -1,4 +1,5 @@
 import { aimOnHostile, sightSlope } from './aimRing';
+import { buildMech, disposeMech } from './mechModels';
 import { DriveRecovery } from './driveRecovery';
 import { makeHardpoint, poseHardpoint } from './cockpitArms';
 import { moveHull } from './hullMotion';
@@ -334,6 +335,11 @@ export class Game {
   private keys = new Set<string>();
   private mouse = { left: false, right: false };
   private zoom = false;
+  private thirdPerson = false;
+  private playerMech!: THREE.Group;
+  private mechMuzzlePrimary!: THREE.Object3D;
+  private mechMuzzleSecondary!: THREE.Object3D;
+  private mechMuzzleUtility!: THREE.Object3D;
   private fovCurrent = 70;
 
   // player state
@@ -925,6 +931,69 @@ export class Game {
     this.audio.startAmbience(this.layout.theme.ambience);
     this.audio.startMusic();
     this.setMessage('SYSTEMS ONLINE — HOSTILES INBOUND');
+    this.playerMech = buildMech({});
+    this.playerMech.scale.setScalar(1.35);
+    this.playerMech.rotation.order = 'YXZ';
+
+    // Add visible 3rd-person weapon hardpoints: arm cannons & shoulder missile pod
+    const podMat = new THREE.MeshStandardMaterial({ color: 0x3a424c, metalness: 0.7, roughness: 0.35 });
+    const barrelMat = new THREE.MeshStandardMaterial({ color: 0x22262c, metalness: 0.85, roughness: 0.25 });
+    const tubeMat = new THREE.MeshStandardMaterial({ color: 0x111317, metalness: 0.5, roughness: 0.6 });
+
+    // Primary right-arm cannon
+    const rightPod = new THREE.Group();
+    rightPod.position.set(-1.35, 2.35, 0.35);
+    const rHousing = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 1.3), podMat);
+    const rBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.5, 8), barrelMat);
+    rBarrel.rotation.x = Math.PI * 0.5;
+    rBarrel.position.z = 1.1;
+    rightPod.add(rHousing, rBarrel);
+    this.mechMuzzlePrimary = new THREE.Object3D();
+    this.mechMuzzlePrimary.position.set(0, 0, 1.9);
+    rightPod.add(this.mechMuzzlePrimary);
+    this.playerMech.add(rightPod);
+
+    // Secondary left-arm weapon
+    const leftPod = new THREE.Group();
+    leftPod.position.set(1.35, 2.35, 0.35);
+    const lHousing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 1.15), podMat);
+    const lBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.25, 8), barrelMat);
+    lBarrel.rotation.x = Math.PI * 0.5;
+    lBarrel.position.z = 0.95;
+    leftPod.add(lHousing, lBarrel);
+    this.mechMuzzleSecondary = new THREE.Object3D();
+    this.mechMuzzleSecondary.position.set(0, 0, 1.65);
+    leftPod.add(this.mechMuzzleSecondary);
+    this.playerMech.add(leftPod);
+
+    // Shoulder-mounted 6-tube rocket/missile launcher pod
+    const missilePod = new THREE.Group();
+    missilePod.position.set(0.95, 3.35, -0.15);
+    missilePod.rotation.x = -0.18;
+    const mBox = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.52, 0.95), podMat);
+    missilePod.add(mBox);
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 3; col++) {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 8), tubeMat);
+        tube.rotation.x = Math.PI * 0.5;
+        tube.position.set((col - 1) * 0.2, (row - 0.5) * 0.2, 0.45);
+        missilePod.add(tube);
+      }
+    }
+    this.mechMuzzleUtility = new THREE.Object3D();
+    this.mechMuzzleUtility.position.set(0, 0.05, 0.65);
+    missilePod.add(this.mechMuzzleUtility);
+    this.playerMech.add(missilePod);
+
+    this.playerMech.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    this.playerMech.visible = false;
+    this.scene.add(this.playerMech);
+    this.renderer.compile(this.scene, this.camera);
     this.loop();
   }
 
@@ -1058,6 +1127,7 @@ export class Game {
     this.weaponFx.dispose();
     this.ambientDust?.destroy(this.scene);
     this.composer.dispose();
+    disposeMech(this.playerMech);
     this.renderer.dispose();
   }
 
@@ -1078,6 +1148,7 @@ export class Game {
     this.keys.add(e.code);
     if(e.code==='KeyU' && !e.repeat) this.unstick();
     if (e.code === 'KeyZ') this.zoom = !this.zoom;
+    if (e.code === 'KeyV') this.thirdPerson = !this.thirdPerson;
     if (e.code === 'KeyM' && !e.repeat) this.audio.toggleMusic();
     if (!e.repeat && e.code === 'KeyQ' && this.cfg.loadout.abilityQ) this.useWeapon(this.cfg.loadout.abilityQ);
     if (!e.repeat && e.code === 'KeyE' && this.cfg.loadout.abilityE) this.useWeapon(this.cfg.loadout.abilityE);
@@ -1175,7 +1246,7 @@ export class Game {
     this.raf = requestAnimationFrame(this.loop);
     const raw = this.clock.getDelta();
     if ((!this.paused && !this.upgrading) || !this.alive) {
-      let remaining = Math.min(raw, 0.25);
+      let remaining = Math.min(raw, 0.1);
       while (remaining > 0) {
         const step = Math.min(remaining, 0.05);
         this.update(step);
@@ -1274,7 +1345,7 @@ export class Game {
     this.power = Math.min(this.cfg.powerCapacity, this.power + reserveRecharge(this.cfg.powerOutput,this.condition.energy) * dt);
     if (this.powerWarnCd > 0) this.powerWarnCd -= dt;
     this.hudTimer += dt;
-    if (this.hudTimer >= 1 / 30) {
+    if (this.hudTimer >= 1 / 15) {
       this.hudTimer = 0;
       this.opts.onHud(this.buildHud());
     }
@@ -1747,7 +1818,7 @@ export class Game {
 
   /** Automatically moves aim crosshair elevation (pitch up/down) to track targeted enemies. */
   private updatePitchAssist(dt: number) {
-    if (!this.settings.pitchAssist || !this.alive || !this.enemies.length) return;
+    if (!this.settings.pitchAssist || this.zoom || !this.alive || !this.enemies.length) return;
 
     const camPos = this.camera.position;
     const forwardX = Math.sin(this.turretYaw);
@@ -1791,6 +1862,12 @@ export class Game {
   }
 
   private muzzleLocal(slot: 'primary' | 'secondary' | 'utility') {
+    if (this.thirdPerson && !this.zoom) {
+      this.playerMech.updateMatrixWorld(true);
+      const target = slot === 'primary' ? this.mechMuzzlePrimary : slot === 'secondary' ? this.mechMuzzleSecondary : this.mechMuzzleUtility;
+      target.getWorldPosition(this.tmpD);
+      return this.camera.worldToLocal(this.tmpD);
+    }
     // Mechanical hardpoints share the camera's local space, including recoil.
     if(slot==='utility') return this.tmpD.set(0.85,-0.65,-2.6);
     const arm=this.arms[slot==='primary'?0:1];
@@ -1893,7 +1970,6 @@ export class Game {
     this.muzzleLight.position.copy(this.muzzleLocal('secondary'));
     this.muzzleLight.intensity = over ? 720 : 420;
     this.muzzleFlash(muzzle, dir, over ? 1.7 : 1);
-    this.weaponFx?.shockwave?.(this.pos, over ? 9.0 : 6.0, over ? 0xffbb44 : 0xff9933, 0.38);
     this.dust(this.pos, over ? 1.4 : 0.9);
     this.audio.playCannon();
     if (over) {
@@ -5073,7 +5149,25 @@ export class Game {
     this.swayTargetX *= Math.exp(-dt * 8);
     this.swayTargetY *= Math.exp(-dt * 8);
 
-    this.weapon.visible = !this.zoom;
+    const showThirdPerson = this.thirdPerson && !this.zoom;
+    this.playerMech.visible = showThirdPerson;
+    if (showThirdPerson) {
+      this.playerMech.position.set(this.pos.x, this.pos.y, this.pos.z);
+      this.playerMech.rotation.y = this.hullYaw;
+      this.playerMech.rotation.x = this.tiltPitch * 0.5;
+      this.playerMech.rotation.z = this.tiltRoll * 0.5;
+      const back = 11.5;
+      const up = 3.6;
+      const shoulder = 2.2;
+      const camX = this.camera.position.x - dir.x * back + right.x * shoulder;
+      const camZ = this.camera.position.z - dir.z * back + right.z * shoulder;
+      const groundY = heightAt(camX, camZ) + 1.2;
+      const camPosY = Math.max(groundY, this.camera.position.y - dir.y * back + up);
+      this.camera.position.set(camX, camPosY, camZ);
+      this.camera.lookAt(this.pos.x + dir.x * 24 + right.x * 0.6, this.pos.y + c.camHeight + dir.y * 24, this.pos.z + dir.z * 24 + right.z * 0.6);
+    }
+
+    this.weapon.visible = !this.zoom && !this.thirdPerson;
     const secArmReady = this.secondaryReadiness();
     const priCharge = this.mgOverheat ? 0 : (1 - this.mgHeat * 0.5);
     this.arms.forEach((arm, i) => {
