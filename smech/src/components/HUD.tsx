@@ -348,30 +348,6 @@ function upgradeDescription(weapon: HudWeapon) {
   return `${weapon.upgradeCount} upgrade${weapon.upgradeCount === 1 ? '' : 's'}${weapon.evolved ? ', evolved' : ''}${list ? `: ${list}` : ''}`;
 }
 
-/** Trigger weapons normally have no cockpit tile; show a small badge only when upgraded. */
-function MainWeaponUpgrades({ weapons }: { weapons: HudWeapon[] }) {
-  const upgraded = weapons.slice(0, 2).map((weapon, index) => ({ weapon, index }))
-    .filter(({ weapon }) => weapon?.id && weapon.upgradeCount > 0);
-  if (!upgraded.length) return null;
-  return (
-    <div className="cp-main-upgrades" aria-label="Upgraded trigger weapons">
-      {upgraded.map(({ weapon, index }) => (
-        <span
-          key={index}
-          className={`cp-main-weapon${weapon.evolved ? ' is-evolved' : ''}`}
-          role="img"
-          aria-label={`${index === 0 ? 'Primary' : 'Secondary'} ${weapon.name}, ${upgradeDescription(weapon)}`}
-          title={`${index === 0 ? 'PRIMARY' : 'SECONDARY'} · ${weapon.name} · ${upgradeDescription(weapon)}`}
-        >
-          <small>{index === 0 ? 'PRI' : 'SEC'}</small>
-          <Icon name={WEAPON_INFO[weapon.id!].icon} size={15} />
-          <b>+{weapon.upgradeCount}</b>
-        </span>
-      ))}
-    </div>
-  );
-}
-
 /** Modern brutalist military heading tape mounted along the upper cockpit canopy */
 function CompassTape({ turretYaw, hullYaw }: { turretYaw: number; hullYaw: number }) {
   const heading = Math.round(((-turretYaw * 180 / Math.PI) % 360 + 360) % 360);
@@ -678,7 +654,6 @@ export default function HUD({
             <b style={{ color: alert }}>● {visibility}</b>
             {settings?.showFps && <small>{Math.round(hud.fps)} FPS</small>}
           </div>
-          <MainWeaponUpgrades weapons={hud.weapons} />
           <div className="cp-vitals">
             {vitals.map((v) => {
               const restarting = v.label === 'Shield' && !hud.shieldActive;

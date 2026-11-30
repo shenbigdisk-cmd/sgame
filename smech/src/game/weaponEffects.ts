@@ -19,6 +19,11 @@ export class WeaponEffects {
   private flashes: EnergyFlash[] = [];
   private shockwaves: ShockwaveRing[] = [];
   private ringGeo = new THREE.RingGeometry(0.82, 1.0, 36);
+  private beamGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+  private tmpMid = new THREE.Vector3();
+  private tmpDir = new THREE.Vector3();
+  private tmpUp = new THREE.Vector3(0, 1, 0);
+  private tmpQuat = new THREE.Quaternion();
 
   constructor(private scene: THREE.Scene) {}
 
@@ -46,6 +51,28 @@ export class WeaponEffects {
     const group = new THREE.Group();
     group.name = lightning ? 'lightning-beam' : 'energy-beam';
     const distance = from.distanceTo(to);
+    if (!lightning) {
+      this.tmpMid.copy(from).add(to).multiplyScalar(0.5);
+      this.tmpDir.copy(to).sub(from).normalize();
+      this.tmpQuat.setFromUnitVectors(this.tmpUp, this.tmpDir);
+      const addCylinderLayer = (radius: number, tint: number, opacity: number) => {
+        const material = new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+        material.userData.initialOpacity = opacity;
+        const mesh = new THREE.Mesh(this.beamGeo, material);
+        mesh.position.copy(this.tmpMid);
+        mesh.quaternion.copy(this.tmpQuat);
+        mesh.scale.set(radius, distance, radius);
+        mesh.frustumCulled = false;
+        group.add(mesh);
+      };
+      addCylinderLayer(width * 4, color, 0.13);
+      addCylinderLayer(width * 1.8, color, 0.48);
+      addCylinderLayer(width * 0.65, 0xf3fcff, 0.95);
+      this.scene.add(group);
+      this.flashes.push({ group, age: 0, duration });
+      if (this.flashes.length > 30) this.remove(0);
+      return;
+    }
     const forward = to.clone().sub(from).normalize();
     const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
     const up = new THREE.Vector3().crossVectors(right, forward).normalize();
