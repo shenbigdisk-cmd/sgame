@@ -4,7 +4,6 @@ import {
   SectorWeatherSystem,
   buildSmoothOrganicLoft,
   createBeveledBox,
-  createMoltenWreckMaterial,
   enhanceBoxFilletMaterial,
   enhanceCurvedSurfaceMaterial,
   weatherPresetForTheme,
@@ -291,14 +290,6 @@ describe('pooled custom-shader WeaponEffects & distinct weapon signatures', () =
     expect(casings.visible).toBe(false);
     fx.dispose();
     expect(scene.children).toHaveLength(0);
-  });
-
-  it('creates independently cooling wreck materials', () => {
-    const a = createMoltenWreckMaterial();
-    const b = createMoltenWreckMaterial();
-    a.userData.uWreckHeat.value = 0.25;
-    expect(b.userData.uWreckHeat.value).toBe(1);
-    a.dispose(); b.dispose();
   });
 
   it('builds GPU sector weather presets, hull stencil decals, and glowing red-hot weapon barrels', () => {

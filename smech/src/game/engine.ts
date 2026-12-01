@@ -31,7 +31,6 @@ import {
   SectorWeatherSystem,
   weatherPresetForTheme,
   createBeveledBox,
-  createMoltenWreckMaterial,
   enhanceCurvedSurfaceMaterial,
   type SaltlineSkyController,
 } from './saltlineVisuals';
@@ -268,7 +267,23 @@ interface Wreck {
   pos: THREE.Vector3;
   life: number;
   smokeTimer: number;
-  material: THREE.MeshStandardMaterial;
+  materials: {
+    material: THREE.Material;
+    color: THREE.Color | null;
+    charredColor: THREE.Color | null;
+    emissiveIntensity: number | null;
+    opacity: number;
+  }[];
+  torso: THREE.Object3D | null;
+  startY: number;
+  endY: number;
+  startX: number;
+  startZ: number;
+  startTorsoX: number;
+  tiltX: number;
+  tiltZ: number;
+  collapseDuration: number;
+  faded: boolean;
 }
 
 interface Crater {
@@ -4058,22 +4073,35 @@ export class Game {
   // Wrecks & craters (battlefield persistence)
   // -------------------------------------------------------------------------
   private leaveWreck(e: Enemy) {
-    const wreckMat = createMoltenWreckMaterial();
-    const oldMaterials = new Set<THREE.Material>();
-    e.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        for (const material of Array.isArray(m.material) ? m.material : [m.material]) oldMaterials.add(material);
-        m.material = wreckMat;
-      }
+    // Keep the actual armour and transparent decal materials: replacing every
+    // mesh with opaque black turns flat decals into floating rectangular plates.
+    const unique = new Set<THREE.Material>();
+    e.group.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) unique.add(material);
     });
-    oldMaterials.forEach((material) => material.dispose());
-    e.group.rotation.x += rand(-0.18, 0.18);
-    e.group.rotation.z += rand(-0.22, 0.22);
-    e.group.position.y -= e.kind === 'heavy' ? 0.6 : 0.35;
-    if (e.torso) e.torso.rotation.x = rand(0.3, 0.7);
-    if(e.kind==='skimmer') e.group.position.y=heightAt(e.pos.x,e.pos.z);
-    this.wrecks.push({ group: e.group, pos: e.pos.clone(), life: 28, smokeTimer: 0, material: wreckMat });
+    const materials = [...unique].map((material) => {
+      const surface = material as THREE.MeshStandardMaterial;
+      const color = surface.color?.isColor ? surface.color.clone() : null;
+      return {
+        material,
+        color,
+        charredColor: color?.clone().multiplyScalar(0.30).lerp(new THREE.Color(0x211e1c), 0.35) ?? null,
+        emissiveIntensity: typeof surface.emissiveIntensity === 'number' ? surface.emissiveIntensity : null,
+        opacity: material.opacity,
+      };
+    });
+    const airborne = e.kind === 'skimmer';
+    this.wrecks.push({
+      group: e.group, pos: e.pos.clone(), life: 28, smokeTimer: 0, materials,
+      torso: e.torso, startY: e.group.position.y,
+      endY: airborne ? heightAt(e.pos.x, e.pos.z) : e.group.position.y - (e.kind === 'heavy' ? 0.35 : 0.18),
+      startX: e.group.rotation.x, startZ: e.group.rotation.z,
+      startTorsoX: e.torso?.rotation.x ?? 0,
+      tiltX: rand(0.08, 0.16), tiltZ: rand(-0.12, 0.12),
+      collapseDuration: airborne ? 1.3 : 0.8, faded: false,
+    });
     if (this.wrecks.length > 14) {
       const old = this.wrecks.shift()!;
       this.disposeWreck(old);
@@ -4088,25 +4116,45 @@ export class Game {
       if (mesh.isMesh && !mesh.geometry.userData?.shared) geometries.add(mesh.geometry);
     });
     geometries.forEach((geometry) => geometry.dispose());
-    w.material.dispose();
+    w.materials.forEach(({ material }) => material.dispose());
   }
 
   private updateWrecks(dt: number) {
     for (let i = this.wrecks.length - 1; i >= 0; i--) {
       const w = this.wrecks[i];
       w.life -= dt;
-      w.material.userData.uWreckHeat.value = Math.max(0, (w.life - 5) / 23);
+      const age = 28 - w.life;
+      const progress = Math.min(1, Math.max(0, age / w.collapseDuration));
+      const settle = 1 - (1 - progress) ** 3;
+      if (progress < 1 || age - dt < w.collapseDuration) {
+        w.group.position.y = THREE.MathUtils.lerp(w.startY, w.endY, settle);
+        w.group.rotation.x = w.startX + w.tiltX * settle;
+        w.group.rotation.z = w.startZ + w.tiltZ * settle;
+        if (w.torso) w.torso.rotation.x = w.startTorsoX + 0.25 * settle;
+        for (const state of w.materials) {
+          const surface = state.material as THREE.MeshStandardMaterial;
+          if (state.color && state.charredColor) surface.color.copy(state.color).lerp(state.charredColor, settle);
+          if (state.emissiveIntensity !== null) surface.emissiveIntensity = state.emissiveIntensity * (1 - settle);
+        }
+      }
+      if (w.life < 3 && w.life > 0) {
+        for (const state of w.materials) {
+          if (!w.faded) { state.material.transparent = true; state.material.depthWrite = false; state.material.needsUpdate = true; }
+          state.material.opacity = state.opacity * (w.life / 3);
+        }
+        w.faded = true;
+      }
       w.smokeTimer -= dt;
       if (w.life > 10 && w.smokeTimer <= 0 && w.pos.distanceTo(this.pos) < 160) {
         w.smokeTimer = 0.22;
         this.smoke.emit({
-          x: w.pos.x + rand(-1.5, 1.5), y: w.pos.y + 2 + rand(0, 1.5), z: w.pos.z + rand(-1.5, 1.5),
+          x: w.pos.x + rand(-1.5, 1.5), y: w.group.position.y + 2 + rand(0, 1.5), z: w.pos.z + rand(-1.5, 1.5),
           vx: rand(-0.4, 0.4), vy: rand(1.5, 3), vz: rand(-0.4, 0.4),
           life: rand(1.8, 3), size0: 1.5, size1: 5, c0: [0.15, 0.14, 0.13], c1: [0.1, 0.1, 0.1], grav: -0.6, drag: 1, alpha: 0.4,
         });
         if (Math.random() < 0.35) {
           this.fire.emit({
-            x: w.pos.x + rand(-1, 1), y: w.pos.y + 1.5, z: w.pos.z + rand(-1, 1), vx: 0, vy: rand(1, 2.5), vz: 0,
+            x: w.pos.x + rand(-1, 1), y: w.group.position.y + 1.5, z: w.pos.z + rand(-1, 1), vx: 0, vy: rand(1, 2.5), vz: 0,
             life: rand(0.3, 0.6), size0: 1.2, size1: 0.3, c0: [1, 0.6, 0.2], c1: [1, 0.2, 0.05], grav: 0, drag: 1, alpha: 0.8,
           });
         }
@@ -4114,8 +4162,6 @@ export class Game {
       if (w.life <= 0) {
         this.disposeWreck(w);
         this.wrecks.splice(i, 1);
-      } else if (w.life < 3) {
-        w.group.position.y -= dt * 0.8; // sink into the sand
       }
     }
     for (let i = this.craters.length - 1; i >= 0; i--) {
@@ -5295,7 +5341,7 @@ export class Game {
       }
     }
     const p = this.tmpD.set(e.pos.x, e.pos.y + e.height * 0.45, e.pos.z);
-    this.explosion(p, e.boss ? 3.2 : e.kind === 'heavy' ? 2.4 : 1.5);
+    this.explosion(p, e.boss ? 3.2 : e.kind === 'heavy' ? 2.4 : 1.5, false);
     this.audio.playExplosion(e.pos.distanceTo(this.pos), true, this.panFor(e.pos.x, e.pos.z));
     // kill streak: chained kills within 4s multiply score
     if (award) {
@@ -5634,9 +5680,9 @@ export class Game {
     best.intensity = intensity;
   }
 
-  private explosion(pos: THREE.Vector3, scale: number) {
+  private explosion(pos: THREE.Vector3, scale: number, shockwave = true) {
     this.opts?.onAreaDamage?.(pos, 80 * scale, 6 * scale);
-    this.weaponFx.shockwave(pos, 5.5 * scale, 0xffa344, 0.42 * Math.sqrt(scale));
+    if (shockwave) this.weaponFx.shockwave(pos, 5.5 * scale, 0xffa344, 0.42 * Math.sqrt(scale));
     const n = Math.floor(18 * scale);
     for (let i = 0; i < n; i++) {
       const th = rand(0, TWO_PI);
@@ -5676,7 +5722,7 @@ export class Game {
     const groundAt = heightAt(pos.x, pos.z);
     if (pos.y < groundAt + 2.8) {
       this.weaponFx?.scorch?.(
-        this.tmpD.set(pos.x, groundAt, pos.z),
+        new THREE.Vector3(pos.x, groundAt, pos.z),
         clamp(2.6 * scale, 1.8, 7.6),
         0xff6e24,
         9.0 + scale * 2.5,
