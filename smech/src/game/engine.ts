@@ -1399,6 +1399,8 @@ export class Game {
   private perfSlow = 0;
   /** free-running frame counter, used to pace the shadow pass */
   private frameTick = 0;
+  private fpsAccum = 0;
+  private fpsFrames = 0;
   private quality = 2; // 2 = bloom full, 1 = bloom low-res, 0 = bloom off
   private fps = 60;
 
@@ -1427,6 +1429,16 @@ export class Game {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.loop);
     const raw = this.clock.getDelta();
+    // smoothed frame rate for the cockpit readout (tab stalls excluded)
+    if (raw < 0.25) {
+      this.fpsAccum += raw;
+      this.fpsFrames++;
+      if (this.fpsAccum >= 0.5) {
+        this.fps = this.fpsFrames / this.fpsAccum;
+        this.fpsAccum = 0;
+        this.fpsFrames = 0;
+      }
+    }
     if ((!this.paused && !this.upgrading) || !this.alive) {
       let remaining = Math.min(raw, 0.1);
       while (remaining > 0) {
