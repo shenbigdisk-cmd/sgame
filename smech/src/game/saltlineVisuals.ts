@@ -1593,3 +1593,137 @@ export class SectorWeatherSystem {
     this.lines.material.dispose();
   }
 }
+
+// ---------------------------------------------------------------------------
+// 11. Directional Impact-Ripple Hexagonal Forcefield Shader
+// ---------------------------------------------------------------------------
+const HEX_SHIELD_VERT = /* glsl */ `
+  varying vec3 vObjDir;
+  varying vec3 vWorldNorm;
+  varying vec3 vViewNorm;
+  varying vec3 vViewPos;
+  void main() {
+    vViewNorm = normalize(normalMatrix * normal);
+    vObjDir = normalize(position);
+    vWorldNorm = normalize(mat3(modelMatrix) * normal);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vViewPos = -mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const HEX_SHIELD_FRAG = /* glsl */ `
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uHitProgress;
+  uniform vec3 uHitDir;
+  uniform vec3 uColor;
+  varying vec3 vObjDir;
+  varying vec3 vWorldNorm;
+  varying vec3 vViewNorm;
+  varying vec3 vViewPos;
+
+  float hexDist(vec2 p) {
+    p = abs(p);
+    return max(dot(p, normalize(vec2(1.0, 1.73205))), p.x);
+  }
+
+  float hexGridLine(vec2 uv) {
+    vec2 r = vec2(1.0, 1.73205);
+    vec2 h = r * 0.5;
+    vec2 a = mod(uv, r) - h;
+    vec2 b = mod(uv - h, r) - h;
+    vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+    float d = 0.5 - hexDist(gv);
+    return 1.0 - smoothstep(0.015, 0.08, d);
+  }
+
+  void main() {
+    vec3 n = normalize(vWorldNorm);
+    vec3 v = normalize(vViewPos);
+    float fresnel = pow(1.0 - clamp(abs(dot(normalize(vViewNorm), v)), 0.0, 1.0), 2.6);
+
+    // Spherical hex tiling
+    vec2 sphUv = vec2(atan(vObjDir.z, vObjDir.x) * 2.8, vObjDir.y * 5.2);
+    float hex = hexGridLine(sphUv);
+
+    // Directional shock-ripple expanding from incoming fire vector
+    float cosAng = clamp(dot(normalize(n), normalize(uHitDir)), -1.0, 1.0);
+    float ang = acos(cosAng);
+    float ringPos = uHitProgress * 2.6;
+    float ripple = exp(-pow((ang - ringPos) / 0.24, 2.0)) * (1.0 - uHitProgress);
+    float hitCap = (1.0 - smoothstep(0.0, 0.95, ang)) * pow(1.0 - uHitProgress, 1.8);
+
+    float scan = 0.5 + 0.5 * sin(vObjDir.y * 18.0 - uTime * 9.0);
+    float intensity = fresnel * 0.65 + hex * (0.28 + ripple * 1.45 + scan * 0.12) + ripple * 0.85 + hitCap * 0.7;
+    vec3 col = mix(uColor, vec3(0.92, 0.99, 1.0), clamp(ripple * 0.8 + hitCap * 0.6, 0.0, 1.0));
+    gl_FragColor = vec4(col * 1.45, clamp(intensity * uOpacity, 0.0, 0.95));
+  }
+`;
+
+export function createHexShieldMaterial(color = 0x54dcff): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: HEX_SHIELD_VERT,
+    fragmentShader: HEX_SHIELD_FRAG,
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uHitProgress: { value: 1 },
+      uHitDir: { value: new THREE.Vector3(0, 0, 1) },
+      uColor: { value: new THREE.Color(color) },
+    },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 12. Smoldering Molten Magma Wreck Material
+// ---------------------------------------------------------------------------
+export function createMoltenWreckMaterial(): THREE.MeshStandardMaterial {
+  const noise = getNoiseTexture();
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x191716,
+    roughness: 0.88,
+    metalness: 0.32,
+  });
+  const heatUniform = { value: 1.0 };
+  mat.userData.uWreckHeat = heatUniform;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.tWreckNoise = { value: noise };
+    shader.uniforms.uWreckHeat = heatUniform;
+    shader.vertexShader = `
+      varying vec3 vWreckPos;
+      ${shader.vertexShader}
+    `.replace(
+      '#include <begin_vertex>',
+      `
+      #include <begin_vertex>
+      vWreckPos = position;
+      `,
+    );
+    shader.fragmentShader = `
+      varying vec3 vWreckPos;
+      uniform sampler2D tWreckNoise;
+      uniform float uWreckHeat;
+      ${shader.fragmentShader}
+    `.replace(
+      '#include <emissivemap_fragment>',
+      `
+      #include <emissivemap_fragment>
+      {
+        vec2 wUv = (vWreckPos.xz + vWreckPos.xy * 0.7) * 0.65;
+        float nA = texture2D(tWreckNoise, wUv).r;
+        float nB = texture2D(tWreckNoise, wUv * 2.7 + 0.37).g;
+        float fissure = smoothstep(0.62, 0.86, nA * 0.65 + nB * 0.45);
+        vec3 magma = mix(vec3(0.95, 0.18, 0.02), vec3(1.0, 0.72, 0.18), fissure);
+        totalEmissiveRadiance += magma * fissure * uWreckHeat * 2.6;
+      }
+      `,
+    );
+  };
+  return mat;
+}

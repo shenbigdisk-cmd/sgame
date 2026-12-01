@@ -336,6 +336,8 @@ describe('Round 7 Mobility — Vernier Flight, Jump-Jets & Siege Ram', () => {
       shieldBroken: false,
       shieldHp: 100,
       shieldFlash: 0,
+      pos: new THREE.Vector3(),
+      shieldMesh: { material: { uniforms: { uHitDir: { value: new THREE.Vector3() } } } },
       shake: 0,
       audio: { playShieldHit: vi.fn() },
       dropShield: vi.fn(),

@@ -31,6 +31,8 @@ import {
   SectorWeatherSystem,
   weatherPresetForTheme,
   createBeveledBox,
+  createHexShieldMaterial,
+  createMoltenWreckMaterial,
   enhanceCurvedSurfaceMaterial,
   type SaltlineSkyController,
 } from './saltlineVisuals';
@@ -267,6 +269,7 @@ interface Wreck {
   pos: THREE.Vector3;
   life: number;
   smokeTimer: number;
+  material: THREE.MeshStandardMaterial;
 }
 
 interface Crater {
@@ -445,7 +448,8 @@ export class Game {
   private weather?: SectorWeatherSystem;
   private damageFxTimer = 0;
   private agxPass?: ShaderPass;
-  private shieldMesh!: THREE.Mesh;
+  private shieldMesh!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  private thrusterLight!: THREE.PointLight;
   private fireSpots: THREE.Vector3[] = [];
   private fireLights: THREE.PointLight[] = [];
   private fireTimer = 0;
@@ -742,13 +746,15 @@ export class Game {
     this.composer.addPass(this.agxPass);
     this.composer.setSize(window.innerWidth, window.innerHeight);
 
-    // energy shield: a faint hex-ish bubble around the cockpit (only visible edges)
+    // Directional forcefield and a single non-shadow-casting thruster light.
     this.shieldMesh = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(this.cfg.radius * 1.9, 1),
-      new THREE.MeshBasicMaterial({ color: 0x59c8ff, transparent: true, opacity: 0, wireframe: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+      new THREE.SphereGeometry(this.cfg.radius * 1.9, 32, 20),
+      createHexShieldMaterial(),
     );
     this.shieldMesh.visible = false;
     this.scene.add(this.shieldMesh);
+    this.thrusterLight = new THREE.PointLight(0x4ce8ff, 0, 22, 2);
+    this.scene.add(this.thrusterLight);
 
     this.worldRoot = new THREE.Group();
     this.scene.add(this.worldRoot);
@@ -913,7 +919,7 @@ export class Game {
     this.mines.length = 0;
     for (const s of this.strikes) this.removeStrikeMarker(s.marker);
     this.strikes.length = 0;
-    for (const w of this.wrecks) this.scene.remove(w.group);
+    for (const w of this.wrecks) this.disposeWreck(w);
     this.wrecks.length = 0;
     for (const c of this.craters) this.scene.remove(c.mesh);
     this.craters.length = 0;
@@ -2404,6 +2410,7 @@ export class Game {
       shellMesh.scale.set(1.2, 1.2, 1.45);
       this.weaponFx?.muzzleRing?.(spawnOrigin, vel, over ? 3.8 : 2.7, over ? 0xff7830 : 0xffcc66, 0.24);
     }
+    if (forgeSec !== 's_star_shield') this.ejectCasing(muzzle, dir, 1.7);
     shellMesh.lookAt(this.tmpA.copy(spawnOrigin).add(vel));
     this.armRecoil[1] = 1;
     (this.armRecoilVel ??= [0, 0])[1] = -14;
@@ -2420,6 +2427,11 @@ export class Game {
     }
     this.makeNoise(120);
 
+  }
+
+  private ejectCasing(muzzle: THREE.Vector3, direction: THREE.Vector3, scale: number) {
+    const velocity = new THREE.Vector3(-direction.z * 5, 5.5, direction.x * 5);
+    this.weaponFx.ejectCasing(muzzle, velocity, scale, 1.65, heightAt(muzzle.x, muzzle.z));
   }
 
   /** Rapid-fire primaries: autocannons (warden) and coil repeater (glacier). */
@@ -2524,6 +2536,9 @@ export class Game {
       }
     }
 
+    if (!coil && !isBeamRifle && !isPrismCoil) {
+      this.ejectCasing(muzzle, dir, isBushmaster ? 1.1 : 0.65);
+    }
     this.muzzleLight.position.copy(this.muzzleLocal('primary'));
     this.muzzleLight.intensity = isBeamRifle ? 180 : coil ? 120 : 80;
     this.muzzleFlash(muzzle, dir, isBeamRifle ? 0.55 : 0.3);
@@ -2575,6 +2590,7 @@ export class Game {
       pelletMesh.scale.set(0.82, 0.82, 1.65);
       pelletMesh.lookAt(this.tmpA.copy(spawnOrigin).add(v));
     }
+    this.ejectCasing(muzzle, dir, 1.2);
     this.armRecoil[0] = 1;
     (this.armRecoilVel ??= [0, 0])[0] = -16;
     this.recoilPitch += 0.035;
@@ -3588,11 +3604,13 @@ export class Game {
       }
     }
     this.shieldFlash = Math.max(0, this.shieldFlash - dt);
-    this.shieldMesh.visible = this.shieldFlash > 0;
+    this.shieldMesh.visible = this.alive && (this.shieldFlash > 0 || this.buffT.aegis > 0);
     if (this.shieldMesh.visible) {
-      (this.shieldMesh.material as THREE.MeshBasicMaterial).opacity = this.shieldFlash * 0.6;
+      const uniforms = this.shieldMesh.material.uniforms;
+      uniforms.uTime.value = this.time;
+      uniforms.uOpacity.value = Math.max(this.shieldFlash * 1.2, this.buffT.aegis > 0 ? 0.38 : 0);
+      uniforms.uHitProgress.value = Math.max(0, 1 - this.shieldFlash / 0.5);
       this.shieldMesh.position.set(this.pos.x, this.pos.y + 1.6, this.pos.z);
-      this.shieldMesh.rotation.y += dt * 0.4;
     }
     for (let i = this.pulses.length - 1; i >= 0; i--) {
       const pulse = this.pulses[i];
@@ -4049,27 +4067,44 @@ export class Game {
   // Wrecks & craters (battlefield persistence)
   // -------------------------------------------------------------------------
   private leaveWreck(e: Enemy) {
-    const wreckMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 1, metalness: 0.2 });
+    const wreckMat = createMoltenWreckMaterial();
+    const oldMaterials = new Set<THREE.Material>();
     e.group.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) m.material = wreckMat;
+      if (m.isMesh) {
+        for (const material of Array.isArray(m.material) ? m.material : [m.material]) oldMaterials.add(material);
+        m.material = wreckMat;
+      }
     });
+    oldMaterials.forEach((material) => material.dispose());
     e.group.rotation.x += rand(-0.18, 0.18);
     e.group.rotation.z += rand(-0.22, 0.22);
     e.group.position.y -= e.kind === 'heavy' ? 0.6 : 0.35;
     if (e.torso) e.torso.rotation.x = rand(0.3, 0.7);
     if(e.kind==='skimmer') e.group.position.y=heightAt(e.pos.x,e.pos.z);
-    this.wrecks.push({ group: e.group, pos: e.pos.clone(), life: 28, smokeTimer: 0 });
+    this.wrecks.push({ group: e.group, pos: e.pos.clone(), life: 28, smokeTimer: 0, material: wreckMat });
     if (this.wrecks.length > 14) {
       const old = this.wrecks.shift()!;
-      this.scene.remove(old.group);
+      this.disposeWreck(old);
     }
+  }
+
+  private disposeWreck(w: Wreck) {
+    this.scene.remove(w.group);
+    const geometries = new Set<THREE.BufferGeometry>();
+    w.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && !mesh.geometry.userData?.shared) geometries.add(mesh.geometry);
+    });
+    geometries.forEach((geometry) => geometry.dispose());
+    w.material.dispose();
   }
 
   private updateWrecks(dt: number) {
     for (let i = this.wrecks.length - 1; i >= 0; i--) {
       const w = this.wrecks[i];
       w.life -= dt;
+      w.material.userData.uWreckHeat.value = Math.max(0, (w.life - 5) / 23);
       w.smokeTimer -= dt;
       if (w.life > 10 && w.smokeTimer <= 0 && w.pos.distanceTo(this.pos) < 160) {
         w.smokeTimer = 0.22;
@@ -4086,7 +4121,7 @@ export class Game {
         }
       }
       if (w.life <= 0) {
-        this.scene.remove(w.group);
+        this.disposeWreck(w);
         this.wrecks.splice(i, 1);
       } else if (w.life < 3) {
         w.group.position.y -= dt * 0.8; // sink into the sand
@@ -4143,6 +4178,8 @@ export class Game {
       this.shieldHp -= absorbed;
       dmg -= absorbed;
       this.shieldFlash = 0.5;
+      (this.shieldMesh.material.uniforms.uHitDir.value as THREE.Vector3)
+        .set(from.x - this.pos.x, from.y - (this.pos.y + 1.6), from.z - this.pos.z).normalize();
       this.audio.playShieldHit();
       this.shake = Math.max(this.shake, 0.05);
       if (this.shieldHp <= 0) this.dropShield();
@@ -5782,6 +5819,16 @@ export class Game {
   private updateEffects(dt: number) {
     this.floaters.update(dt);
     this.weaponFx.update(dt);
+    const mob = this.mobilityState;
+    const hotThrust = !!(mob?.ramActive || this.buffT.overdrive > 0 || (mob?.thrusting && this.mobility.mode !== 'vernier_flight'));
+    const coolThrust = !!(mob?.thrusting || this.buffT.aegis > 0);
+    this.thrusterLight.visible = this.alive && (hotThrust || coolThrust);
+    if (this.thrusterLight.visible) {
+      this.thrusterLight.color.setHex(hotThrust ? 0xff7824 : 0x4ce8ff);
+      const ground = heightAt(this.pos.x, this.pos.z);
+      this.thrusterLight.position.set(this.pos.x, Math.max(ground + 0.8, this.pos.y + 0.6), this.pos.z);
+      this.thrusterLight.intensity = 70 * Math.max(0.2, 1 - (this.pos.y - ground) / 35);
+    }
     this.ambientDust?.update(dt, this.pos);
     this.weather?.update(dt, this.pos);
 

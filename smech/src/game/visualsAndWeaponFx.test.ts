@@ -4,6 +4,8 @@ import {
   SectorWeatherSystem,
   buildSmoothOrganicLoft,
   createBeveledBox,
+  createHexShieldMaterial,
+  createMoltenWreckMaterial,
   enhanceBoxFilletMaterial,
   enhanceCurvedSurfaceMaterial,
   weatherPresetForTheme,
@@ -135,6 +137,7 @@ describe('pooled custom-shader WeaponEffects & distinct weapon signatures', () =
     camera.updateMatrixWorld(true);
 
     const weaponFx = {
+      ejectCasing: vi.fn(),
       beam: vi.fn(),
       shockwave: vi.fn(),
       laserLance: vi.fn(),
@@ -272,6 +275,32 @@ describe('pooled custom-shader WeaponEffects & distinct weapon signatures', () =
     expect(scene.children[0].visible).toBe(false);
     fx.dispose();
     expect(scene.children.length).toBe(0);
+  });
+
+  it('pools casing instances, hides them on expiry, and disposes them', () => {
+    const scene = new THREE.Scene();
+    const fx = new WeaponEffects(scene);
+    for (let i = 0; i < 60; i++) fx.ejectCasing(new THREE.Vector3(i, 8, 0), new THREE.Vector3(2, 3, 0), 1, 1, 5);
+    expect(scene.children).toHaveLength(2);
+    const casings = scene.children[1] as THREE.InstancedMesh;
+    expect(casings.isInstancedMesh).toBe(true);
+    expect(casings.count).toBe(48);
+    expect((casings.geometry.getAttribute('aCasingMeta') as THREE.BufferAttribute).getZ(0)).toBe(5);
+    fx.update(1.1);
+    expect(casings.visible).toBe(false);
+    fx.dispose();
+    expect(scene.children).toHaveLength(0);
+  });
+
+  it('creates independently cooling wreck materials and a directional shield', () => {
+    const shield = createHexShieldMaterial();
+    expect(shield.uniforms.uHitDir.value).toBeInstanceOf(THREE.Vector3);
+    expect(shield.fragmentShader).toContain('uHitProgress');
+    const a = createMoltenWreckMaterial();
+    const b = createMoltenWreckMaterial();
+    a.userData.uWreckHeat.value = 0.25;
+    expect(b.userData.uWreckHeat.value).toBe(1);
+    shield.dispose(); a.dispose(); b.dispose();
   });
 
   it('builds GPU sector weather presets, hull stencil decals, and glowing red-hot weapon barrels', () => {

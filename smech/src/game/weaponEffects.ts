@@ -227,6 +227,73 @@ const DOME_FRAGMENT = /* glsl */ `
   }
 `;
 
+const MAX_CASINGS = 48;
+
+const CASING_VERTEX = /* glsl */ `
+  attribute vec4 aCasingOriginScale;
+  attribute vec4 aCasingVelSeed;
+  attribute vec3 aCasingMeta;
+  uniform float uNow;
+  varying float vLife;
+  varying float vHeat;
+  varying vec3 vWorldNorm;
+  varying float vAxial;
+
+  void main() {
+    float age = uNow - aCasingMeta.x;
+    float dur = max(aCasingMeta.y, 0.001);
+    if (age < 0.0 || age > dur) {
+      vLife = 0.0;
+      vHeat = 0.0;
+      vWorldNorm = vec3(0.0, 1.0, 0.0);
+      vAxial = 0.5;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float p = age / dur;
+    vLife = (1.0 - smoothstep(0.72, 1.0, p));
+    vHeat = max(0.0, 1.0 - p * 1.65);
+    vAxial = position.y + 0.5;
+
+    float spin = age * (15.0 + aCasingVelSeed.w * 11.0) + aCasingVelSeed.w * 6.283;
+    float cx = cos(spin), sx = sin(spin);
+    float cz = cos(spin * 0.73), sz = sin(spin * 0.73);
+
+    vec3 local = position * aCasingOriginScale.w;
+    // Rotate around X then Z for 3D tumble
+    vec3 rx = vec3(local.x, local.y * cx - local.z * sx, local.y * sx + local.z * cx);
+    vec3 rpos = vec3(rx.x * cz - rx.y * sz, rx.x * sz + rx.y * cz, rx.z);
+
+    vec3 nx = vec3(normal.x, normal.y * cx - normal.z * sx, normal.y * sx + normal.z * cx);
+    vWorldNorm = normalize(vec3(nx.x * cz - nx.y * sz, nx.x * sz + nx.y * cz, nx.z));
+
+    vec3 world = aCasingOriginScale.xyz + aCasingVelSeed.xyz * age + vec3(0.0, -14.5 * age * age, 0.0);
+    if (world.y < aCasingMeta.z + 0.08) {
+      world.y = aCasingMeta.z + 0.08 + abs(sin(age * 11.5 + aCasingVelSeed.w * 4.0)) * 0.26 * max(0.0, 1.0 - p);
+    }
+    gl_Position = projectionMatrix * viewMatrix * vec4(world + rpos, 1.0);
+  }
+`;
+
+const CASING_FRAGMENT = /* glsl */ `
+  varying float vLife;
+  varying float vHeat;
+  varying vec3 vWorldNorm;
+  varying float vAxial;
+
+  void main() {
+    if (vLife <= 0.001) discard;
+    vec3 n = normalize(vWorldNorm);
+    float sunGlint = pow(max(0.0, dot(n, normalize(vec3(0.45, 0.82, 0.35)))), 5.0);
+    float skyFill = 0.42 + 0.58 * max(0.0, n.y);
+    vec3 brass = vec3(0.88, 0.64, 0.22) * skyFill + vec3(1.0, 0.93, 0.72) * sunGlint * 1.15;
+    // Hot orange neck glow on freshly ejected shells
+    float neck = smoothstep(0.55, 0.98, vAxial);
+    vec3 col = brass + vec3(1.0, 0.42, 0.08) * vHeat * (0.35 + neck * 0.85);
+    gl_FragColor = vec4(col, vLife);
+  }
+`;
+
 /**
  * High-performance pooled GPU-shader weapon VFX system.
  * Uses shared geometries and object pools so sustained combat allocates zero
@@ -260,6 +327,17 @@ export class WeaponEffects {
   private scorchCursor = 0;
   private scorchClock = 0;
   private scorchExpireAt = new Float32Array(MAX_SCORCHES);
+
+  private casingGeo: THREE.CylinderGeometry;
+  private casingMat: THREE.ShaderMaterial;
+  private casingMesh: THREE.InstancedMesh<THREE.CylinderGeometry, THREE.ShaderMaterial>;
+  private casingOriginAttr: THREE.InstancedBufferAttribute;
+  private casingVelAttr: THREE.InstancedBufferAttribute;
+  private casingMetaAttr: THREE.InstancedBufferAttribute;
+  private casingCursor = 0;
+  private casingClock = 0;
+  private casingExpireAt = new Float32Array(MAX_CASINGS);
+  private casingInScene = false;
 
   private tmpMid = new THREE.Vector3();
   private tmpDir = new THREE.Vector3();
@@ -314,6 +392,32 @@ export class WeaponEffects {
     this.scorchMesh.renderOrder = 1;
     this.scorchMesh.visible = false;
     this.scene.add(this.scorchMesh);
+
+    this.casingGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.56, 8);
+    this.casingGeo.userData.shared = true;
+    this.casingOriginAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CASINGS * 4), 4);
+    this.casingOriginAttr.setUsage(THREE.DynamicDrawUsage);
+    this.casingVelAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CASINGS * 4), 4);
+    this.casingVelAttr.setUsage(THREE.DynamicDrawUsage);
+    this.casingMetaAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CASINGS * 3), 3);
+    this.casingMetaAttr.setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < MAX_CASINGS; i++) {
+      this.casingMetaAttr.setXYZ(i, -100, 0.01, 0);
+    }
+    this.casingGeo.setAttribute('aCasingOriginScale', this.casingOriginAttr);
+    this.casingGeo.setAttribute('aCasingVelSeed', this.casingVelAttr);
+    this.casingGeo.setAttribute('aCasingMeta', this.casingMetaAttr);
+    this.casingMat = new THREE.ShaderMaterial({
+      vertexShader: CASING_VERTEX,
+      fragmentShader: CASING_FRAGMENT,
+      uniforms: { uNow: { value: 0 } },
+      transparent: true,
+      depthWrite: true,
+      toneMapped: false,
+    });
+    this.casingMesh = new THREE.InstancedMesh(this.casingGeo, this.casingMat, MAX_CASINGS);
+    this.casingMesh.frustumCulled = false;
+    this.casingMesh.visible = false;
   }
 
   private acquireLance(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
@@ -759,6 +863,43 @@ export class WeaponEffects {
       }
       if (!anyAlive) this.scorchMesh.visible = false;
     }
+
+    if (this.casingMesh.visible) {
+      this.casingClock += dt;
+      this.casingMat.uniforms.uNow.value = this.casingClock;
+      let anyAlive = false;
+      for (let i = 0; i < MAX_CASINGS; i++) {
+        if (this.casingExpireAt[i] > this.casingClock) {
+          anyAlive = true;
+          break;
+        }
+      }
+      if (!anyAlive) this.casingMesh.visible = false;
+    }
+  }
+
+  /**
+   * Eject a tumbling, glinting hot brass shell casing using a 1-draw-call GPU pool.
+   */
+  ejectCasing(origin: THREE.Vector3, ejectVel: THREE.Vector3, scale = 1.0, duration = 1.65, groundY = 0) {
+    if (!this.casingInScene) {
+      this.scene.add(this.casingMesh);
+      this.casingInScene = true;
+    }
+    const idx = this.casingCursor;
+    this.casingCursor = (this.casingCursor + 1) % MAX_CASINGS;
+
+    this.casingOriginAttr.setXYZW(idx, origin.x, origin.y, origin.z, scale);
+    this.casingOriginAttr.needsUpdate = true;
+
+    this.casingVelAttr.setXYZW(idx, ejectVel.x, ejectVel.y, ejectVel.z, Math.random());
+    this.casingVelAttr.needsUpdate = true;
+
+    this.casingMetaAttr.setXYZ(idx, this.casingClock, duration, groundY);
+    this.casingMetaAttr.needsUpdate = true;
+
+    this.casingExpireAt[idx] = this.casingClock + duration;
+    this.casingMesh.visible = true;
   }
 
   /**
@@ -866,5 +1007,11 @@ export class WeaponEffects {
     this.scene.remove(this.scorchMesh);
     this.scorchGeo.dispose();
     this.scorchMat.dispose();
+    if (this.casingInScene) {
+      this.scene.remove(this.casingMesh);
+      this.casingInScene = false;
+    }
+    this.casingGeo.dispose();
+    this.casingMat.dispose();
   }
 }
