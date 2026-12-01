@@ -231,6 +231,7 @@ describe('pooled custom-shader WeaponEffects & distinct weapon signatures', () =
       width: 0.12,
       machRings: 0,
     });
+    expect(engine.audio.playMG).toHaveBeenCalledWith('beam');
     expect(engine.muzzleLight.intensity).toBe(25);
     expect(engine.muzzleFlash).toHaveBeenCalledWith(expect.any(THREE.Vector3), expect.any(THREE.Vector3), 0.12);
     expect(weaponFx.muzzleRing).not.toHaveBeenCalled();

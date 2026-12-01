@@ -44,7 +44,7 @@ import { Floaters } from './floaters';
 import { aimAssist, cooldownReadiness, secondaryReadiness, triggerReadiness } from './readiness';
 import { ParticleSystem } from './particles';
 import { WeaponEffects } from './weaponEffects';
-import { MAX_ZONE, START_RADIUS, WORLD_RADIUS, buildMap, districtAt, generateLayout, heightAt, inWater, nearObstacles, obsCorners, obsDist, obsResolve, randomSeedCode, stageSeedCode, zoneRadius, type ExplosiveBarrel, type Layout, type MapResult, type Obstacle } from './world';
+import { MAX_ZONE, START_RADIUS, WORLD_RADIUS, buildMap, districtAt, generateLayout, heightAt, inWater, nearObstacles, obsDist, obsResolve, randomSeedCode, stageSeedCode, zoneRadius, type ExplosiveBarrel, type Layout, type MapResult, type Obstacle } from './world';
 
 // ---------------------------------------------------------------------------
 // Constants & math helpers
@@ -2562,7 +2562,7 @@ export class Game {
     this.armRecoil[0] = coil ? .45 : .7;
     (this.armRecoilVel ??= [0, 0])[0] = coil ? -7 : -10;
     this.recoilPitch += 0.001;
-    this.audio.playMG(coil ? 'coil' : 'autocannon');
+    this.audio.playMG(isBeamRifle ? 'beam' : coil || isPrismCoil ? 'coil' : isBushmaster ? 'bushmaster' : isVulcan ? 'vulcan' : 'autocannon');
     this.mgNoiseTimer -= c.mgInterval;
     if (this.mgNoiseTimer <= 0) { this.mgNoiseTimer = 0.5; this.makeNoise(70); }
 
@@ -6354,24 +6354,6 @@ export class Game {
       const dz = z - this.pos.z;
       return { x: -dx * cy + dz * sy, y: dx * sy + dz * cy, d: Math.hypot(dx, dz) };
     };
-    for (const o of this.obstacles) {
-      const r = rel(o.x, o.z);
-      if (r.d > 135 || o.h < 1.8) continue;
-      const corners = obsCorners(o);
-      if (corners) {
-        const poly: number[] = [];
-        for (const [cx, cz] of corners) {
-          const q = rel(cx, cz);
-          poly.push(q.x, q.y);
-        }
-        blips.push({ x: r.x, y: r.y, kind: 'obstacle', poly, tall: o.h > 6 });
-      } else blips.push({ x: r.x, y: r.y, kind: 'obstacle', size: o.r, tall: o.h > 6 });
-    }
-    for (const relay of this.mapApi.relays) {
-      if (relay.claimed) continue;
-      const r = rel(relay.marker.position.x, relay.marker.position.z);
-      if (r.d < 176) blips.push({x:r.x, y:r.y, kind:'relay', size: relay.reward === 'repair' ? 1 : 2});
-    }
     const showEdgeEnemies = (this.time - this.lastEnemyCombatTime > 3.0) || this.enemies.length <= 4;
     let boss: HudState['boss'];
     for (const e of this.enemies) {

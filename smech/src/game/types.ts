@@ -111,15 +111,11 @@ export interface HudWeapon {
   evolved: boolean;
 }
 
-/** Tactical contacts only; pickups and supply crates intentionally stay off radar. */
+/** Enemy contacts only; terrain, objectives and pickups stay off the radar. */
 export interface RadarBlip {
   x: number; // right component (relative to turret facing)
   y: number; // forward component
-  kind: EnemyKind | 'relay' | 'obstacle' | 'boss';
-  size?: number;
-  /** box footprint corners in radar space (x,y pairs) */
-  poly?: number[];
-  tall?: boolean;
+  kind: EnemyKind | 'boss';
   /** enemy has spotted the player */
   alert?: boolean;
   /** clamped to the outer edge of the radar */

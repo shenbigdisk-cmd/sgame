@@ -4,7 +4,8 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const rr = (a: number, b: number) => a + Math.random() * (b - a);
 
 type ExplosionChannel = `explosion:${'big' | 'small'}:${'near' | 'mid' | 'far'}:${'left' | 'center' | 'right'}`;
-type LimitedSound = 'autocannon' | 'coil' | 'flame' | 'cryo' | 'hit' | 'crit' | 'shieldHit' | 'thrusterJump' | 'siegeRam' | ExplosionChannel;
+type EnemyShotChannel = `enemyShot:${'tank' | 'mech' | 'heavy' | 'sniper'}:${'near' | 'far'}:${'left' | 'center' | 'right'}`;
+type LimitedSound = 'autocannon' | 'coil' | 'beam' | 'vulcan' | 'bushmaster' | EnemyShotChannel | 'flame' | 'cryo' | 'hit' | 'crit' | 'shieldHit' | 'thrusterJump' | 'siegeRam' | ExplosionChannel;
 
 interface NoiseOpts {
   dur: number;
@@ -294,16 +295,30 @@ export class AudioManager {
     this.N(d, { dur: 0.035, type: 'bandpass', f0: 4700, q: 3, gain: 0.12, delay: 0.09 });
   }
 
-  playMG(kind: 'autocannon' | 'coil' = 'autocannon') {
+  playMG(kind: 'autocannon' | 'coil' | 'beam' | 'vulcan' | 'bushmaster' = 'autocannon') {
     if (!this.allowSound(kind, 0.035)) return;
     this.mgCount++;
     const d = this.route(0, 0.09);
     const pitch = rr(0.92, 1.08);
-    if (kind === 'coil') {
-      // A tight electromagnetic snap rather than another ballistic rattle.
+    if (kind === 'beam') {
+      // A quick capacitor chirp, focused energy pulse and soft mechanical body.
+      this.N(d, { dur: 0.055, type: 'bandpass', f0: 2100 * pitch, f1: 700, q: 1.1, gain: 0.13 });
+      this.T(d, { type: 'triangle', f0: 1400 * pitch, f1: 450, dur: 0.11, gain: 0.065 });
+      this.T(d, { type: 'sine', f0: 620 * pitch, f1: 170, dur: 0.14, gain: 0.12 });
+    } else if (kind === 'coil') {
+      // Tight electromagnetic snap distinct from the beam rifle.
       this.N(d, { dur: 0.045, type: 'bandpass', f0: 3000 * pitch, f1: 900, q: 1.4, gain: 0.2 });
       this.T(d, { type: 'triangle', f0: 1900 * pitch, f1: 420, dur: 0.065, gain: 0.075 });
       this.T(d, { type: 'sine', f0: 200 * pitch, f1: 80, dur: 0.06, gain: 0.12 });
+    } else if (kind === 'bushmaster') {
+      // Heavier 30 mm cycling: short crack, low punch, then a breech clack.
+      this.N(d, { dur: 0.09, type: 'bandpass', f0: 1200 * pitch, f1: 280, q: 0.65, gain: 0.31 });
+      this.T(d, { type: 'sine', f0: 150 * pitch, f1: 50, dur: 0.12, gain: 0.21 });
+      this.N(d, { dur: 0.028, type: 'bandpass', f0: 2200, q: 2, gain: 0.055, delay: 0.075 });
+    } else if (kind === 'vulcan') {
+      // Small-calibre rotary report stays compact under sustained fire.
+      this.N(d, { dur: 0.045, type: 'bandpass', f0: 1900 * pitch, f1: 700, q: 0.8, gain: 0.19 });
+      this.T(d, { type: 'triangle', f0: 320 * pitch, f1: 100, dur: 0.04, gain: 0.10 });
     } else {
       this.N(d, { dur: 0.075, type: 'bandpass', f0: 1550 * pitch, f1: 330, q: 0.65, gain: 0.31 });
       this.T(d, { type: 'triangle', f0: 260 * pitch, f1: 65, dur: 0.055, gain: 0.16 });
@@ -505,6 +520,9 @@ export class AudioManager {
   playEnemyShot(kind: 'tank' | 'mech' | 'heavy' | 'sniper', dist: number, pan = 0) {
     const s = this.spatial(dist);
     if (s.g < 0.02) return;
+    const range = dist < 100 ? 'near' : 'far';
+    const side = pan < -0.3 ? 'left' : pan > 0.3 ? 'right' : 'center';
+    if (!this.allowSound(`enemyShot:${kind}:${range}:${side}`, 0.07)) return;
     const d = this.route(pan, 0.2 + dist / 700, s.cutoff, s.g);
     const t = this.ctx.currentTime + s.delay;
     if (kind === 'sniper') {
@@ -596,7 +614,8 @@ export class AudioManager {
     this.N(d, { dur: 0.4, type: 'lowpass', f0: 500, f1: 70, gain: 0.85 });
     this.T(d, { type: 'sine', f0: 150, f1: 40, dur: 0.35, gain: 0.65 });
     this.T(d, { type: 'square', f0: 880, dur: 0.06, gain: 0.05, delay: 0.1 });
-    this.T(d, { type: 'sine', f0: 2400, dur: 0.6, gain: 0.018, delay: 0.05 });
+    this.N(d, { dur: 0.08, type: 'bandpass', f0: 1500, f1: 550, q: 1.6, gain: 0.12, delay: 0.025 });
+    this.T(d, { type: 'triangle', f0: 780, f1: 420, dur: 0.12, gain: 0.045, delay: 0.06 });
   }
 
   playPickup() {

@@ -76,7 +76,6 @@ const BLIP_COLOR: Record<string, string> = {
   apc: '#4de8d2',
   mlrs: '#ff5238',
   boss: '#ff003c',
-  obstacle: 'rgba(255,255,255,0.22)',
 };
 
 function Radar({
@@ -84,21 +83,15 @@ function Radar({
   hullRel,
   accent,
   size,
-  objective,
 }: {
   blips: RadarBlip[];
   hullRel: number;
   accent: string;
   size: number;
-  objective?: ObjectiveWaypoint;
 }) {
   const range = 180;
   const half = size / 2;
   const scale = half / range;
-  const objectiveRadius = objective ? Math.min(objective.dist * scale, half - 7) : 0;
-  const objectiveX = objective ? half - Math.sin(objective.relAngle) * objectiveRadius : 0;
-  const objectiveY = objective ? half - Math.cos(objective.relAngle) * objectiveRadius : 0;
-  const objectiveColor = objective?.optional ? '#4de3ff' : '#ffd166';
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0">
       <defs>
@@ -124,47 +117,11 @@ function Radar({
         fillOpacity="0.08"
       />
       <g clipPath="url(#radarClip)">
-        {objective && (
-          <g
-            className="cp-radar-objective"
-            transform={`translate(${objectiveX} ${objectiveY})`}
-            style={{ filter: `drop-shadow(0 0 4px ${objectiveColor})` }}
-          >
-            <title>{`${objective.optional ? 'Bonus objective' : 'Mission objective'}: ${objective.title}, ${objective.dist} metres`}</title>
-            <circle r="8" fill="none" stroke={objectiveColor} strokeWidth="1.5" />
-            <polygon points="0,-4 4,0 0,4 -4,0" fill={objectiveColor} stroke="#061018" strokeWidth="0.8" />
-          </g>
-        )}
         {blips.map((b, i) => {
           let x = half + b.x * scale;
           let y = half - b.y * scale;
           const c = BLIP_COLOR[b.kind] ?? '#ff4d4d';
 
-          // 1. Obstacles
-          if (b.kind === 'obstacle') {
-            const fill = b.tall ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.16)';
-            if (b.poly) {
-              const pts: string[] = [];
-              for (let k = 0; k < b.poly.length; k += 2)
-                pts.push(`${half + b.poly[k] * scale},${half - b.poly[k + 1] * scale}`);
-              return <polygon key={i} points={pts.join(' ')} fill={fill} />;
-            }
-            return <circle key={i} cx={x} cy={y} r={Math.max(1.2, (b.size ?? 3) * scale)} fill={fill} />;
-          }
-
-          // 2. Relay sites
-          if (b.kind === 'relay')
-            return (
-              <circle
-                key={i}
-                cx={x}
-                cy={y}
-                r={4}
-                fill="none"
-                stroke={b.size === 1 ? '#63ffba' : '#ffaf46'}
-                strokeWidth={1.8}
-              />
-            );
           // 3. Edge indicator for distant or unseen enemy tanks (clamped to perimeter)
           if (b.edge) {
             const angle = Math.atan2(y - half, x - half);
@@ -747,12 +704,12 @@ export default function HUD({
         </section>
         <section className="flight-radar" aria-label="Tactical radar">
           {campaignTarget && (
-            <div className="cp-radar-legend" aria-label="Radar legend">
-              <span><b className="cp-radar-legend-objective">◆</b> OBJECTIVE</span>
-              <span><b className="cp-radar-legend-hostile">▲</b> HOSTILE</span>
+            <div className="cp-objective-direction" aria-label={`Objective ${campaignTarget.title}, ${campaignTarget.dist} metres`}>
+              <span aria-hidden="true" style={{ transform: `rotate(${(-campaignTarget.relAngle * 180) / Math.PI}deg)` }}>▲</span>
+              <span>OBJECTIVE · {campaignTarget.dist}M</span>
             </div>
           )}
-          <Radar blips={hud.blips} hullRel={wrap(hud.hullYaw - hud.turretYaw)} accent={accent} size={128} objective={campaignTarget} />
+          <Radar blips={hud.blips} hullRel={wrap(hud.hullYaw - hud.turretYaw)} accent={accent} size={128} />
         </section>
       </footer>
     </div>
