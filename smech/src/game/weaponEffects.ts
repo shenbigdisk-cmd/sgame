@@ -974,6 +974,37 @@ export class WeaponEffects {
     this.lightnings.splice(index, 1);
   }
 
+  /**
+   * Build one mesh of every effect shader so the renderer can compile their
+   * programs up front.
+   *
+   * Without this the first cryo beam, EMP dome or shockwave of a run pays for
+   * a shader compile in the middle of a firefight — a one-frame stall at the
+   * exact moment the player is shooting. The warmed meshes go straight back
+   * into their pools, so nothing is wasted.
+   */
+  prewarm(renderer: { compile: (scene: THREE.Scene, camera: THREE.Camera) => void }, camera: THREE.Camera) {
+    const meshes = [this.acquireLance(), this.acquireRing(), this.acquireArc(), this.acquireDome()];
+    for (const mesh of meshes) {
+      mesh.position.set(0, -4000, 0);
+      mesh.visible = true;
+    }
+    this.scorchMesh.visible = true;
+    this.casingMesh.visible = true;
+    try {
+      renderer.compile(this.scene, camera);
+    } catch {
+      /* warm-up is best effort */
+    }
+    this.freeLances.push(meshes[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>);
+    this.freeRings.push(meshes[1] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>);
+    this.freeArcs.push(meshes[2] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>);
+    this.freeDomes.push(meshes[3] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>);
+    for (const mesh of meshes) mesh.visible = false;
+    this.scorchMesh.visible = false;
+    this.casingMesh.visible = false;
+  }
+
   dispose() {
     while (this.lightnings.length) this.removeLightning(0);
     for (const l of [...this.activeLances.map((a) => a.mesh), ...this.freeLances]) {

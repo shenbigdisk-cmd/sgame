@@ -40,6 +40,8 @@ type Harness = {
   weaponFx: { beam: ReturnType<typeof vi.fn> };
   mapApi: { structures: { blast: ReturnType<typeof vi.fn> } };
   spawnEnemy: ReturnType<typeof vi.fn>;
+  spawnQueue: { kind: string }[];
+  drainSpawnQueue: (budgetMs?: number) => void;
   damageEnemy: ReturnType<typeof vi.fn>;
   startWave: () => void;
   useWeapon: (id: WeaponId) => void;
@@ -80,6 +82,7 @@ function harness(): Harness {
     makeOrbitalMarker: () => new THREE.Group(),
     makeNoise: vi.fn(),
     spawnEnemy: vi.fn(),
+    spawnQueue: [],
     spawnDrop: vi.fn(),
     setMessage: vi.fn(),
     addFeed: vi.fn(),
@@ -106,7 +109,12 @@ describe('stage rearm in the simulation', () => {
     game.startWave();
     expect(game.wave).toBe(2);
     expect(game.waveActive).toBe(true);
+    // Hostiles are queued so the wave does not stall its first frame; they
+    // land as the queue drains over the following frames.
+    expect(game.spawnQueue.length).toBeGreaterThan(0);
+    game.drainSpawnQueue();
     expect(game.spawnEnemy).toHaveBeenCalled();
+    expect(game.spawnQueue).toHaveLength(0);
     expect(game.ordnance.count).toEqual({ Q: 5, E: 3 });
     expect(game.weaponCd).toEqual({ orbital: 0, mines: 0 });
   });

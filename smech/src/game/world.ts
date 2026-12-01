@@ -17,6 +17,7 @@ export {
   inWater,
   zoneRadius,
   onBridge,
+  riverDist,
   archStyleForDistrict,
   ARCH_STYLES,
   BRIDGES,

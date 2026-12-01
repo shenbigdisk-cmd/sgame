@@ -11,6 +11,7 @@ import {
   inWater,
   onBridge,
   randomSeedCode,
+  riverDist,
   seedFromString,
   stageSeedCode,
   zoneRadius,
@@ -135,6 +136,38 @@ describe('perimeter', () => {
     expect(zoneRadius(MAX_ZONE)).toBeGreaterThan(zoneRadius(MAX_ZONE - 1));
     for (const zone of [0, 1, 2, 3, 99]) {
       expect(zoneRadius(zone)).toBeLessThanOrEqual(WORLD_RADIUS - 28);
+    }
+  });
+});
+
+describe('terrain sampler caches', () => {
+  it('re-derives its per-layout caches for every new sector', () => {
+    generateLayout('IRON-9');
+    expect(BRIDGES.length).toBeGreaterThan(0);
+    // Generating a different layout swaps the bridge/river tables underneath
+    // the sampler; stale cached trigonometry would put the deck heights in the
+    // wrong place.
+    generateLayout('TERR-1');
+    for (const b of BRIDGES) {
+      expect(onBridge(b.x, b.z)).toBeDefined();
+      expect(heightAt(b.x, b.z)).toBe(b.y);
+      expect(inWater(b.x, b.z)).toBe(false);
+    }
+    generateLayout('IRON-9');
+    for (const b of BRIDGES) {
+      expect(onBridge(b.x, b.z)).toBeDefined();
+      expect(heightAt(b.x, b.z)).toBe(b.y);
+    }
+  });
+
+  it('keeps the reported river distance in sync with the nearest segment', () => {
+    generateLayout('IRON-9');
+    for (const r of RIVERS) {
+      const info = riverDist((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
+      expect(info.seg).toBeDefined();
+      expect(info.dist).toBeGreaterThanOrEqual(0);
+      // sampled point is on the segment itself
+      expect(info.dist).toBeLessThan(0.001);
     }
   });
 });

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { createEnemyMesh, type MechMesh } from './enemyMeshes';
+import { createEnemyInstance, createEnemyMesh, type MechMesh, type TankMesh } from './enemyMeshes';
 import { disposeMech } from './mechModels';
 import type { EnemyKind } from './types';
 
@@ -84,5 +84,82 @@ describe('hostile chassis 3D meshes', () => {
     disposeMech(standard.group);
     disposeMech(elite.group);
     disposeMech(boss.group);
+  });
+});
+
+describe('spawning hostiles from cached templates', () => {
+  it('shares chassis geometry between spawns but keeps materials per unit', () => {
+    const first = createEnemyInstance('tank', {});
+    const second = createEnemyInstance('tank', {});
+
+    const geometries = (built: { group: THREE.Group }) => {
+      const set = new Set<THREE.BufferGeometry>();
+      built.group.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.isMesh) set.add(mesh.geometry);
+      });
+      return set;
+    };
+    const materials = (built: { group: THREE.Group }) => {
+      const set = new Set<THREE.Material>();
+      built.group.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const mat = mesh.material as THREE.Material | THREE.Material[];
+        (Array.isArray(mat) ? mat : [mat]).forEach((m) => set.add(m));
+      });
+      return set;
+    };
+
+    // Geometry is the expensive part: it must be shared with the template so a
+    // spawn is a clone instead of a rebuild.
+    const firstGeos = geometries(first);
+    const secondGeos = geometries(second);
+    expect(firstGeos.size).toBeGreaterThan(20);
+    expect([...firstGeos].every((geo) => secondGeos.has(geo))).toBe(true);
+    expect([...firstGeos].every((geo) => geo.userData.shared === true)).toBe(true);
+
+    // Materials are tinted per unit (hit flash, wreck charring), so they must
+    // not be shared between two hostiles.
+    const firstMats = materials(first);
+    const secondMats = materials(second);
+    expect(firstMats.size).toBeGreaterThan(3);
+    for (const mat of firstMats) expect(secondMats.has(mat)).toBe(false);
+  });
+
+  it('keeps the animated parts wired up on the clone', () => {
+    const walker = createEnemyInstance('mech') as MechMesh;
+    expect(walker.legs).toHaveLength(2);
+    expect(walker.torso).toBeTruthy();
+    expect(walker.group.getObjectById(walker.torso.id)).toBe(walker.torso);
+    for (const leg of walker.legs) {
+      expect(leg.userData.knee).toBeDefined();
+      expect(leg.userData.ankle).toBeDefined();
+    }
+
+    const tank = createEnemyInstance('tank') as TankMesh;
+    expect(tank.turret).toBeTruthy();
+    expect(tank.group.getObjectById(tank.turret.id)).toBe(tank.turret);
+  });
+
+  it('preserves the hand-written armour shader patch on cloned materials', () => {
+    const built = createEnemyInstance('zaku', {});
+    const patched: THREE.Material[] = [];
+    built.group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mat = mesh.material as THREE.Material & { customProgramCacheKey?: () => string };
+      if (mat.customProgramCacheKey?.().startsWith('sgame_curved_armor')) patched.push(mat);
+    });
+    expect(patched.length).toBeGreaterThan(0);
+    for (const mat of patched) expect(typeof mat.onBeforeCompile).toBe('function');
+  });
+
+  it('reuses the Warlord regalia template for boss spawns', () => {
+    const boss = createEnemyInstance('heavy', { boss: true });
+    expect(boss.group.scale.x).toBeCloseTo(1.35, 2);
+    const again = createEnemyInstance('heavy', { boss: true });
+    expect(countVertices(again.group)).toBe(countVertices(boss.group));
+    expect(again.flashMats[0]).not.toBe(boss.flashMats[0]);
   });
 });

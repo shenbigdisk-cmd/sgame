@@ -39,7 +39,7 @@ import type { ControlMode, DropKind, EnemyKind, GameStats, HudState, HudWeapon, 
 import { defaultStats, offerName, rollOffer, weaponUpgradeInfo, type PlayerStats } from './upgrades';
 import { VEHICLES, WEAPON_INFO, socketForWeapon, type VehicleConfig } from './vehicles';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
-import { createBar, createEnemyMesh, createTankMesh, setShadows, type Palette, type MechMesh } from './enemyMeshes';
+import { createBar, createEnemyInstance, createTankMesh, disposeInstanceMaterials, setShadows, type EnemyMesh, type Palette, type MechMesh } from './enemyMeshes';
 import { Floaters } from './floaters';
 import { aimAssist, cooldownReadiness, secondaryReadiness, triggerReadiness } from './readiness';
 import { ParticleSystem } from './particles';
@@ -85,6 +85,15 @@ interface EnemyConfig {
   burstCount: number;
   burstInterval: number;
   score: number;
+}
+
+/** A hostile that has been ordered onto the field but not built yet. */
+interface PendingSpawn {
+  kind: EnemyKind;
+  x?: number;
+  z?: number;
+  boss: boolean;
+  elite: boolean;
 }
 
 const ENEMIES: Record<EnemyKind, EnemyConfig> = {
@@ -714,7 +723,10 @@ export class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    enablePCSSShadows(280, 280, 490, 16, 8);
+    // The loop refreshes the shadow map explicitly (every other frame).
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
+    enablePCSSShadows(280, 280, 490, 8, 8);
     // AGX_GRADE_SHADER handles filmic tone mapping & sRGB output in the post-pass
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.toneMappingExposure = this.layout.theme.exposure;
@@ -833,7 +845,8 @@ export class Game {
     scene.add(hemi, ambient);
     const sun = new THREE.DirectionalLight(theme.sunColor, theme.sunIntensity);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    const shadowSize = this.settings.quality === 'high' ? 2048 : 1024;
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.4;
     scene.add(sun, sun.target);
@@ -912,7 +925,13 @@ export class Game {
     this.waterTexture = null;
 
     // ---- clear the leftovers of the fight ----------------------------
-    for (const e of this.enemies) this.scene.remove(e.group ?? new THREE.Group());
+    this.spawnQueue.length = 0;
+    for (const e of this.enemies) {
+      this.scene.remove(e.group ?? new THREE.Group());
+      // Chassis geometry is shared with the cached templates; only the
+      // per-unit material copies belong to this hostile.
+      disposeInstanceMaterials(e.group);
+    }
     this.enemies.length = 0;
     for (const p of this.projectiles) this.scene.remove(p.mesh);
     this.projectiles.length = 0;
@@ -974,6 +993,9 @@ export class Game {
     if (this.sun) {
       this.scene.remove(this.sun);
       this.scene.remove(this.sun.target);
+      // A directional light owns a shadow render target. Without this every
+      // sector rebuild leaked another one (and its GPU memory).
+      this.sun.shadow.dispose();
     }
     for (const l of this.worldLights) this.scene.remove(l);
     this.worldLights.length = 0;
@@ -1056,7 +1078,41 @@ export class Game {
     this.playerMech.visible = false;
     this.scene.add(this.playerMech);
     this.renderer.compile(this.scene, this.camera);
+    this.prewarmHostileShaders();
     this.loop();
+  }
+
+  /**
+   * Compile every hostile chassis while the loading screen is still up.
+   *
+   * The first time a chassis kind is drawn, three.js has to build and link its
+   * shader programs. Doing that lazily meant a visible stall the first time a
+   * wave brought a new kind onto the field. The templates are cached, so later
+   * waves (and later deployments) reuse them for free.
+   */
+  private prewarmHostileShaders() {
+    const stage = new THREE.Group();
+    stage.position.set(0, -4000, 0);
+    const meshes: EnemyMesh[] = [];
+    for (const kind of Object.keys(ENEMIES) as EnemyKind[]) {
+      const mesh = createEnemyInstance(kind, { palette: PALETTES[kind] });
+      meshes.push(mesh);
+      stage.add(mesh.group);
+    }
+    const boss = createEnemyInstance('heavy', { boss: true, palette: BOSS_PALETTE });
+    meshes.push(boss);
+    stage.add(boss.group);
+    this.scene.add(stage);
+    // weapon effect shaders (beams, domes, shockwaves, scorch decals) are also
+    // created on demand during a fight
+    this.weaponFx.prewarm(this.renderer, this.camera);
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      /* a warm cache is never worth failing a deployment over */
+    }
+    this.scene.remove(stage);
+    for (const mesh of meshes) disposeInstanceMaterials(mesh.group);
   }
 
   requestPointerLock() {
@@ -1185,6 +1241,7 @@ export class Game {
 
   dispose() {
     this.running = false;
+    this.spawnQueue.length = 0;
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
@@ -1211,6 +1268,7 @@ export class Game {
       }
     });
     this.weaponFx.dispose();
+    this.sun?.shadow.dispose();
     this.ambientDust?.destroy(this.scene);
     this.weather?.destroy(this.scene);
     this.composer.dispose();
@@ -1339,6 +1397,8 @@ export class Game {
   // -------------------------------------------------------------------------
   private perfSamples = 0;
   private perfSlow = 0;
+  /** free-running frame counter, used to pace the shadow pass */
+  private frameTick = 0;
   private quality = 2; // 2 = bloom full, 1 = bloom low-res, 0 = bloom off
   private fps = 60;
 
@@ -1349,6 +1409,17 @@ export class Game {
       : 1;
     this.renderer.setPixelRatio(ratio);
     this.renderer.shadowMap.enabled = quality > 0;
+    // Shadow maps are resolution-tied to the tier; the render target has to be
+    // released for a new size to take effect.
+    if (this.sun) {
+      const size = this.settings.quality === 'high' ? 2048 : 1024;
+      if (this.sun.shadow.mapSize.x !== size) {
+        this.sun.shadow.mapSize.set(size, size);
+        this.sun.shadow.map?.dispose();
+        this.sun.shadow.map = null;
+      }
+    }
+    this.renderer.shadowMap.needsUpdate = true;
     this.onResize();
   }
 
@@ -1366,8 +1437,16 @@ export class Game {
       }
     }
     const t0 = performance.now();
-    if (this.quality > 0) this.composer.render();
-    else this.renderer.render(this.scene, this.camera);
+    if (this.quality > 0) {
+      // The shadow pass re-renders every caster in the sector. Moving the
+      // refresh to every other frame halves that cost and is invisible at
+      // speed; nothing in the arena moves slowly enough to show the lag.
+      this.frameTick = (this.frameTick + 1) & 1;
+      this.renderer.shadowMap.needsUpdate = this.frameTick === 0;
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     // Only adapt the automatic preset, and ignore tab/pause stalls. Two
     // sustained windows reduce resolution/bloom and then disable shadows.
     const frameMs = performance.now() - t0;
@@ -4667,7 +4746,7 @@ export class Game {
       z = Math.cos(a) * 150;
     }
     const palette = boss ? BOSS_PALETTE : PALETTES[kind];
-    const built = createEnemyMesh(kind, { boss, elite, palette });
+    const built = createEnemyInstance(kind, { boss, elite, palette });
     // capture structural parts up front — later narrowing branches would otherwise poison these types
     const turretOf = 'turret' in built ? built.turret : null;
     const torsoOf = 'torso' in built ? built.torso : null;
@@ -5498,6 +5577,9 @@ export class Game {
 
   private updateWaves(dt: number) {
     if (!this.alive) return;
+    // Hostiles ordered onto the field arrive over the next few frames instead
+    // of all at once, so the wave never blocks a frame.
+    if (this.spawnQueue.length) this.drainSpawnQueue();
     // In campaign mode, random wave survival loops are disabled. Tactical military objectives control encounters.
     if (this.opts.campaignMode) return;
     // The reward draft waits for the celebration to land: the arena stays
@@ -5508,21 +5590,27 @@ export class Game {
       if (this.victoryTimer <= 0) {
         this.victoryPending = false;
         this.victoryTimer = 0;
-        // A new sector is generated for every stage that is won.
+        // One paused upgrade pick per wave, or two after a boss.
+        this.grantOffer();
+        if (this.wave % 5 === 0) this.grantOffer();
+        // A new sector is generated for every stage that is won. Generating it
+        // is a few hundred milliseconds of work, so it happens *behind the
+        // draft screen* — the simulation is frozen and the player is reading
+        // cards — instead of stalling the live arena right after the kill.
         if (this.pendingArena > 0) {
           const stage = this.pendingArena;
           this.pendingArena = 0;
           this.rebuildArena(stage);
         }
-        // One paused upgrade pick per wave, or two after a boss.
-        this.grantOffer();
-        if (this.wave % 5 === 0) this.grantOffer();
       }
       return;
     }
     if (!this.waveActive) {
       this.waveTimer -= dt;
       if (this.waveTimer <= 0 && !this.victoryPending) this.startWave();
+    } else if (this.enemies.length === 0 && this.spawnQueue.length > 0) {
+      // Hostiles are still rolling in: this wave is anything but clear.
+      this.drainSpawnQueue();
     } else if (this.enemies.length === 0) {
       this.waveActive = false;
       this.waveTimer = 6 - STAGE_CLEAR_DELAY;
@@ -5579,8 +5667,35 @@ export class Game {
     return nextAt - this.wave + (this.waveActive ? 1 : 0);
   }
 
+  /**
+   * Hostiles still waiting to enter the arena.
+   *
+   * A whole wave used to be assembled inside `startWave`, which blocked the
+   * frame that should have been the most exciting of the stage. Spawns are
+   * queued instead and drained a few per frame, which keeps the frame budget
+   * flat without the player seeing hostiles pop in (they arrive at 100m+).
+   */
+  private spawnQueue: PendingSpawn[] = [];
+
+  private requestSpawn(kind: EnemyKind, x?: number, z?: number, boss = false, elite = false) {
+    this.spawnQueue.push({ kind, x, z, boss, elite });
+  }
+
+  /** Spawn queued hostiles, staying inside a small slice of the frame budget. */
+  private drainSpawnQueue(budgetMs = 4) {
+    const queue = this.spawnQueue;
+    if (!queue.length) return;
+    const started = performance.now();
+    while (queue.length) {
+      const next = queue.shift()!;
+      this.spawnEnemy(next.kind, next.x, next.z, next.boss, next.elite);
+      if (performance.now() - started >= budgetMs) break;
+    }
+  }
+
   private startWave() {
     this.wave++;
+    this.spawnQueue.length = 0;
     // The crew reloads both mounted racks and prepares them for the next stage.
     const neededRearm = this.ordnance.missing;
     this.ordnance.refill();
@@ -5622,23 +5737,28 @@ export class Game {
       if (tail < 0.74) return 'apc';
       return tail < 0.88 ? 'tank' : 'mammoth';
     };
+    // Where hostiles have been ordered to, including those still queued: the
+    // spacing checks below must see the whole formation, not just what has
+    // already been wheeled onto the sand.
+    const ordered: { x: number; z: number }[] = [];
+    let convoyLead: { x: number; z: number } | null = null;
     for (let i = 0; i < count; i++) {
       const kind = tag === 'salvage' && i === 0 ? 'jackal' : tag === 'convoy' ? (i === 0 ? 'mender' : i % 2 ? 'bastion' : 'tank') : pickKind();
       if (tag === 'convoy' && i > 0) {
         // Form up on the lead repair walker, not at unrelated spawn points.
-        const lead = this.enemies[this.enemies.length - i];
         let placed = false;
         for (let t = 0; t < 20; t++) {
           const a = rand(0, TWO_PI), r = rand(12, 35);
-          const x = lead.pos.x + Math.sin(a) * r, z = lead.pos.z + Math.cos(a) * r;
+          const x = (convoyLead?.x ?? this.pos.x) + Math.sin(a) * r, z = (convoyLead?.z ?? this.pos.z) + Math.cos(a) * r;
           if (Math.hypot(x, z) > this.arenaR - 14 || Math.hypot(x-this.pos.x,z-this.pos.z) < 70) continue;
           if (nearObstacles(x, z, 8).some(o => obsDist(o, x, z) < 6)) continue;
-          if (this.enemies.some(o => Math.hypot(o.pos.x-x,o.pos.z-z) < 10)) continue;
-          this.spawnEnemy(kind, x, z);
+          if (ordered.some(o => Math.hypot(o.x-x,o.z-z) < 10)) continue;
+          this.requestSpawn(kind, x, z);
+          ordered.push({ x, z });
           placed = true;
           break;
         }
-        if (!placed) this.spawnEnemy(kind);
+        if (!placed) this.requestSpawn(kind);
       } else if (tag === 'ambush') {
         // hostiles close in from every direction
         const a = (i / count) * TWO_PI + rand(-0.25, 0.25);
@@ -5649,12 +5769,22 @@ export class Game {
           const z = this.pos.z + Math.cos(a) * d;
           if (Math.hypot(x, z) > this.arenaR - 16) continue;
           if (nearObstacles(x, z, 8).some((o) => obsDist(o, x, z) < 6)) continue;
-          this.spawnEnemy(kind, x, z);
+          this.requestSpawn(kind, x, z);
+          ordered.push({ x, z });
           placed = true;
         }
-        if (!placed) this.spawnEnemy(kind);
-      } else {
+        if (!placed) this.requestSpawn(kind);
+      } else if ((tag === 'convoy' && i === 0) || (tag === 'salvage' && i === 0)) {
+        // The lead walker (and the cache runner) must exist as soon as the wave
+        // is announced: the rest of the formation and the cargo are built from it.
         this.spawnEnemy(kind);
+        const lead = this.enemies[this.enemies.length - 1];
+        if (lead) {
+          convoyLead = { x: lead.pos.x, z: lead.pos.z };
+          ordered.push({ x: lead.pos.x, z: lead.pos.z });
+        }
+      } else {
+        this.requestSpawn(kind);
       }
     }
     if (tag === 'salvage') {
@@ -5668,11 +5798,11 @@ export class Game {
     // an elite champion drops a supply pod when destroyed
     const elite = !bossWave && this.wave >= 3 && Math.random() < 0.35 + Math.min(0.3, this.wave * 0.02);
     if (elite) {
-      this.spawnEnemy(Math.random() < 0.5 ? 'tank' : 'mech', undefined, undefined, false, true);
+      this.requestSpawn(Math.random() < 0.5 ? 'tank' : 'mech', undefined, undefined, false, true);
       this.addFeed('ELITE CHAMPION DETECTED');
     }
     if (bossWave) {
-      this.spawnEnemy('heavy', undefined, undefined, true);
+      this.requestSpawn('heavy', undefined, undefined, true);
       this.setMessage(`STAGE ${this.wave}  —  ${BOSS_NAME} ENTERS THE ARENA`);
       this.addFeed('PRIORITY TARGET: HEAVY TITAN CHASSIS');
       // The only scripted sky delivery in a boss fight is a repair kit.
@@ -6561,7 +6691,7 @@ export class Game {
       score: this.score,
       kills: this.kills,
       wave: this.wave,
-      enemiesLeft: this.enemies.length,
+      enemiesLeft: this.enemies.length + this.spawnQueue.length,
       turretYaw: this.turretYaw,
       hullYaw: this.hullYaw,
       pitch: this.pitch,

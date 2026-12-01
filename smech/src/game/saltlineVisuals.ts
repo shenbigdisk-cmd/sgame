@@ -285,6 +285,17 @@ export function createSaltlineSky(
 // ---------------------------------------------------------------------------
 let pcssInstalled = false;
 
+// Scratch state: this runs every frame, so it must not allocate.
+const _shadowSun = new THREE.Vector3();
+const _shadowTarget = new THREE.Vector3();
+const _shadowView = new THREE.Matrix4();
+const _shadowUp = new THREE.Vector3(0, 1, 0);
+const _shadowRMin = new THREE.Vector3();
+const _shadowRMax = new THREE.Vector3();
+const _shadowCMin = new THREE.Vector3();
+const _shadowCMax = new THREE.Vector3();
+const _shadowPoint = new THREE.Vector3();
+
 export function fitDirectionalLightShadow(
   light: THREE.DirectionalLight,
   sunDir: THREE.Vector3,
@@ -292,30 +303,26 @@ export function fitDirectionalLightShadow(
   radius = 90,
   lightDistance = 160
 ): { width: number; height: number; depth: number } {
-  const normSun = sunDir.clone().normalize();
-  const targetPos = new THREE.Vector3(center.x, 0, center.z);
+  const normSun = _shadowSun.copy(sunDir).normalize();
+  const targetPos = _shadowTarget.set(center.x, 0, center.z);
   light.target.position.copy(targetPos);
   light.position.copy(targetPos).addScaledVector(normSun, lightDistance);
   light.updateMatrixWorld(true);
   light.target.updateMatrixWorld(true);
 
   // Compute world-to-light view matrix
-  const lightView = new THREE.Matrix4().lookAt(
-    light.position,
-    targetPos,
-    new THREE.Vector3(0, 1, 0)
-  );
+  const lightView = _shadowView.lookAt(light.position, targetPos, _shadowUp);
   lightView.setPosition(light.position);
   lightView.invert();
 
   // Active receiver volume around player
-  const rMin = new THREE.Vector3(center.x - radius, -2, center.z - radius);
-  const rMax = new THREE.Vector3(center.x + radius, 28, center.z + radius);
+  const rMin = _shadowRMin.set(center.x - radius, -2, center.z - radius);
+  const rMax = _shadowRMax.set(center.x + radius, 28, center.z + radius);
   // Caster margin extending back along sun
-  const cMin = new THREE.Vector3(center.x - radius - 16, -2, center.z - radius - 16);
-  const cMax = new THREE.Vector3(center.x + radius + 16, 50, center.z + radius + 16);
+  const cMin = _shadowCMin.set(center.x - radius - 16, -2, center.z - radius - 16);
+  const cMax = _shadowCMax.set(center.x + radius + 16, 50, center.z + radius + 16);
 
-  const pt = new THREE.Vector3();
+  const pt = _shadowPoint;
   let minX = Infinity, maxX = -Infinity;
   let minY = Infinity, maxY = -Infinity;
   let minZ = Infinity, maxZ = -Infinity;
@@ -359,11 +366,19 @@ export function fitDirectionalLightShadow(
   };
 }
 
+/**
+ * Soft (percentage-closer) shadows.
+ *
+ * `taps` is the number of shadow-map samples taken per lit fragment. Every
+ * screen pixel pays that cost, so it is the most expensive part of the
+ * lighting path: 16 taps at 1080p is over 30 million depth samples a frame.
+ * Eight Vogel-disk samples still read as smooth contact shadows.
+ */
 export function enablePCSSShadows(
   _frustumWidth = 280,
   _frustumHeight = 280,
   _frustumDepth = 490,
-  _taps = 16,
+  taps = 8,
   _searchTaps = 8
 ) {
   if (pcssInstalled) return;
@@ -389,10 +404,10 @@ export function enablePCSSShadows(
 			vec2 radius = shadowRadius * texelSize * 1.6;
 			float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
 			float accum = 0.0;
-			for ( int i = 0; i < 16; i ++ ) {
-				accum += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 16, phi ) * radius, shadowCoord.z ) );
+			for ( int i = 0; i < ${taps}; i ++ ) {
+				accum += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, ${taps}, phi ) * radius, shadowCoord.z ) );
 			}
-			shadow = accum / 16.0;
+			shadow = accum / ${taps.toFixed(1)};
 			// Smooth edge falloff prevents any visible shadow camera boundary ripples
 			float edgeFade = clamp(min(min(shadowCoord.x, 1.0 - shadowCoord.x), min(shadowCoord.y, 1.0 - shadowCoord.y)) * 16.0, 0.0, 1.0);
 			shadow = mix(1.0, shadow, edgeFade);

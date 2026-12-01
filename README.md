@@ -316,6 +316,34 @@ war room, HUD and debrief in `smech/src/components/Campaign*.tsx`.
 
 ---
 
+## Frame budget
+
+The arena never blocks a frame on work the player did not ask for. Four rules
+keep the simulation smooth:
+
+- **Hostiles are clones, not builds.** Each chassis is assembled once into a
+  cached template (`createEnemyInstance`); a spawn copies the node tree, shares
+  the template's geometry and takes its own material copies so hit flashes and
+  wreck charring stay per unit. A 24-hostile wave costs ~3x less CPU than
+  rebuilding every mech, and every spawn path is staggered through a queue that
+  drains inside a small slice of the frame budget.
+- **Shaders are compiled on the loading screen.** Every chassis kind, the
+  Warlord regalia and the weapon-effect shaders are warmed with
+  `renderer.compile` in `prewarmHostileShaders`, so the first cryo lance or EMP
+  dome of a run does not stall the fight it lands in.
+- **Sector generation hides behind the draft.** Winning a stage generates a
+  whole new arena (a few hundred milliseconds). It runs while the reward cards
+  are on screen, not in the middle of the celebration.
+- **The terrain sampler is allocation free.** `heightAt` / `inWater` are called
+  hundreds of times per frame by driving, projectiles, line of sight and the
+  camera rig. Bridge rotations are cached per layout and the river query writes
+  into scratch state instead of allocating, which roughly tripled throughput.
+
+Shadows are refreshed every other frame at a tier-appropriate resolution
+(1024² normally, 2048² on the *high* preset) with an eight-tap soft shadow
+filter; the *auto* preset still steps resolution, bloom and shadows down on its
+own if frames start running long.
+
 ## Project layout
 
 ```
