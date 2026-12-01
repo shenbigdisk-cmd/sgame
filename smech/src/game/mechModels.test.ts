@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { COMPONENTS, PRESETS, STARTER_EQUIPPED } from './forge';
 import {
   MECH_PAINTS,
@@ -176,6 +176,25 @@ describe('factory floor models', () => {
 
     disposeMech(gundamRig.root);
     disposeMech(wardenRig.root);
+  });
+
+  it('shows twin nozzle-aligned backpack exhaust only while flying or thrusting', () => {
+    const rig = buildMechWithRig(PRESETS.find((p) => p.frame === 'gundam')!.equipped);
+    expect(rig.backpackPlumes).toHaveLength(2);
+    expect(rig.backpackPlumes.every((plume) => !plume.visible && plume.parent === rig.torso && !plume.castShadow)).toBe(true);
+    expect(rig.backpackPlumes[0].position.x).toBeCloseTo(-rig.backpackPlumes[1].position.x);
+    const material = rig.backpackPlumes[0].material;
+    const dispose = vi.spyOn(material, 'dispose');
+    animateMechRig(rig, { time: 1, moveAmount: 0, walkPhase: 0, airborne: 1, backpackThrust: 0.4 });
+    expect(rig.backpackPlumes.every((plume) => plume.visible)).toBe(true);
+    const glideLength = rig.backpackPlumes[0].scale.y;
+    animateMechRig(rig, { time: 1, moveAmount: 0, walkPhase: 0, airborne: 1, backpackThrust: 1 });
+    expect(rig.backpackPlumes[0].scale.y).toBeGreaterThan(glideLength);
+    expect(material.uniforms.uStrength.value).toBe(1);
+    animateMechRig(rig, { time: 2, moveAmount: 0, walkPhase: 0, backpackThrust: 0 });
+    expect(rig.backpackPlumes.every((plume) => !plume.visible)).toBe(true);
+    disposeMech(rig.root);
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 
   it('builds playable heavy tank (M61A5 Valkyrie) and 6x6 strike IFV (LAV-88 Stryker) with spinning running gear', () => {

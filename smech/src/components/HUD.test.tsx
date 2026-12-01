@@ -116,26 +116,26 @@ beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
-describe('campaign navigation on the radar', () => {
-  it('marks the live objective on the radar rather than adding a header banner', () => {
-    const target: ObjectiveWaypoint = {
-      id: 'pickets',
-      title: 'Clear the Memorial Road Pickets',
-      dist: 80,
-      relAngle: Math.PI / 2,
-      color: '#f59e0b',
-      range: 35,
-    };
-    const container = renderHud({}, true, false, target);
-    const marker = container.querySelector<SVGGElement>('.cp-radar-objective');
-    const coords = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(marker?.getAttribute('transform') ?? '');
+describe('enemy-only radar', () => {
+  it('does not draw supply drops as radar contacts', () => {
+    const drops = [{ kind: 'coins' as const, label: 'CACHE', bearing: 0, inbound: 0, dist: 20 }];
+    const empty = renderHud({ drops, blips: [] });
+    const contacts = empty.querySelector('.flight-radar svg g[clip-path]');
+    expect(contacts?.children).toHaveLength(0);
+    const enemy = renderHud({ drops, blips: [{ x: 4, y: 8, kind: 'mech' }] });
+    expect(enemy.querySelector('.flight-radar svg g[clip-path]')?.children).toHaveLength(1);
+  });
 
-    expect(marker).not.toBeNull();
-    expect(marker?.querySelector('title')?.textContent).toContain(target.title);
-    expect(coords).not.toBeNull();
-    expect(Number(coords?.[1])).toBeLessThan(64); // target is left of the player's heading
-    expect(Number(coords?.[2])).toBeCloseTo(64); // target is level with the player
-    expect(container.textContent).not.toContain('TURN LEFT');
+  it('keeps campaign guidance outside the radar', () => {
+    const target: ObjectiveWaypoint = {
+      id: 'pickets', title: 'Clear the Memorial Road Pickets', dist: 80,
+      relAngle: Math.PI / 2, color: '#f59e0b', range: 35,
+    };
+    const container = renderHud({ blips: [{ x: 15, y: 20, kind: 'tank' }] }, true, false, target);
+    expect(container.querySelector('.cp-radar-objective')).toBeNull();
+    expect(container.querySelector('.cp-objective-direction')?.getAttribute('aria-label')).toContain(target.title);
+    expect(container.querySelector('.cp-objective-direction')?.textContent).toContain('80M');
+    expect(container.querySelector('.flight-radar svg g[clip-path] polygon')).not.toBeNull();
   });
 });
 
@@ -223,7 +223,8 @@ describe('cockpit sight', () => {
     expect(ring?.getAttribute('stroke')).toBe('#a9eaf0');
     expect(sight?.querySelector('text')).toBeNull();
     expect(sight?.textContent).toBe('');
-    expect(SIGHT_RADIUS).toBeCloseTo((SIGHT_SIZE * 11) / 48);
+    expect(SIGHT_SIZE).toBe(56);
+    expect(SIGHT_RADIUS).toBeCloseTo((112 * 11) / 48);
     expect(sightSlope(70, 720)).toBeCloseTo((2 * SIGHT_RADIUS * Math.tan((70 * Math.PI) / 360)) / 720);
 
     const targeted = renderHud({ aimedEnemy: true }).querySelector('.cp-reticle');
@@ -231,6 +232,18 @@ describe('cockpit sight', () => {
     expect(targeted?.querySelector('.cp-reticle-ring')?.getAttribute('stroke')).toBe('#ff4b60');
     expect(targeted?.querySelector('.cp-reticle-ring')?.getAttribute('stroke-dasharray')).toBeNull();
     expect(targeted?.textContent).toBe('');
+  });
+
+  it('shows only one compact sight when a third-person target is locked', () => {
+    const container = renderHud({ thirdPerson: true, aimedEnemy: true,
+      lockedTarget: { x: 0.5, y: 0.5, name: 'Mech', dist: 50, hp: 1 } });
+    expect(container.querySelectorAll('.cp-reticle')).toHaveLength(1);
+    expect(container.querySelectorAll('.cp-reticle-ring')).toHaveLength(1);
+    expect(container.querySelector('.cp-fcs-lock')).toBeNull();
+    expect(container.querySelector('.cp-reticle')?.getAttribute('width')).toBe('56');
+    const hidden = renderHud({ thirdPerson: true, lockedTarget: { x: 0.5, y: 0.5, name: 'Mech', dist: 50, hp: 1 } }, false);
+    expect(hidden.querySelector('.cp-reticle')).toBeNull();
+    expect(hidden.querySelector('.cp-fcs-lock')).toBeNull();
   });
 
   it('respects the sight setting and keeps the scope independent', () => {

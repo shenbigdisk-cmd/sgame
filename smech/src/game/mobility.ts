@@ -31,6 +31,12 @@ export interface MobilityStepResult {
   seismicSlam: boolean;
 }
 
+/** Strength of the visible backpack exhaust during thrust and airborne glide. */
+export function backpackThrustStrength(state: Pick<MobilityStepResult, 'thrusting' | 'airborne'> | null | undefined, alive: boolean): number {
+  if (!alive || !state) return 0;
+  return state.thrusting ? 1 : state.airborne ? 0.4 : 0;
+}
+
 /**
  * Determine mobility archetype from the Forge Drive component first (so custom
  * Forge builds inherit their drive's signature mobility), falling back to the

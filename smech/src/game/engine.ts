@@ -3,7 +3,7 @@ import { animateMechRig, buildMechWithRig, disposeMech, type MechPaintId, type M
 import { DriveRecovery } from './driveRecovery';
 import { makeHardpoint, poseHardpoint } from './cockpitArms';
 import { moveHull } from './hullMotion';
-import { MobilityController, mobilityLabel, type MobilityStepResult } from './mobility';
+import { MobilityController, mobilityLabel, backpackThrustStrength, type MobilityStepResult } from './mobility';
 import { Ordnance, RACK_CAPACITIES } from './ordnance';
 import { ORBITAL, orbitalDamage, orbitalOffset, orbitalRadius } from './orbital';
 import { PRESETS, STARTER_EQUIPPED, reserveRecharge, type ComponentSlot } from './forge';
@@ -31,8 +31,6 @@ import {
   SectorWeatherSystem,
   weatherPresetForTheme,
   createBeveledBox,
-  createHexShieldMaterial,
-  createMoltenWreckMaterial,
   enhanceCurvedSurfaceMaterial,
   type SaltlineSkyController,
 } from './saltlineVisuals';
@@ -46,7 +44,7 @@ import { Floaters } from './floaters';
 import { aimAssist, cooldownReadiness, secondaryReadiness, triggerReadiness } from './readiness';
 import { ParticleSystem } from './particles';
 import { WeaponEffects } from './weaponEffects';
-import { MAX_ZONE, START_RADIUS, WORLD_RADIUS, buildMap, districtAt, generateLayout, heightAt, inWater, nearObstacles, obsCorners, obsDist, obsResolve, randomSeedCode, stageSeedCode, zoneRadius, type ExplosiveBarrel, type Layout, type MapResult, type Obstacle } from './world';
+import { MAX_ZONE, START_RADIUS, WORLD_RADIUS, buildMap, districtAt, generateLayout, heightAt, inWater, nearObstacles, obsDist, obsResolve, randomSeedCode, stageSeedCode, zoneRadius, type ExplosiveBarrel, type Layout, type MapResult, type Obstacle } from './world';
 
 // ---------------------------------------------------------------------------
 // Constants & math helpers
@@ -269,7 +267,23 @@ interface Wreck {
   pos: THREE.Vector3;
   life: number;
   smokeTimer: number;
-  material: THREE.MeshStandardMaterial;
+  materials: {
+    material: THREE.Material;
+    color: THREE.Color | null;
+    charredColor: THREE.Color | null;
+    emissiveIntensity: number | null;
+    opacity: number;
+  }[];
+  torso: THREE.Object3D | null;
+  startY: number;
+  endY: number;
+  startX: number;
+  startZ: number;
+  startTorsoX: number;
+  tiltX: number;
+  tiltZ: number;
+  collapseDuration: number;
+  faded: boolean;
 }
 
 interface Crater {
@@ -414,7 +428,6 @@ export class Game {
   /** throttle for the "power depleted" warning */
   private powerWarnCd = 0;
   private shieldBroken = false;
-  private shieldFlash = 0;
   private upgrading = false;
   private pulses: { mesh: THREE.Mesh; age: number }[] = [];
   private missileQueue = 0;
@@ -448,7 +461,6 @@ export class Game {
   private weather?: SectorWeatherSystem;
   private damageFxTimer = 0;
   private agxPass?: ShaderPass;
-  private shieldMesh!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private thrusterLight!: THREE.PointLight;
   private environmentTarget?: THREE.WebGLRenderTarget;
   private softwareRenderer = false;
@@ -722,6 +734,10 @@ export class Game {
       this.renderer.setPixelRatio(1);
       this.renderer.shadowMap.enabled = false;
     }
+    if (!this.softwareRenderer && this.settings.quality === 'medium') {
+      this.quality = 1;
+      this.renderer.setPixelRatio(1);
+    }
     this.audio.setVolume(this.settings.volume);
     this.audio.setMusicVolume(this.settings.music);
 
@@ -747,14 +763,9 @@ export class Game {
     this.agxPass.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
     this.composer.addPass(this.agxPass);
     this.composer.setSize(window.innerWidth, window.innerHeight);
+    if (this.quality === 1) this.bloom.setSize(Math.round(window.innerWidth / 2), Math.round(window.innerHeight / 2));
 
-    // Directional forcefield and a single non-shadow-casting thruster light.
-    this.shieldMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(this.cfg.radius * 1.9, 32, 20),
-      createHexShieldMaterial(),
-    );
-    this.shieldMesh.visible = false;
-    this.scene.add(this.shieldMesh);
+    // A single non-shadow-casting thruster light.
     this.thrusterLight = new THREE.PointLight(0x4ce8ff, 0, 22, 2);
     this.scene.add(this.thrusterLight);
 
@@ -848,7 +859,7 @@ export class Game {
     this.ambientDust?.destroy(scene);
     this.weather?.destroy(scene);
     this.ambientDust = new AmbientDustVolume(scene);
-    this.weather = new SectorWeatherSystem(scene, weatherPresetForTheme(theme.name).preset);
+    this.weather = this.settings.weather ? new SectorWeatherSystem(scene, weatherPresetForTheme(theme.name).preset) : undefined;
 
     this.sunDisc = new THREE.Mesh(new THREE.CircleGeometry(theme.sunSize, 24), new THREE.MeshBasicMaterial({ color: theme.sunDisc, fog: false }));
     this.sunDisc.visible = false;
@@ -1123,6 +1134,7 @@ export class Game {
   /** Live cockpit preferences — the pause menu can change these mid-run. */
   applySettings(settings: Settings) {
     const previousQuality = this.settings.quality;
+    const previousWeather = this.settings.weather;
     this.settings = { ...this.settings, ...settings };
     this.fovCurrent = this.settings.fov;
     this.camera.fov = this.settings.fov;
@@ -1130,10 +1142,23 @@ export class Game {
     this.audio.setVolume(this.settings.volume);
     this.audio.setMusicVolume(this.settings.music);
     if (this.settings.quality !== previousQuality) {
-      const quality = this.softwareRenderer || this.settings.quality === 'low' ? 0 : 2;
+      const quality = this.softwareRenderer || this.settings.quality === 'low' ? 0 : this.settings.quality === 'medium' ? 1 : 2;
       this.setRenderQuality(quality);
       this.perfSamples = 0;
       this.perfSlow = 0;
+    }
+    if (this.settings.weather !== previousWeather) {
+      this.weather?.destroy(this.scene);
+      this.weather = this.settings.weather
+        ? new SectorWeatherSystem(this.scene, weatherPresetForTheme(this.layout.theme.name).preset)
+        : undefined;
+      if (!this.settings.weather) {
+        this.saltlineSky?.update(0, false);
+        if (this.hemiLight) this.hemiLight.intensity = this.baseHemiIntensity;
+        if (this.ambientLight) this.ambientLight.intensity = this.baseAmbientIntensity;
+        if (this.sun) this.sun.intensity = this.baseSunIntensity;
+        if (this.agxPass) this.agxPass.uniforms.uFlash.value = 0;
+      }
     }
   }
 
@@ -1359,7 +1384,7 @@ export class Game {
 
   private update(dt: number) {
     this.time += dt;
-    this.saltlineSky?.update(dt);
+    this.saltlineSky?.update(dt, this.settings.weather);
     const flash = this.saltlineSky?.getFlashIntensity() ?? 0;
     if (this.hemiLight) this.hemiLight.intensity = this.baseHemiIntensity + flash * 0.35;
     if (this.ambientLight) this.ambientLight.intensity = this.baseAmbientIntensity + flash * 0.14;
@@ -1367,7 +1392,7 @@ export class Game {
     if (this.sun) this.sun.intensity = this.baseSunIntensity + flash * 1.65;
     if (this.agxPass) {
       this.agxPass.uniforms.uTime.value = this.time;
-      this.agxPass.uniforms.uDamage.value = this.damageFlash;
+      this.agxPass.uniforms.uDamage.value = this.damageFlash * 0.2;
       this.agxPass.uniforms.uLowHealth.value = this.hp < this.cfg.maxHp * 0.35 ? 1.0 : 0.0;
       this.agxPass.uniforms.uFlash.value = flash * 0.4;
       this.agxPass.uniforms.uExposure.value = (this.layout.theme.exposure ?? 1.0) * 0.95;
@@ -2500,47 +2525,44 @@ export class Game {
     if (isBeamRifle) {
       if (this.geo.laserSpear) shotMesh.geometry = this.geo.laserSpear;
       shotMesh.material = this.mats.megaBeam ?? this.mats.playerRocket;
-      shotMesh.scale.set(1.25, 1.25, 1.4);
+      shotMesh.scale.set(0.6, 0.6, 0.85);
       this.weaponFx?.laserLance?.(spawnOrigin, beamEnd, {
         color: 0xff38b8,
         coreColor: 0xfff2ff,
-        width: 0.28,
-        duration: 0.22,
+        width: 0.12,
+        duration: 0.09,
         style: 'laser',
-        machRings: this.vehicle === 'gundam' ? 0 : 2,
+        machRings: 0,
       });
     } else if (isPrismCoil) {
       if (this.geo.laserSpear) shotMesh.geometry = this.geo.laserSpear;
       shotMesh.material = this.mats.prismLaser ?? this.mats.playerRocket;
-      shotMesh.scale.set(1.05, 1.05, 1.25);
+      shotMesh.scale.set(0.6, 0.6, 0.85);
       this.weaponFx?.laserLance?.(spawnOrigin, beamEnd, {
         color: 0xb65cff,
         coreColor: 0xf7ecff,
-        width: 0.22,
-        duration: 0.18,
+        width: 0.10,
+        duration: 0.09,
         style: 'pulse',
-        machRings: this.vehicle === 'gundam' ? 0 : 1,
+        machRings: 0,
       });
     } else if (coil) {
       if (this.geo.laserSpear) shotMesh.geometry = this.geo.laserSpear;
       shotMesh.material = this.mats.coilLaser ?? this.mats.playerRocket;
-      shotMesh.scale.set(0.95, 0.95, 1.15);
+      shotMesh.scale.set(0.6, 0.6, 0.85);
       this.weaponFx?.laserLance?.(spawnOrigin, beamEnd, {
         color: 0x4ef0ff,
         coreColor: 0xeeffff,
-        width: 0.19,
-        duration: 0.16,
+        width: 0.09,
+        duration: 0.08,
         style: 'pulse',
-        machRings: this.vehicle !== 'gundam' && this.primaryShots % 2 === 0 ? 1 : 0,
+        machRings: 0,
       });
     } else if (isBushmaster) {
       shotMesh.material = shot.charged
         ? this.mats.playerRocket
         : (this.mats.bushmaster ?? this.mats.bullet);
       shotMesh.scale.set(1.05, 1.05, 1.3);
-      if (this.primaryShots % 2 === 0) {
-        if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, shotDir, 1.35, 0x58ffb4, 0.14);
-      }
     } else {
       shotMesh.material = shot.charged
         ? this.mats.playerRocket
@@ -2548,21 +2570,18 @@ export class Game {
           ? (this.mats.vulcan ?? this.mats.bullet)
           : this.mats.bullet;
       shotMesh.scale.set(shot.charged ? 1.35 : 0.95, shot.charged ? 1.35 : 0.95, shot.charged ? 1.55 : 1.12);
-      if (shot.charged) {
-        if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, shotDir, 1.9, 0x7bf0ff, 0.18);
-      }
     }
 
     if (!coil && !isBeamRifle && !isPrismCoil) {
       this.ejectCasing(muzzle, dir, isBushmaster ? 1.1 : 0.65);
     }
     this.muzzleLight.position.copy(this.muzzleLocal('primary'));
-    this.muzzleLight.intensity = isBeamRifle ? 180 : coil ? 120 : 80;
-    this.muzzleFlash(muzzle, dir, isBeamRifle ? 0.55 : 0.3);
+    this.muzzleLight.intensity = isBeamRifle ? 25 : coil ? 18 : 12;
+    this.muzzleFlash(muzzle, dir, 0.12);
     this.armRecoil[0] = coil ? .45 : .7;
     (this.armRecoilVel ??= [0, 0])[0] = coil ? -7 : -10;
     this.recoilPitch += 0.001;
-    this.audio.playMG(coil ? 'coil' : 'autocannon');
+    this.audio.playMG(isBeamRifle ? 'beam' : coil || isPrismCoil ? 'coil' : isBushmaster ? 'bushmaster' : isVulcan ? 'vulcan' : 'autocannon');
     this.mgNoiseTimer -= c.mgInterval;
     if (this.mgNoiseTimer <= 0) { this.mgNoiseTimer = 0.5; this.makeNoise(70); }
 
@@ -3620,15 +3639,6 @@ export class Game {
         this.addFeed('SHIELD RESTORED');
       }
     }
-    this.shieldFlash = Math.max(0, this.shieldFlash - dt);
-    this.shieldMesh.visible = this.alive && (this.shieldFlash > 0 || this.buffT.aegis > 0);
-    if (this.shieldMesh.visible) {
-      const uniforms = this.shieldMesh.material.uniforms;
-      uniforms.uTime.value = this.time;
-      uniforms.uOpacity.value = Math.max(this.shieldFlash * 1.2, this.buffT.aegis > 0 ? 0.38 : 0);
-      uniforms.uHitProgress.value = Math.max(0, 1 - this.shieldFlash / 0.5);
-      this.shieldMesh.position.set(this.pos.x, this.pos.y + 1.6, this.pos.z);
-    }
     for (let i = this.pulses.length - 1; i >= 0; i--) {
       const pulse = this.pulses[i];
       pulse.age += dt;
@@ -4025,7 +4035,6 @@ export class Game {
           this.shieldHp = s.shieldMax;
           this.shieldBroken = false;
           this.shieldDelay = 0;
-          this.shieldFlash = 0.5;
           this.addFeed('REPAIR KIT  —  SHIELD OVERCHARGED');
         }
         break;
@@ -4034,7 +4043,6 @@ export class Game {
         this.shieldHp = s.shieldMax;
         this.shieldBroken = false;
         this.shieldDelay = 0;
-        this.shieldFlash = 0.6;
         this.addFeed('SHIELD BATTERY  —  SHIELD FULL');
         break;
       case 'coins':
@@ -4084,22 +4092,35 @@ export class Game {
   // Wrecks & craters (battlefield persistence)
   // -------------------------------------------------------------------------
   private leaveWreck(e: Enemy) {
-    const wreckMat = createMoltenWreckMaterial();
-    const oldMaterials = new Set<THREE.Material>();
-    e.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        for (const material of Array.isArray(m.material) ? m.material : [m.material]) oldMaterials.add(material);
-        m.material = wreckMat;
-      }
+    // Keep the actual armour and transparent decal materials: replacing every
+    // mesh with opaque black turns flat decals into floating rectangular plates.
+    const unique = new Set<THREE.Material>();
+    e.group.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) unique.add(material);
     });
-    oldMaterials.forEach((material) => material.dispose());
-    e.group.rotation.x += rand(-0.18, 0.18);
-    e.group.rotation.z += rand(-0.22, 0.22);
-    e.group.position.y -= e.kind === 'heavy' ? 0.6 : 0.35;
-    if (e.torso) e.torso.rotation.x = rand(0.3, 0.7);
-    if(e.kind==='skimmer') e.group.position.y=heightAt(e.pos.x,e.pos.z);
-    this.wrecks.push({ group: e.group, pos: e.pos.clone(), life: 28, smokeTimer: 0, material: wreckMat });
+    const materials = [...unique].map((material) => {
+      const surface = material as THREE.MeshStandardMaterial;
+      const color = surface.color?.isColor ? surface.color.clone() : null;
+      return {
+        material,
+        color,
+        charredColor: color?.clone().multiplyScalar(0.30).lerp(new THREE.Color(0x211e1c), 0.35) ?? null,
+        emissiveIntensity: typeof surface.emissiveIntensity === 'number' ? surface.emissiveIntensity : null,
+        opacity: material.opacity,
+      };
+    });
+    const airborne = e.kind === 'skimmer';
+    this.wrecks.push({
+      group: e.group, pos: e.pos.clone(), life: 28, smokeTimer: 0, materials,
+      torso: e.torso, startY: e.group.position.y,
+      endY: airborne ? heightAt(e.pos.x, e.pos.z) : e.group.position.y - (e.kind === 'heavy' ? 0.35 : 0.18),
+      startX: e.group.rotation.x, startZ: e.group.rotation.z,
+      startTorsoX: e.torso?.rotation.x ?? 0,
+      tiltX: rand(0.08, 0.16), tiltZ: rand(-0.12, 0.12),
+      collapseDuration: airborne ? 1.3 : 0.8, faded: false,
+    });
     if (this.wrecks.length > 14) {
       const old = this.wrecks.shift()!;
       this.disposeWreck(old);
@@ -4114,25 +4135,45 @@ export class Game {
       if (mesh.isMesh && !mesh.geometry.userData?.shared) geometries.add(mesh.geometry);
     });
     geometries.forEach((geometry) => geometry.dispose());
-    w.material.dispose();
+    w.materials.forEach(({ material }) => material.dispose());
   }
 
   private updateWrecks(dt: number) {
     for (let i = this.wrecks.length - 1; i >= 0; i--) {
       const w = this.wrecks[i];
       w.life -= dt;
-      w.material.userData.uWreckHeat.value = Math.max(0, (w.life - 5) / 23);
+      const age = 28 - w.life;
+      const progress = Math.min(1, Math.max(0, age / w.collapseDuration));
+      const settle = 1 - (1 - progress) ** 3;
+      if (progress < 1 || age - dt < w.collapseDuration) {
+        w.group.position.y = THREE.MathUtils.lerp(w.startY, w.endY, settle);
+        w.group.rotation.x = w.startX + w.tiltX * settle;
+        w.group.rotation.z = w.startZ + w.tiltZ * settle;
+        if (w.torso) w.torso.rotation.x = w.startTorsoX + 0.25 * settle;
+        for (const state of w.materials) {
+          const surface = state.material as THREE.MeshStandardMaterial;
+          if (state.color && state.charredColor) surface.color.copy(state.color).lerp(state.charredColor, settle);
+          if (state.emissiveIntensity !== null) surface.emissiveIntensity = state.emissiveIntensity * (1 - settle);
+        }
+      }
+      if (w.life < 3 && w.life > 0) {
+        for (const state of w.materials) {
+          if (!w.faded) { state.material.transparent = true; state.material.depthWrite = false; state.material.needsUpdate = true; }
+          state.material.opacity = state.opacity * (w.life / 3);
+        }
+        w.faded = true;
+      }
       w.smokeTimer -= dt;
       if (w.life > 10 && w.smokeTimer <= 0 && w.pos.distanceTo(this.pos) < 160) {
         w.smokeTimer = 0.22;
         this.smoke.emit({
-          x: w.pos.x + rand(-1.5, 1.5), y: w.pos.y + 2 + rand(0, 1.5), z: w.pos.z + rand(-1.5, 1.5),
+          x: w.pos.x + rand(-1.5, 1.5), y: w.group.position.y + 2 + rand(0, 1.5), z: w.pos.z + rand(-1.5, 1.5),
           vx: rand(-0.4, 0.4), vy: rand(1.5, 3), vz: rand(-0.4, 0.4),
           life: rand(1.8, 3), size0: 1.5, size1: 5, c0: [0.15, 0.14, 0.13], c1: [0.1, 0.1, 0.1], grav: -0.6, drag: 1, alpha: 0.4,
         });
         if (Math.random() < 0.35) {
           this.fire.emit({
-            x: w.pos.x + rand(-1, 1), y: w.pos.y + 1.5, z: w.pos.z + rand(-1, 1), vx: 0, vy: rand(1, 2.5), vz: 0,
+            x: w.pos.x + rand(-1, 1), y: w.group.position.y + 1.5, z: w.pos.z + rand(-1, 1), vx: 0, vy: rand(1, 2.5), vz: 0,
             life: rand(0.3, 0.6), size0: 1.2, size1: 0.3, c0: [1, 0.6, 0.2], c1: [1, 0.2, 0.05], grav: 0, drag: 1, alpha: 0.8,
           });
         }
@@ -4140,8 +4181,6 @@ export class Game {
       if (w.life <= 0) {
         this.disposeWreck(w);
         this.wrecks.splice(i, 1);
-      } else if (w.life < 3) {
-        w.group.position.y -= dt * 0.8; // sink into the sand
       }
     }
     for (let i = this.craters.length - 1; i >= 0; i--) {
@@ -4194,9 +4233,6 @@ export class Game {
       const absorbed = Math.min(this.shieldHp, dmg);
       this.shieldHp -= absorbed;
       dmg -= absorbed;
-      this.shieldFlash = 0.5;
-      (this.shieldMesh.material.uniforms.uHitDir.value as THREE.Vector3)
-        .set(from.x - this.pos.x, from.y - (this.pos.y + 1.6), from.z - this.pos.z).normalize();
       this.audio.playShieldHit();
       this.shake = Math.max(this.shake, 0.05);
       if (this.shieldHp <= 0) this.dropShield();
@@ -5324,7 +5360,7 @@ export class Game {
       }
     }
     const p = this.tmpD.set(e.pos.x, e.pos.y + e.height * 0.45, e.pos.z);
-    this.explosion(p, e.boss ? 3.2 : e.kind === 'heavy' ? 2.4 : 1.5);
+    this.explosion(p, e.boss ? 3.2 : e.kind === 'heavy' ? 2.4 : 1.5, false);
     this.audio.playExplosion(e.pos.distanceTo(this.pos), true, this.panFor(e.pos.x, e.pos.z));
     // kill streak: chained kills within 4s multiply score
     if (award) {
@@ -5663,9 +5699,9 @@ export class Game {
     best.intensity = intensity;
   }
 
-  private explosion(pos: THREE.Vector3, scale: number) {
+  private explosion(pos: THREE.Vector3, scale: number, shockwave = true) {
     this.opts?.onAreaDamage?.(pos, 80 * scale, 6 * scale);
-    this.weaponFx.shockwave(pos, 5.5 * scale, 0xffa344, 0.42 * Math.sqrt(scale));
+    if (shockwave) this.weaponFx.shockwave(pos, 5.5 * scale, 0xffa344, 0.42 * Math.sqrt(scale));
     const n = Math.floor(18 * scale);
     for (let i = 0; i < n; i++) {
       const th = rand(0, TWO_PI);
@@ -5705,7 +5741,7 @@ export class Game {
     const groundAt = heightAt(pos.x, pos.z);
     if (pos.y < groundAt + 2.8) {
       this.weaponFx?.scorch?.(
-        this.tmpD.set(pos.x, groundAt, pos.z),
+        new THREE.Vector3(pos.x, groundAt, pos.z),
         clamp(2.6 * scale, 1.8, 7.6),
         0xff6e24,
         9.0 + scale * 2.5,
@@ -6140,6 +6176,7 @@ export class Game {
         const priThermal = this.mgOverheat ? 1.15 : Math.max(this.mgHeat, this.armRecoil[0] * 0.45);
         const secThermal = this.secOverheat ? 1.15 : Math.max(this.secHeat, this.armRecoil[1] * 0.55);
         const hullDmg = clamp(1 - this.hp / Math.max(1, this.maxHp), 0, 1);
+        const backpackThrust = this.vehicle === 'gundam' ? backpackThrustStrength(mob, this.alive) : 0;
         animateMechRig(this.playerMechRig, {
           time: this.time,
           moveAmount: this.alive ? this.mechMoveBlend : 0,
@@ -6153,6 +6190,7 @@ export class Game {
           shoulderRecoilE: this.shoulderRecoil[1],
           dt,
           boost: boostLevel,
+          backpackThrust,
           hoverGlide: mob?.hoverGlide ?? false,
           airborne: mob?.airborne ? 1 : 0,
           verticalVel: mob?.vy ?? 0,
@@ -6165,6 +6203,7 @@ export class Game {
         // Dorsal vernier / jump-jet / Siege Ram afterburner exhaust plumes
         const wantPlumes =
           this.alive &&
+          (this.vehicle !== 'gundam' || backpackThrust > 0) &&
           (boostLevel > 0.32 ||
             targetMove > 0.6 ||
             Boolean(mob?.hoverGlide || mob?.airborne || mob?.ramActive));
@@ -6181,7 +6220,8 @@ export class Game {
             const isLowHull = this.vehicle === 'type61' || this.vehicle === 'stryker';
             const backOffset = isLowHull ? 2.45 : 1.32;
             const heightOffset = isLowHull ? 1.25 : 3.45;
-            for (const nozzleSide of [-0.58, 0.58]) {
+            // Gundam has nozzle-aligned torso plumes; avoid duplicate floating particles.
+            if (this.vehicle !== 'gundam') for (const nozzleSide of [-0.58, 0.58]) {
               const nx = this.pos.x - hf.x * backOffset + hr.x * nozzleSide;
               const ny = this.pos.y + heightOffset;
               const nz = this.pos.z - hf.z * backOffset + hr.z * nozzleSide;
@@ -6337,24 +6377,6 @@ export class Game {
       const dz = z - this.pos.z;
       return { x: -dx * cy + dz * sy, y: dx * sy + dz * cy, d: Math.hypot(dx, dz) };
     };
-    for (const o of this.obstacles) {
-      const r = rel(o.x, o.z);
-      if (r.d > 135 || o.h < 1.8) continue;
-      const corners = obsCorners(o);
-      if (corners) {
-        const poly: number[] = [];
-        for (const [cx, cz] of corners) {
-          const q = rel(cx, cz);
-          poly.push(q.x, q.y);
-        }
-        blips.push({ x: r.x, y: r.y, kind: 'obstacle', poly, tall: o.h > 6 });
-      } else blips.push({ x: r.x, y: r.y, kind: 'obstacle', size: o.r, tall: o.h > 6 });
-    }
-    for (const relay of this.mapApi.relays) {
-      if (relay.claimed) continue;
-      const r = rel(relay.marker.position.x, relay.marker.position.z);
-      if (r.d < 176) blips.push({x:r.x, y:r.y, kind:'relay', size: relay.reward === 'repair' ? 1 : 2});
-    }
     const showEdgeEnemies = (this.time - this.lastEnemyCombatTime > 3.0) || this.enemies.length <= 4;
     let boss: HudState['boss'];
     for (const e of this.enemies) {

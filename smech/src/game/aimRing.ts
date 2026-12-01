@@ -25,9 +25,9 @@ function crossesCylinder(o: Obstacle, a: Point, b: Point) {
   return (x + dx * t) ** 2 + (z + dz * t) ** 2 <= o.r ** 2;
 }
 
-// Geometry shared by the HUD and its perspective-space acquisition cone (CSS pixels).
-export const SIGHT_SIZE = 112;
-export const SIGHT_RADIUS = (SIGHT_SIZE * 11) / 48;
+// Keep the targeting cone unchanged while drawing a smaller, less intrusive sight.
+export const SIGHT_SIZE = 56;
+export const SIGHT_RADIUS = (112 * 11) / 48;
 export function sightSlope(fovDegrees: number, viewportHeight: number) {
   return (2 * SIGHT_RADIUS * Math.tan((fovDegrees * Math.PI) / 360)) / Math.max(1, viewportHeight);
 }

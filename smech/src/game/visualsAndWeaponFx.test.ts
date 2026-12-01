@@ -4,8 +4,6 @@ import {
   SectorWeatherSystem,
   buildSmoothOrganicLoft,
   createBeveledBox,
-  createHexShieldMaterial,
-  createMoltenWreckMaterial,
   enhanceBoxFilletMaterial,
   enhanceCurvedSurfaceMaterial,
   weatherPresetForTheme,
@@ -230,7 +228,13 @@ describe('pooled custom-shader WeaponEffects & distinct weapon signatures', () =
     expect(weaponFx.laserLance.mock.calls[0][2]).toMatchObject({
       color: 0xff38b8,
       style: 'laser',
+      width: 0.12,
+      machRings: 0,
     });
+    expect(engine.audio.playMG).toHaveBeenCalledWith('beam');
+    expect(engine.muzzleLight.intensity).toBe(25);
+    expect(engine.muzzleFlash).toHaveBeenCalledWith(expect.any(THREE.Vector3), expect.any(THREE.Vector3), 0.12);
+    expect(weaponFx.muzzleRing).not.toHaveBeenCalled();
 
     // 2. Gundam's secondary keeps its shot but does not obscure the view with a ring.
     expect(weaponFx.laserLance.mock.calls[0][2].machRings).toBe(0);
@@ -287,17 +291,6 @@ describe('pooled custom-shader WeaponEffects & distinct weapon signatures', () =
     expect(casings.visible).toBe(false);
     fx.dispose();
     expect(scene.children).toHaveLength(0);
-  });
-
-  it('creates independently cooling wreck materials and a directional shield', () => {
-    const shield = createHexShieldMaterial();
-    expect(shield.uniforms.uHitDir.value).toBeInstanceOf(THREE.Vector3);
-    expect(shield.fragmentShader).toContain('uHitProgress');
-    const a = createMoltenWreckMaterial();
-    const b = createMoltenWreckMaterial();
-    a.userData.uWreckHeat.value = 0.25;
-    expect(b.userData.uWreckHeat.value).toBe(1);
-    shield.dispose(); a.dispose(); b.dispose();
   });
 
   it('builds GPU sector weather presets, hull stencil decals, and glowing red-hot weapon barrels', () => {

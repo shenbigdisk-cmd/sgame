@@ -107,6 +107,38 @@ describe('procedural combat audio', () => {
     expect(autocannon.tones.every((frequency) => frequency < 1000)).toBe(true);
   });
 
+  it('gives beam, rotary and heavy autocannons distinct bounded sound profiles', () => {
+    const profiles = (['beam', 'coil', 'vulcan', 'bushmaster', 'autocannon'] as const).map((kind) => {
+      const { audio, ctx } = setup();
+      audio.playMG(kind);
+      expect(ctx.sources.length).toBeGreaterThan(0);
+      expect(ctx.sources.length).toBeLessThanOrEqual(4);
+      expect(ctx.sources.every((source) => source.started !== undefined && source.stopped !== undefined && source.stopped > source.started)).toBe(true);
+      const first = ctx.sources.length;
+      audio.playMG(kind);
+      expect(ctx.sources.length).toBe(first);
+      return ctx.sources.filter((source) => source.frequency.events.length).map((source) => source.frequency.events[0].value).join(',');
+    });
+    expect(new Set(profiles).size).toBe(profiles.length);
+  });
+
+  it('limits crowded enemy fire without merging opposite directions or different weapon types', () => {
+    const { audio, ctx } = setup();
+    for (let i = 0; i < 50; i++) audio.playEnemyShot('mech', 40, -0.8);
+    const first = ctx.sources.length;
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThanOrEqual(3);
+    audio.playEnemyShot('mech', 40, 0.8);
+    audio.playEnemyShot('tank', 40, -0.8);
+    expect(ctx.sources.length).toBeGreaterThan(first);
+    expect(ctx.panners.map((p) => p.pan.value)).toContain(-0.8);
+    expect(ctx.panners.map((p) => p.pan.value)).toContain(0.8);
+    const beforeNext = ctx.sources.length;
+    ctx.currentTime = 0.08;
+    audio.playEnemyShot('mech', 40, -0.8);
+    expect(ctx.sources.length).toBeGreaterThan(beforeNext);
+  });
+
   it('coalesces dense impacts but preserves direction, distance, and large blasts', () => {
     const { audio, ctx } = setup();
     for (let i = 0; i < 100; i++) {
