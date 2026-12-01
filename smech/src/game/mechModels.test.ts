@@ -1,6 +1,17 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { COMPONENTS, STARTER_EQUIPPED } from './forge';
-import { MODEL_KEYS, buildMech, componentModelKey, disposeMech } from './mechModels';
+import { COMPONENTS, PRESETS, STARTER_EQUIPPED } from './forge';
+import {
+  MECH_PAINTS,
+  MODEL_KEYS,
+  animateMechRig,
+  buildMech,
+  buildMechWithRig,
+  componentModelKey,
+  disposeMech,
+  getMechRig,
+  isValidMechPaint,
+} from './mechModels';
 
 type Mech = ReturnType<typeof buildMech>;
 
@@ -56,6 +67,119 @@ describe('factory floor models', () => {
   it('still assembles a bare frame when every weapon socket is stripped', () => {
     const mech = buildMech({ frame: 'f_glacier' });
     expect(meshCount(mech)).toBeGreaterThan(10);
+    expect(getMechRig(mech)?.frame).toBe('glacier');
     disposeMech(mech);
+  });
+
+  it('grounds every preset chassis near y = 0 and points weapon muzzles forward (+Z)', () => {
+    for (const preset of PRESETS) {
+      const rig = buildMechWithRig(preset.equipped);
+      rig.root.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(rig.root);
+      expect(bounds.min.y).toBeGreaterThan(-0.18);
+      expect(bounds.min.y).toBeLessThan(0.12);
+      expect(bounds.max.y).toBeGreaterThan(4.6);
+
+      const priMuzzle = rig.primaryArm.muzzle.getWorldPosition(new THREE.Vector3());
+      const secMuzzle = rig.secondaryArm.muzzle.getWorldPosition(new THREE.Vector3());
+      expect(priMuzzle.z).toBeGreaterThan(2.4);
+      expect(secMuzzle.z).toBeGreaterThan(2.4);
+      if (preset.frame === 'gundam') {
+        expect(priMuzzle.x).toBeLessThan(-1.2);
+        expect(secMuzzle.x).toBeGreaterThan(1.2);
+      } else {
+        expect(priMuzzle.x).toBeGreaterThan(1.2);
+        expect(secMuzzle.x).toBeLessThan(-1.2);
+      }
+      disposeMech(rig.root);
+    }
+  });
+
+  it('animates waist turret twist, arm pitch, recoil, rotary barrels, and bipedal knees', () => {
+    const rig = buildMechWithRig(STARTER_EQUIPPED);
+    expect(rig.primaryArm.rotor).toBeDefined();
+
+    animateMechRig(rig, {
+      time: 1.5,
+      moveAmount: 0.9,
+      walkPhase: 0,
+      aimYawRel: 0.65,
+      aimPitch: 0.3,
+      primaryRecoil: 0.8,
+      secondaryRecoil: 0.2,
+      dt: 0.05,
+      boost: 0.5,
+    });
+
+    expect(rig.torso.rotation.y).toBeLessThan(0.65);
+    expect(rig.torso.rotation.y).toBeGreaterThan(0.55);
+    expect(rig.primaryArm.shoulderPivot.rotation.x).toBeLessThan(-0.2);
+    expect(rig.primaryArm.forearm.position.z).toBeLessThan(rig.primaryArm.baseForearmZ - 0.2);
+    expect(rig.primaryArm.rotor!.rotation.z).toBeGreaterThan(0.5);
+    expect(rig.leftLeg.knee.rotation.x).toBeGreaterThan(rig.leftLeg.restKneeX + 0.3);
+    disposeMech(rig.root);
+  });
+
+  it('applies distinct hull liveries across all paint schemes and animates shoulder pod recoil', () => {
+    const seenHullHex = new Set<number>();
+    for (const paint of MECH_PAINTS) {
+      expect(isValidMechPaint(paint.id)).toBe(true);
+      const rig = buildMechWithRig(STARTER_EQUIPPED, paint.id);
+      seenHullHex.add(rig.hullMats[0].color.getHex());
+      animateMechRig(rig, {
+        time: 0.5,
+        moveAmount: 0,
+        walkPhase: 0,
+        shoulderRecoilQ: 0.9,
+        shoulderRecoilE: 0.6,
+      });
+      if (rig.shoulderQ) {
+        expect(rig.shoulderQ.pylon.position.z).toBeLessThan(-0.35);
+      }
+      disposeMech(rig.root);
+    }
+    expect(seenHullHex.size).toBe(MECH_PAINTS.length);
+  });
+
+  it('builds the RX-78 Mobile Suit preset alongside all existing Western mech frames', () => {
+    const gundamPreset = PRESETS.find((p) => p.id === 'gundam');
+    expect(gundamPreset).toBeDefined();
+    const gundamRig = buildMechWithRig(gundamPreset!.equipped);
+    const wardenRig = buildMechWithRig(STARTER_EQUIPPED);
+
+    expect(gundamRig.frame).toBe('gundam');
+    expect(wardenRig.frame).toBe('warden');
+    expect(meshCount(gundamRig.root)).toBeGreaterThan(40);
+    expect(meshCount(gundamRig.root)).not.toBe(meshCount(wardenRig.root));
+    expect(gundamRig.thrusters.length).toBeGreaterThanOrEqual(4);
+
+    // Katoki-dachi heroic A-stance & S-curve posture preserved after animation tick
+    animateMechRig(gundamRig, { time: 0.4, moveAmount: 0, walkPhase: 0 });
+    expect(Math.abs(gundamRig.leftLeg.hip.rotation.z)).toBeGreaterThan(0.1);
+    expect(Math.abs(gundamRig.rightLeg.hip.rotation.z)).toBeGreaterThan(0.1);
+    expect(gundamRig.pelvis.rotation.x).toBeLessThan(-0.04);
+
+    disposeMech(gundamRig.root);
+    disposeMech(wardenRig.root);
+  });
+
+  it('builds playable heavy tank (M61A5 Valkyrie) and 6x6 strike IFV (LAV-88 Stryker) with spinning running gear', () => {
+    const tankPreset = PRESETS.find((p) => p.id === 'type61')!;
+    const ifvPreset = PRESETS.find((p) => p.id === 'stryker')!;
+    const tankRig = buildMechWithRig(tankPreset.equipped);
+    const ifvRig = buildMechWithRig(ifvPreset.equipped);
+
+    expect(tankRig.leftLeg.wheels!.length + tankRig.rightLeg.wheels!.length).toBe(14);
+    expect(ifvRig.leftLeg.wheels!.length + ifvRig.rightLeg.wheels!.length).toBe(6);
+
+    animateMechRig(tankRig, { time: 1.0, moveAmount: 0.85, walkPhase: 2.2, aimYawRel: 0.4 });
+    animateMechRig(ifvRig, { time: 1.0, moveAmount: 1.0, walkPhase: 2.6, aimYawRel: -0.35 });
+    expect(tankRig.leftLeg.wheels![0].rotation.x).toBeGreaterThan(1.0);
+    expect(ifvRig.leftLeg.wheels![0].rotation.x).toBeGreaterThan(1.0);
+    expect(tankRig.torso.rotation.y).toBeGreaterThan(0.3);
+    expect(ifvRig.torso.rotation.y).toBeLessThan(-0.25);
+
+    disposeMech(tankRig.root);
+    disposeMech(ifvRig.root);
   });
 });

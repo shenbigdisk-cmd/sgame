@@ -23,3 +23,10 @@ it('marks visible enemies inside the ring even when the center dot misses',()=>{
  gridInsert({x:1.5,z:30,r:1,h:4,y0:0});
  expect(aimOnHostile(origin,dir,[target],()=>0,.06)).toBe(false);
 });
+it('accounts for 3rd-person camera boom distance (camBackSkip) without letting rear cover block sight',()=>{
+ const target={...enemy,pos:{x:1.8,y:0,z:18},radius:0.8};
+ // Rear obstacle behind chassis origin (z = -8) must not block 3rd-person lock
+ gridInsert({x:0,z:-8,r:3,h:10,y0:0});
+ expect(aimOnHostile(origin,dir,[target],()=>0,.045,0)).toBe(false);
+ expect(aimOnHostile(origin,dir,[target],()=>0,.045,18)).toBe(true);
+});

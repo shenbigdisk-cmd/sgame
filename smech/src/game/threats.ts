@@ -60,6 +60,41 @@ export const DOSSIERS: Record<
     strength: 'Sprints at your hull and detonates on contact. Shooting it open still cooks off its core at half force.',
     counter: 'It cannot shoot back — only close distance. Destroy it at range, freeze its tracks, or drag it into its own friends.',
   },
+  zaku: {
+    name: 'MS-06 Zaku II',
+    role: 'Mono-eye assault suit',
+    icon: 'target',
+    strength: 'Agile frontline Mobile Suit armed with a rapid-cycling 120mm drum-fed machine gun and shoulder shield.',
+    counter: 'Break its flank while its 5-round burst reloads, or punch through its olive armor with high-velocity beam or rail fire.',
+  },
+  dom: {
+    name: 'MS-09 Rick Dom',
+    role: 'Heavy hover trooper',
+    icon: 'missile',
+    strength: 'Thermonuclear hover-skirt Mobile Suit that glides rapidly across terrain and fires high-splash 360mm Giant Bazooka shells.',
+    counter: 'Never stand still when its mono-eye locks on — strafe perpendicular to dodge its 360mm shell splash and punish its wide frame.',
+  },
+  mammoth: {
+    name: 'Type-61 Behemoth',
+    role: 'Twin-gun siege tank',
+    icon: 'armor',
+    strength: 'Super-heavy quad-track tank mounting a siege dozer blade and twin 150mm smoothbore cannons that fire staggered shell salvos.',
+    counter: 'Its wide quad-track chassis turns slowly. Outflank its turret traverse or hammer its hull from cover with heavy shells and missiles.',
+  },
+  apc: {
+    name: 'BTR-9 Outrider',
+    role: '8x8 strike IFV',
+    icon: 'target',
+    strength: 'Fast wheeled infantry fighting vehicle that flanks across open ground while raking targets with 30mm rapid autocannon bursts.',
+    counter: 'Light wheeled hull cracks quickly under cannon or railgun fire — immobilize it with Cryo or EMP before it circles your flank.',
+  },
+  mlrs: {
+    name: 'M270 Hailstorm',
+    role: 'Rocket artillery carrier',
+    icon: 'missile',
+    strength: 'Tracked cab-forward launcher that stands off at long range and ripples 3-rocket homing salvos from its 12-tube armored pod.',
+    counter: 'Break missile lock behind hard cover during its salvo, then rush its lightly armored crew cab during its 5-second reload.',
+  },
 };
 export function impactMultiplier(kind: EnemyKind, shot: 'bullet' | 'rocket' | 'shell') {
   if (kind === 'skimmer' && shot === 'bullet') return 1.5;

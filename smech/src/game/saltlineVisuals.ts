@@ -749,6 +749,7 @@ export function enhanceObstacleMaterial(
     shader.vertexShader = `
       varying vec3 vObstacleWorldPos;
       varying vec3 vObstacleWorldNormal;
+      varying vec2 vObsFaceUv;
       ${shader.vertexShader}
     `.replace(
       '#include <begin_vertex>',
@@ -756,12 +757,14 @@ export function enhanceObstacleMaterial(
       #include <begin_vertex>
       vObstacleWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
       vObstacleWorldNormal = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
+      vObsFaceUv = uv;
       `
     );
 
     shader.fragmentShader = `
       varying vec3 vObstacleWorldPos;
       varying vec3 vObstacleWorldNormal;
+      varying vec2 vObsFaceUv;
       uniform sampler2D tNoise;
       uniform float uWear;
       uniform float uRust;
@@ -781,6 +784,31 @@ export function enhanceObstacleMaterial(
 
       ${shader.fragmentShader}
     `.replace(
+      '#include <normal_fragment_maps>',
+      `
+      #include <normal_fragment_maps>
+      // Zero-triangle GPU edge-fillet normal bend along UV borders of architectural/box meshes!
+      {
+        vec2 fuv = clamp(vObsFaceUv, 0.0, 1.0);
+        float bw = 0.14;
+        float bx = smoothstep(bw, 0.0, fuv.x) - smoothstep(1.0 - bw, 1.0, fuv.x);
+        float by = smoothstep(bw, 0.0, fuv.y) - smoothstep(1.0 - bw, 1.0, fuv.y);
+        if (abs(bx) + abs(by) > 0.001) {
+          vec3 dPdx = dFdx(vViewPosition);
+          vec3 dPdy = dFdy(vViewPosition);
+          vec2 dUdx = dFdx(vObsFaceUv);
+          vec2 dUdy = dFdy(vObsFaceUv);
+          vec3 tU = dPdx * dUdy.y - dPdy * dUdx.y;
+          vec3 tV = dPdy * dUdx.x - dPdx * dUdy.x;
+          float lU = length(tU);
+          float lV = length(tV);
+          if (lU > 1e-6 && lV > 1e-6) {
+            normal = normalize(normal + (tU / lU) * (bx * 0.68) + (tV / lV) * (by * 0.68));
+          }
+        }
+      }
+      `
+    ).replace(
       '#include <map_fragment>',
       `
       #include <map_fragment>
@@ -881,38 +909,326 @@ export function generateEnvironmentMap(
 }
 
 // ---------------------------------------------------------------------------
-// 8. Beveled Geometry Helper (eliminates sharp 90-degree CGI edges)
+// 8. Zero-Cost GPU Curvature & Fillet Shaders + Smooth Organic Geometry
 // ---------------------------------------------------------------------------
+export function enhanceBoxFilletMaterial(
+  material: THREE.MeshStandardMaterial,
+  bevelWidth = 0.13,
+): THREE.MeshStandardMaterial {
+  material.customProgramCacheKey = () => `sgame_box_fillet_${bevelWidth.toFixed(2)}`;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uFilletWidth = { value: bevelWidth };
+    shader.vertexShader = `
+      varying vec2 vFilletUv;
+      ${shader.vertexShader}
+    `.replace(
+      '#include <begin_vertex>',
+      `
+      #include <begin_vertex>
+      vFilletUv = uv;
+      `,
+    );
+    shader.fragmentShader = `
+      varying vec2 vFilletUv;
+      uniform float uFilletWidth;
+      ${shader.fragmentShader}
+    `.replace(
+      '#include <normal_fragment_maps>',
+      `
+      #include <normal_fragment_maps>
+      {
+        vec2 fuv = clamp(vFilletUv, 0.0, 1.0);
+        float bx = smoothstep(uFilletWidth, 0.0, fuv.x) - smoothstep(1.0 - uFilletWidth, 1.0, fuv.x);
+        float by = smoothstep(uFilletWidth, 0.0, fuv.y) - smoothstep(1.0 - uFilletWidth, 1.0, fuv.y);
+        if (abs(bx) + abs(by) > 0.001) {
+          vec3 dPdx = dFdx(vViewPosition);
+          vec3 dPdy = dFdy(vViewPosition);
+          vec2 dUdx = dFdx(vFilletUv);
+          vec2 dUdy = dFdy(vFilletUv);
+          vec3 tU = dPdx * dUdy.y - dPdy * dUdx.y;
+          vec3 tV = dPdy * dUdx.x - dPdx * dUdy.x;
+          float lU = length(tU);
+          float lV = length(tV);
+          if (lU > 1e-6 && lV > 1e-6) {
+            normal = normalize(normal + (tU / lU) * (bx * 0.72) + (tV / lV) * (by * 0.72));
+          }
+        }
+      }
+      `,
+    );
+  };
+  return material;
+}
+
+export function enhanceCurvedSurfaceMaterial(
+  material: THREE.MeshStandardMaterial,
+  curvature = 0.24,
+): THREE.MeshStandardMaterial {
+  material.customProgramCacheKey = () => `sgame_curved_armor_${curvature.toFixed(2)}`;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uArmorCurvature = { value: curvature };
+    shader.vertexShader = `
+      varying vec3 vSmoothDomeNormal;
+      ${shader.vertexShader}
+    `.replace(
+      '#include <beginnormal_vertex>',
+      `
+      #include <beginnormal_vertex>
+      vec3 domeDir = normalize(position + objectNormal * 0.35 + vec3(0.0, 1e-5, 0.0));
+      objectNormal = normalize(mix(objectNormal, domeDir, ${curvature.toFixed(3)}));
+      vSmoothDomeNormal = normalize(normalMatrix * domeDir);
+      `,
+    );
+    shader.fragmentShader = `
+      varying vec3 vSmoothDomeNormal;
+      uniform float uArmorCurvature;
+      ${shader.fragmentShader}
+    `.replace(
+      '#include <normal_fragment_maps>',
+      `
+      #include <normal_fragment_maps>
+      normal = normalize(mix(normal, normalize(vSmoothDomeNormal), uArmorCurvature * 0.45));
+      `,
+    );
+  };
+  return material;
+}
+
+const roundedBoxCache = new Map<string, THREE.BufferGeometry>();
+
 export function createBeveledBox(
   w: number,
   h: number,
   d: number,
-  radius = 0.012
+  radius?: number,
 ): THREE.BufferGeometry {
-  const bevel = Math.min(radius, Math.min(w, Math.min(h, d)) * 0.25);
-  const shape = new THREE.Shape();
-  const hw = Math.max(0.001, w / 2 - bevel);
-  const hh = Math.max(0.001, h / 2 - bevel);
+  const minDim = Math.min(w, Math.min(h, d));
+  const defaultR = minDim * 0.28;
+  const effR = radius === undefined ? defaultR : Math.max(radius, minDim * 0.24);
+  const bevel = Math.min(effR, minDim * 0.44);
+  const key = `${Math.round(w * 200)}_${Math.round(h * 200)}_${Math.round(d * 200)}_${Math.round(bevel * 200)}`;
+  const hit = roundedBoxCache.get(key);
+  if (hit) return hit;
 
-  shape.moveTo(-hw, -hh - bevel);
-  shape.lineTo(hw, -hh - bevel);
-  shape.quadraticCurveTo(hw + bevel, -hh - bevel, hw + bevel, -hh);
-  shape.lineTo(hw + bevel, hh);
-  shape.quadraticCurveTo(hw + bevel, hh + bevel, hw, hh + bevel);
-  shape.lineTo(-hw, hh + bevel);
-  shape.quadraticCurveTo(-hw - bevel, hh + bevel, -hw - bevel, hh);
-  shape.lineTo(-hw - bevel, -hh);
-  shape.quadraticCurveTo(-hw - bevel, -hh - bevel, -hw, -hh - bevel);
+  const hw = Math.max(0.0005, w * 0.5);
+  const hh = Math.max(0.0005, h * 0.5);
+  const hd = Math.max(0.0005, d * 0.5);
+  const r = Math.min(bevel, Math.min(hw, Math.min(hh, hd)) * 0.92);
+  const cx = Math.max(0, hw - r);
+  const cy = Math.max(0, hh - r);
+  const cz = Math.max(0, hd - r);
 
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: Math.max(0.001, d - bevel * 2),
-    bevelEnabled: true,
-    bevelSegments: 2,
-    steps: 1,
-    bevelSize: bevel,
-    bevelThickness: bevel,
+  const steps = [-1, -0.82, -0.45, 0.45, 0.82, 1];
+  const S = steps.length;
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const faces: Array<{
+    uAxis: [number, number, number];
+    vAxis: [number, number, number];
+    nAxis: [number, number, number];
+  }> = [
+    { uAxis: [0, 0, -1], vAxis: [0, 1, 0], nAxis: [1, 0, 0] },
+    { uAxis: [0, 0, 1], vAxis: [0, 1, 0], nAxis: [-1, 0, 0] },
+    { uAxis: [1, 0, 0], vAxis: [0, 0, -1], nAxis: [0, 1, 0] },
+    { uAxis: [1, 0, 0], vAxis: [0, 0, 1], nAxis: [0, -1, 0] },
+    { uAxis: [1, 0, 0], vAxis: [0, 1, 0], nAxis: [0, 0, 1] },
+    { uAxis: [-1, 0, 0], vAxis: [0, 1, 0], nAxis: [0, 0, -1] },
+  ];
+
+  let baseVert = 0;
+  for (const f of faces) {
+    for (let iv = 0; iv < S; iv++) {
+      const sv = steps[iv];
+      for (let iu = 0; iu < S; iu++) {
+        const su = steps[iu];
+        const bx = (f.uAxis[0] * su + f.vAxis[0] * sv + f.nAxis[0]) * hw;
+        const by = (f.uAxis[1] * su + f.vAxis[1] * sv + f.nAxis[1]) * hh;
+        const bz = (f.uAxis[2] * su + f.vAxis[2] * sv + f.nAxis[2]) * hd;
+
+        const qx = Math.max(-cx, Math.min(cx, bx));
+        const qy = Math.max(-cy, Math.min(cy, by));
+        const qz = Math.max(-cz, Math.min(cz, bz));
+
+        let dx = bx - qx;
+        let dy = by - qy;
+        let dz = bz - qz;
+        const len = Math.hypot(dx, dy, dz);
+        if (len > 1e-6) {
+          dx /= len;
+          dy /= len;
+          dz /= len;
+        } else {
+          dx = f.nAxis[0];
+          dy = f.nAxis[1];
+          dz = f.nAxis[2];
+        }
+
+        positions.push(qx + dx * r, qy + dy * r, qz + dz * r);
+        normals.push(dx, dy, dz);
+        uvs.push(iu / (S - 1), iv / (S - 1));
+      }
+    }
+
+    for (let iv = 0; iv < S - 1; iv++) {
+      for (let iu = 0; iu < S - 1; iu++) {
+        const a = baseVert + iv * S + iu;
+        const b = a + 1;
+        const c = a + S;
+        const dIdx = c + 1;
+        indices.push(a, b, dIdx, a, dIdx, c);
+      }
+    }
+    baseVert += S * S;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.userData.shared = true;
+  roundedBoxCache.set(key, geo);
+  return geo;
+}
+
+export interface SmoothLoftRing {
+  y: number;
+  w: number;
+  noseW: number;
+  noseZ: number;
+  cheekZ: number;
+  flankZ?: number;
+  backCornerZ?: number;
+  tailW?: number;
+  tailZ: number;
+  yFront?: number;
+}
+
+function catmullRomPt(
+  p0: [number, number, number],
+  p1: [number, number, number],
+  p2: [number, number, number],
+  p3: [number, number, number],
+  t: number,
+): [number, number, number] {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const eval1 = (a: number, b: number, c: number, d: number) =>
+    0.5 *
+    (2 * b +
+      (-a + c) * t +
+      (2 * a - 5 * b + 4 * c - d) * t2 +
+      (-a + 3 * b - 3 * c + d) * t3);
+  return [
+    eval1(p0[0], p1[0], p2[0], p3[0]),
+    eval1(p0[1], p1[1], p2[1], p3[1]),
+    eval1(p0[2], p1[2], p2[2], p3[2]),
+  ];
+}
+
+export function buildSmoothOrganicLoft(rings: SmoothLoftRing[]): THREE.BufferGeometry {
+  const BASE_N = 10;
+  const SUB = 2;
+  const N = BASE_N * SUB;
+
+  const controlRings: [number, number, number][][] = rings.map((r) => {
+    const y = r.y;
+    const yF = y + (r.yFront ?? 0);
+    const yM = y + (r.yFront ?? 0) * 0.55;
+    const flankZ = r.flankZ ?? (r.cheekZ + r.tailZ) * 0.35;
+    const backCornerZ = r.backCornerZ ?? r.tailZ * 0.78;
+    const tailW = r.tailW ?? r.w * 0.56;
+    const rearOuterX = Math.min(r.w * 0.48, tailW * 0.5 + r.w * 0.16);
+    return [
+      [r.noseW * 0.5, yF, r.noseZ],
+      [r.w * 0.44, yM, r.cheekZ],
+      [r.w * 0.5, y, flankZ],
+      [rearOuterX, y, backCornerZ],
+      [tailW * 0.5, y, r.tailZ],
+      [-tailW * 0.5, y, r.tailZ],
+      [-rearOuterX, y, backCornerZ],
+      [-r.w * 0.5, y, flankZ],
+      [-r.w * 0.44, yM, r.cheekZ],
+      [-r.noseW * 0.5, yF, r.noseZ],
+    ];
   });
-  geo.center();
+
+  const smoothRings: [number, number, number][][] = controlRings.map((ctrl) => {
+    const out: [number, number, number][] = [];
+    for (let k = 0; k < BASE_N; k++) {
+      const p0 = ctrl[(k - 1 + BASE_N) % BASE_N];
+      const p1 = ctrl[k];
+      const p2 = ctrl[(k + 1) % BASE_N];
+      const p3 = ctrl[(k + 2) % BASE_N];
+      for (let s = 0; s < SUB; s++) {
+        out.push(catmullRomPt(p0, p1, p2, p3, s / SUB));
+      }
+    }
+    return out;
+  });
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const R = smoothRings.length;
+
+  for (let r = 0; r < R; r++) {
+    const v = R > 1 ? r / (R - 1) : 0.5;
+    for (let k = 0; k < N; k++) {
+      const pt = smoothRings[r][k];
+      positions.push(pt[0], pt[1], pt[2]);
+      uvs.push(k / N, v);
+    }
+  }
+
+  for (let r = 0; r < R - 1; r++) {
+    const rowA = r * N;
+    const rowB = (r + 1) * N;
+    for (let k = 0; k < N; k++) {
+      const kn = (k + 1) % N;
+      indices.push(rowA + k, rowA + kn, rowB + kn);
+      indices.push(rowA + k, rowB + kn, rowB + k);
+    }
+  }
+
+  const spanH = Math.abs(rings[rings.length - 1].y - rings[0].y);
+  const crown = Math.min(0.055, spanH * 0.06);
+
+  const botCenterIdx = positions.length / 3;
+  positions.push(
+    0,
+    rings[0].y + (rings[0].yFront ?? 0) * 0.25 - crown,
+    (rings[0].noseZ + rings[0].tailZ) * 0.5,
+  );
+  uvs.push(0.5, 0);
+  for (let k = 0; k < N; k++) {
+    const kn = (k + 1) % N;
+    indices.push(botCenterIdx, kn, k);
+  }
+
+  const topRow = (R - 1) * N;
+  const topCenterIdx = positions.length / 3;
+  const lastRing = rings[rings.length - 1];
+  positions.push(
+    0,
+    lastRing.y + (lastRing.yFront ?? 0) * 0.25 + crown,
+    (lastRing.noseZ + lastRing.tailZ) * 0.5,
+  );
+  uvs.push(0.5, 1);
+  for (let k = 0; k < N; k++) {
+    const kn = (k + 1) % N;
+    indices.push(topCenterIdx, topRow + k, topRow + kn);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
   return geo;
 }
 

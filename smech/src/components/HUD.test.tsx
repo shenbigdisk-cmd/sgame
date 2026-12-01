@@ -455,4 +455,24 @@ describe('floating radar and additional weapons', () => {
     const threatened = renderHud({ weapons, priOverheat: true, lockWarning: 1 });
     expect(threatened.querySelector('.cp-notice')?.textContent).toContain('Sniper lock');
   });
+
+  it('hides the cockpit canopy rim in 3rd-person view and triggers camera toggle', () => {
+    const onToggleCamera = vi.fn();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() =>
+      root.render(
+        <HUD hud={{ ...state, thirdPerson: true }} vehicle="warden" onToggleCamera={onToggleCamera} />,
+      ),
+    );
+    expect(container.querySelector('.cp-canopy')).toBeNull();
+    const camBtn = container.querySelector<HTMLButtonElement>('.cp-cam-mode');
+    expect(camBtn).not.toBeNull();
+    expect(camBtn?.getAttribute('aria-pressed')).toBe('true');
+    act(() => camBtn!.click());
+    expect(onToggleCamera).toHaveBeenCalledOnce();
+    act(() => root.unmount());
+    container.remove();
+  });
 });

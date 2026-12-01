@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createBeveledBox } from './saltlineVisuals';
+import { createBeveledBox, enhanceCurvedSurfaceMaterial } from './saltlineVisuals';
 
 export interface SentryTurretModel {
   group: THREE.Group;
@@ -14,7 +14,7 @@ function strutBetween(
   material: THREE.Material,
 ): THREE.Mesh {
   const direction = end.clone().sub(start);
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.82, radius, direction.length(), 8), material);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.82, radius, direction.length(), 14), material);
   mesh.position.copy(start).add(end).multiplyScalar(0.5);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
   return mesh;
@@ -25,10 +25,10 @@ export function createSentryTurret(accent: THREE.ColorRepresentation): SentryTur
   const group = new THREE.Group();
   group.name = 'warden-field-sentry';
 
-  const baseSteel = new THREE.MeshStandardMaterial({ color: 0x252d30, roughness: 0.56, metalness: 0.76 });
-  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x171e21, roughness: 0.48, metalness: 0.82 });
-  const armor = new THREE.MeshStandardMaterial({ color: 0x5b625f, roughness: 0.42, metalness: 0.72 });
-  const edgeSteel = new THREE.MeshStandardMaterial({ color: 0x929387, roughness: 0.35, metalness: 0.86 });
+  const baseSteel = enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0x252d30, roughness: 0.56, metalness: 0.76 }), 0.24);
+  const darkSteel = enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0x171e21, roughness: 0.48, metalness: 0.82 }), 0.24);
+  const armor = enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0x5b625f, roughness: 0.42, metalness: 0.72 }), 0.26);
+  const edgeSteel = enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0x929387, roughness: 0.35, metalness: 0.86 }), 0.22);
   const accentLight = new THREE.MeshStandardMaterial({
     color: accent,
     emissive: accent,
@@ -212,7 +212,7 @@ export function disposeSentryTurret(group: THREE.Object3D): void {
   group.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
-    mesh.geometry.dispose();
+    if (!mesh.geometry.userData?.shared) mesh.geometry.dispose();
     if (Array.isArray(mesh.material)) mesh.material.forEach((material) => material.dispose());
     else mesh.material.dispose();
   });

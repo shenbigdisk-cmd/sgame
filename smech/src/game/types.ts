@@ -1,5 +1,19 @@
-export type VehicleType = 'warden' | 'pyre' | 'glacier';
-export type EnemyKind = 'tank' | 'mech' | 'heavy' | 'sniper' | 'mender' | 'bastion' | 'jackal' | 'skimmer' | 'sapper';
+export type VehicleType = 'warden' | 'pyre' | 'glacier' | 'gundam' | 'type61' | 'stryker';
+export type EnemyKind =
+  | 'tank'
+  | 'mech'
+  | 'heavy'
+  | 'sniper'
+  | 'mender'
+  | 'bastion'
+  | 'jackal'
+  | 'skimmer'
+  | 'sapper'
+  | 'zaku'
+  | 'dom'
+  | 'mammoth'
+  | 'apc'
+  | 'mlrs';
 /** 'arcade' = hull auto-follows the aim, WASD moves relative to where you look. */
 export type ControlMode = 'arcade' | 'realistic';
 
@@ -185,7 +199,18 @@ export interface HudState {
   alive: boolean;
   time: number;
   zoom: boolean;
+  thirdPerson?: boolean;
   aimedEnemy: boolean;
+  /** 3rd-person FCS target-lock bracket projected into [0..1] viewport coordinates */
+  lockedTarget?: { x: number; y: number; name: string; dist: number; hp: number };
+  /** Active chassis mobility system (Spacebar: Vernier Flight, Jump-Jets, Slam Jet, or Siege Ram) */
+  mobility?: {
+    mode: 'vernier_flight' | 'jump_jets' | 'heavy_jump' | 'siege_ram';
+    label: string;
+    fuel: number;
+    active: boolean;
+    altitude: number;
+  };
   vehicleName: string;
   controls: ControlMode;
   /** true while the hull is auto-aligning to the aim direction (arcade mode) */

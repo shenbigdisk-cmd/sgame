@@ -179,9 +179,12 @@ const FRAME_COSTS: Record<VehicleType, number> = {
   warden: 250,
   pyre: 450,
   glacier: 600,
+  gundam: 750,
+  type61: 680,
+  stryker: 540,
 };
 
-const FRAMES: ComponentDef[] = (['warden', 'pyre', 'glacier'] as VehicleType[]).map((id) => {
+const FRAMES: ComponentDef[] = (['warden', 'pyre', 'glacier', 'gundam', 'type61', 'stryker'] as VehicleType[]).map((id) => {
   const v = VEHICLES[id];
   return {
     id: `f_${id}`,
@@ -192,7 +195,7 @@ const FRAMES: ComponentDef[] = (['warden', 'pyre', 'glacier'] as VehicleType[]).
     icon: 'armor',
     weight: v.mass,
     frame: id,
-    stepWeight: { warden: 1, pyre: 1.5, glacier: 0.75 }[id],
+    stepWeight: { warden: 1, pyre: 1.5, glacier: 0.75, gundam: 0.9, type61: 1.65, stryker: 0.65 }[id],
   };
 });
 
@@ -261,6 +264,27 @@ const WEAPON_COMPONENTS: ComponentDef[] = [
     weapon: 'coil', range: 225, stability: 0.8,
     weaponStats: { mgDamage: 4.9, mgInterval: 0.19, mgHeatPerShot: 0.04 },
   },
+  {
+    id: 'p_beam_rifle', slot: 'primary', name: 'XBR-M79 BEAM RIFLE',
+    desc: 'Handheld Mobile Suit mega-particle rifle with flip-out optical targeting scope. High accuracy on the move.',
+    cost: 920, icon: 'coil', model: 'beam_rifle', weight: 2.1, power: 1.6, powerInterval: 0.12,
+    weapon: 'coil', range: 205, stability: 0.72,
+    weaponStats: { mgDamage: 4.8, mgInterval: 0.12, mgHeatPerShot: 0.026 },
+  },
+  {
+    id: 'p_coax_vulcan', slot: 'primary', name: 'M61 COAXIAL VULCAN',
+    desc: 'Shrouded turret-cheek 30mm coaxial gatling pod with ammunition feed chute and muzzle flash hider.',
+    cost: 580, icon: 'autocannon', model: 'coax_vulcan', weight: 2.1, power: 1.1, powerInterval: 0.092,
+    weapon: 'autocannon', range: 150, stability: 0.78,
+    weaponStats: { mgDamage: 5.2, mgInterval: 0.092, mgHeatPerShot: 0.026 },
+  },
+  {
+    id: 'p_bushmaster', slot: 'primary', name: '35MM BUSHMASTER RWS',
+    desc: 'Stabilised IFV chain-rail autocannon with perforated barrel jacket and thermal sight housing.',
+    cost: 810, icon: 'coil', model: 'bushmaster', weight: 1.9, power: 1.3, powerInterval: 0.105,
+    weapon: 'coil', range: 195, stability: 0.74,
+    weaponStats: { mgDamage: 4.7, mgInterval: 0.105, mgHeatPerShot: 0.025 },
+  },
 
   // ---- secondary ----
   {
@@ -326,6 +350,28 @@ const WEAPON_COMPONENTS: ComponentDef[] = [
     weapon: 'emp', range: 110, stability: 0.6,
     weaponStats: { empDamage: 12, empReload: 3.2 },
   },
+  {
+    id: 's_star_shield', slot: 'secondary', name: 'STAR TOWER SHIELD',
+    desc: 'Iconic Federation tower kite shield with under-mounted cannon; reinforces energy shielding (+35 shield).',
+    cost: 680, icon: 'shield', model: 'star_shield', weight: 3.2, power: 13, powerInterval: 1.4,
+    weapon: 'cannon', range: 180, stability: 0.65,
+    mods: { shield: 35 },
+    weaponStats: { cannonDamage: 43, cannonReload: 1.4, shellSpeed: 165, splash: 4.8 },
+  },
+  {
+    id: 's_twin_155', slot: 'secondary', name: 'TWIN 155MM SMOOTHBORE',
+    desc: 'Dual long-barrel tank siege cannons with bore evacuators and pepperbox muzzle brakes.',
+    cost: 790, icon: 'cannon', model: 'twin_155', weight: 4.6, power: 16, powerInterval: 1.55,
+    weapon: 'cannon', range: 215, stability: 0.85,
+    weaponStats: { cannonDamage: 45, cannonReload: 1.55, shellSpeed: 185, splash: 5.4 },
+  },
+  {
+    id: 's_atgm_pod', slot: 'secondary', name: 'TOW-EMP LAUNCHER POD',
+    desc: 'Armored twin-tube IFV turret launcher firing high-voltage anti-armor disruptor warheads.',
+    cost: 910, icon: 'bolt', model: 'atgm_pod', weight: 2.7, power: 22, powerInterval: 3.1,
+    weapon: 'emp', range: 120, stability: 0.68,
+    weaponStats: { empDamage: 13, empReload: 3.1 },
+  },
 
   // ---- specials (usable in either special slot) ----
   { id: 'x_missiles', slot: 'specialQ', name: 'HOMING MISSILES', desc: 'A salvo of guided rockets.', cost: 300, icon: 'missile', weight: 2.2, power: 16, powerInterval: WEAPON_INFO.missiles.cooldown, weapon: 'missiles' },
@@ -352,6 +398,8 @@ const SYSTEMS: ComponentDef[] = [
   { id: 'h_ablation', slot: 'armour', name: 'ABLATIVE CARAPACE', desc: 'Sacrificial layers. +85 hull for 3.2 t.', cost: 880, icon: 'armor', model: 'h_ablation', weight: 4.4, mods: { maxHp: 85 } },
   { id: 'h_ballistic', slot: 'armour', name: 'BALLISTIC SHELL', desc: 'Sacrificial ablative block hung outside the frame. Soaks one huge hit.', cost: 640, icon: 'armor', model: 'h_ballistic', weight: 3.0, mods: { maxHp: 55 } },
   { id: 'h_reactive', slot: 'armour', name: 'REACTIVE SKIN', desc: 'A reactive blanket that swells when struck. +90 hull and +30 shield.', cost: 1080, icon: 'armor', model: 'h_reactive', weight: 4.0, mods: { maxHp: 90, shield: 30 } },
+  { id: 'h_luna_armor', slot: 'armour', name: 'LUNA-TITANIUM VENTS', desc: 'Federation Luna-Titanium chest carapace with twin intake louvers. +60 hull and +20 shield.', cost: 760, icon: 'armor', model: 'h_luna_armor', weight: 2.2, mods: { maxHp: 60, shield: 20 } },
+  { id: 'h_era_skirts', slot: 'armour', name: 'KONTAKT ERA BRICKS', desc: 'Explosive reactive armor tiles & smoke dischargers for heavy battle tanks. +95 hull.', cost: 920, icon: 'armor', model: 'h_era_skirts', weight: 4.2, mods: { maxHp: 95 } },
 
   // ---- reactor ----
   { id: 'c_standard', slot: 'reactor', name: 'STANDARD CORE', desc: 'The frame reactor as it left the yard.', cost: 200, icon: 'battery', model: 'c_standard', weight: 3.0, powerCapacity: 90, powerOutput: 26, mods: {} },
@@ -359,6 +407,8 @@ const SYSTEMS: ComponentDef[] = [
   { id: 'c_titan', slot: 'reactor', name: 'TITAN REACTOR', desc: 'Foundry-grade core. +70 shield and a grid that can feed anything.', cost: 840, icon: 'battery', model: 'c_titan', weight: 5.4, powerCapacity: 210, powerOutput: 58, mods: { shield: 70 } },
   { id: 'c_solar', slot: 'reactor', name: 'SOLAR WEAVE', desc: 'A skin of photocells. No burst power, but it never stops trickling.', cost: 380, icon: 'battery', model: 'c_solar', weight: 1.8, powerCapacity: 170, powerOutput: 44, mods: {} },
   { id: 'c_volatile', slot: 'reactor', name: 'VOLATILE CELL', desc: 'A cracked fusion cell that dumps its whole buffer in one glorious second.', cost: 720, icon: 'battery', model: 'c_volatile', weight: 2.6, powerCapacity: 300, powerOutput: 62, mods: { shield: 45 } },
+  { id: 'c_minovsky', slot: 'reactor', name: 'MINOVSKY SABER PACK', desc: 'Ultracompact fusion backpack with twin dorsal Beam Sabers & verniers. +45 shield.', cost: 780, icon: 'battery', model: 'c_minovsky', weight: 3.4, powerCapacity: 220, powerOutput: 60, mods: { shield: 45 } },
+  { id: 'c_turbine_v12', slot: 'reactor', name: 'TWIN-TURBINE POWERPACK', desc: 'Armored vehicle gas-turbine deck with twin exhaust stacks & external fuel drums. +30 shield.', cost: 580, icon: 'battery', model: 'c_turbine_v12', weight: 4.0, powerCapacity: 205, powerOutput: 52, mods: { shield: 30 } },
 
   // ---- drive ----
   { id: 'd_standard', slot: 'drive', name: 'STANDARD STRUTS', desc: 'Factory legs. Honest and unremarkable.', cost: 180, icon: 'gear', model: 'd_standard', weight: 2.4, mods: {} },
@@ -366,6 +416,9 @@ const SYSTEMS: ComponentDef[] = [
   { id: 'd_atlas', slot: 'drive', name: 'ATLAS LEGS', desc: 'Heavy stabilisers absorb 22% more movement spread; +30 hull but extra mass.', cost: 800, icon: 'gear', model: 'd_atlas', weight: 3.8, mods: { maxSpeed: 1.2, accel: 4, turnRate: 0.2, maxHp: 30, driveStability: 0.22 } },
   { id: 'd_skimmer', slot: 'drive', name: 'SKIMMER LEGS', desc: 'Ground-effect skids. Fast in a straight line, vague in a turn.', cost: 560, icon: 'gear', model: 'd_skimmer', weight: 2.0, mods: { maxSpeed: 3.6, accel: 5, turnRate: -0.15 } },
   { id: 'd_anvil', slot: 'drive', name: 'ANVIL DRIVE', desc: 'Siege anchors absorb 30% more movement spread, with +55 hull and +25 shield. Heavy and slow.', cost: 960, icon: 'gear', model: 'd_anvil', weight: 4.6, mods: { maxSpeed: -1.6, accel: 2, turnRate: 0.25, maxHp: 55, shield: 25, driveStability: 0.3 } },
+  { id: 'd_mobile_suit', slot: 'drive', name: 'FIELD MOTOR LEGS', desc: 'Articulated humanoid Mobile Suit legs with agile response and 18% spread damping.', cost: 720, icon: 'gear', model: 'd_mobile_suit', weight: 2.2, mods: { maxSpeed: 2.0, accel: 3.5, turnRate: 0.2, driveStability: 0.18 } },
+  { id: 'd_heavy_tracks', slot: 'drive', name: 'CATERPILLAR SIEGE TRACKS', desc: 'Wide torsion-bar tank treads with +45 hull and 28% firing stabilisation.', cost: 860, icon: 'gear', model: 'd_heavy_tracks', weight: 4.2, mods: { maxSpeed: -0.8, accel: 2.5, turnRate: 0.15, maxHp: 45, driveStability: 0.28 } },
+  { id: 'd_6x6_wheels', slot: 'drive', name: '6X6 WISHBONE WHEELS', desc: 'High-speed run-flat 6x6 combat tires for rapid flanking and smooth fire-on-the-move.', cost: 640, icon: 'gear', model: 'd_6x6_wheels', weight: 1.8, mods: { maxSpeed: 4.2, accel: 5.5, turnRate: 0.3, driveStability: 0.2 } },
 ];
 
 export const COMPONENTS: ComponentDef[] = [...FRAMES, ...WEAPON_COMPONENTS, ...SYSTEMS];
@@ -477,6 +530,54 @@ export const PRESETS: Preset[] = [
       armour: 'h_service',
       reactor: 'c_titan',
       drive: 'd_standard',
+    },
+  },
+  {
+    id: 'gundam',
+    name: 'RX-78 VANGUARD',
+    frame: 'gundam',
+    blurb: 'Humanoid Mobile Suit: XBR Beam Rifle, Star Tower Shield, Twin Beam Sabers & Overdrive.',
+    equipped: {
+      frame: 'f_gundam',
+      primary: 'p_beam_rifle',
+      secondary: 's_star_shield',
+      specialQ: 'x_rail',
+      specialE: 'x_overdrive',
+      armour: 'h_luna_armor',
+      reactor: 'c_minovsky',
+      drive: 'd_mobile_suit',
+    },
+  },
+  {
+    id: 'type61',
+    name: 'M61A5 VALKYRIE',
+    frame: 'type61',
+    blurb: 'Heavy Main Battle Tank: Coaxial 30mm Vulcan, Twin 155mm Smoothbore, Mortars & IR Smoke.',
+    equipped: {
+      frame: 'f_type61',
+      primary: 'p_coax_vulcan',
+      secondary: 's_twin_155',
+      specialQ: 'x_mortar',
+      specialE: 'x_smoke',
+      armour: 'h_era_skirts',
+      reactor: 'c_turbine_v12',
+      drive: 'd_heavy_tracks',
+    },
+  },
+  {
+    id: 'stryker',
+    name: 'LAV-88 STRYKER',
+    frame: 'stryker',
+    blurb: '6x6 Wheeled Strike IFV: 35mm Bushmaster RWS, TOW-EMP Disruptor, Missiles & Sentry.',
+    equipped: {
+      frame: 'f_stryker',
+      primary: 'p_bushmaster',
+      secondary: 's_atgm_pod',
+      specialQ: 'x_missiles',
+      specialE: 'x_turret',
+      armour: 'h_ballistic',
+      reactor: 'c_fused',
+      drive: 'd_6x6_wheels',
     },
   },
 ];

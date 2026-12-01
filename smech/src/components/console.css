@@ -184,10 +184,13 @@
   z-index: -2;
 }
 .op-pyre .op-hero-art,
-.op-glacier .op-hero-art {
+.op-glacier .op-hero-art,
+.op-gundam .op-hero-art,
+.op-type61 .op-hero-art,
+.op-stryker .op-hero-art {
   width: 64%;
   left: auto;
-  object-position: center 26%;
+  object-position: center 22%;
 }
 .op-vignette {
   z-index: -1;
@@ -431,6 +434,13 @@
 .thumb-glacier img {
   object-position: 50% 23%;
 }
+.thumb-gundam img {
+  object-position: 54% 16%;
+}
+.thumb-type61 img,
+.thumb-stryker img {
+  object-position: 50% 48%;
+}
 .op-thumb:after {
   content: '';
   position: absolute;
@@ -487,6 +497,15 @@
 }
 .thumb-glacier + .op-card-label i {
   background: #77b3b7;
+}
+.thumb-gundam + .op-card-label i {
+  background: #f4b924;
+}
+.thumb-type61 + .op-card-label i {
+  background: #e2a94b;
+}
+.thumb-stryker + .op-card-label i {
+  background: #4de2c2;
 }
 .op-sell {
   padding: 4px 12px;
@@ -1017,6 +1036,13 @@
 .thumb-glacier img {
   object-position: center 13%;
 }
+.thumb-gundam img {
+  object-position: 54% 12%;
+}
+.thumb-type61 img,
+.thumb-stryker img {
+  object-position: center 46%;
+}
 .op-mobile-setup {
   display: none;
 }
@@ -1369,4 +1395,235 @@
   .is-hangar .op-stats strong { font-size: 15px; }
   .is-hangar .op-thumb { height: 50px; }
   .is-hangar .op-deck { grid-template-columns: minmax(0, 1.55fr) minmax(195px, 1fr); grid-template-areas: 'bay deploy' 'loadout deploy'; }
+}
+
+/* Hangar Live 3D Turntable Showcase */
+.is-hangar .op-hero.is-live-bay {
+  height: clamp(248px, 30vh, 326px);
+}
+.op-hero.is-live-bay .op-hero-art {
+  opacity: 0.28;
+  filter: saturate(0.75) brightness(0.65);
+}
+.op-hero-bay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 58%;
+  z-index: 1;
+}
+.op-hero-bay .forge-view--hangar {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: radial-gradient(ellipse at 55% 65%, rgba(28, 48, 54, 0.55) 0%, rgba(11, 15, 16, 0) 72%);
+}
+.op-hero-bay .forge-view-controls {
+  top: auto;
+  bottom: 12px;
+  right: 145px;
+}
+.op-hero-copy {
+  z-index: 2;
+  pointer-events: none;
+}
+.op-cam-toggle {
+  z-index: 4;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.op-cam-toggle:hover {
+  border-color: var(--lime);
+  background: #20281ee8;
+}
+.manual-jump,
+.op-mobile-setup {
+  z-index: 4;
+}
+@media (max-width: 760px) {
+  .is-hangar .op-hero.is-live-bay { height: 220px; }
+  .op-hero-bay { width: 56%; }
+  .op-hero-bay .forge-view-controls { display: none; }
+}
+
+/* Hangar Hull Livery Swatch Bar */
+.op-livery-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: #101617;
+  border: 1px solid var(--line);
+}
+.op-livery-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.op-livery-title b {
+  color: var(--ink);
+  font-weight: 600;
+  margin-left: 4px;
+}
+.op-livery-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.op-livery-swatch {
+  width: 26px;
+  height: 20px;
+  padding: 2px;
+  background: #182124;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+.op-livery-swatch:hover {
+  transform: translateY(-1px);
+  border-color: var(--ink);
+}
+.op-livery-swatch.is-active {
+  border-color: var(--lime);
+  box-shadow: 0 0 0 1px #bfea6d66;
+}
+.op-livery-swatch span {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 3D Enemy Intelligence Recon Holotable */
+.op-threat-stage {
+  position: relative;
+  width: 100%;
+  height: 320px;
+  margin-bottom: 18px;
+  background: radial-gradient(ellipse at 50% 62%, #24191b 0%, #0e1315 74%);
+  border: 1px solid #3c2a2c;
+  overflow: hidden;
+}
+.op-threat-stage.is-boss {
+  background: radial-gradient(ellipse at 50% 62%, #311320 0%, #0e1115 74%);
+  border-color: #7c2846;
+}
+.op-threat-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.op-threat-canvas:active {
+  cursor: grabbing;
+}
+.op-threat-hud-tl {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  pointer-events: none;
+  z-index: 2;
+}
+.op-threat-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: #ff8266;
+}
+.op-threat-stage.is-boss .op-threat-tag {
+  color: #ff4d88;
+}
+.op-threat-tag i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+.op-threat-hud-tl h4 {
+  margin: 4px 0 2px;
+  font-family: var(--display);
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  color: #f2f6f4;
+}
+.op-threat-hud-tl small {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: #9fb0ab;
+  text-transform: uppercase;
+}
+.op-threat-controls {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+.op-threat-controls button {
+  padding: 5px 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #cfdcd6;
+  background: rgba(12, 16, 19, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+.op-threat-controls button:hover,
+.op-threat-controls button.is-active {
+  color: #101715;
+  background: var(--lime);
+  border-color: var(--lime);
+}
+.op-threat-controls button.is-boss-active {
+  color: #fff2f6;
+  background: #c91e56;
+  border-color: #ff5c8d;
+}
+.op-threat-caption {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: #8fa19b;
+  pointer-events: none;
+}
+.op-threat-caption em {
+  font-style: normal;
+  color: #6b7d77;
+}
+.op-dossiers article {
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+.op-dossiers article:hover {
+  border-color: #ff7a5988;
+  transform: translateY(-1px);
+}
+.op-dossiers article.is-selected {
+  border-color: #ff7a59;
+  background: linear-gradient(180deg, #1d1819 0%, #131819 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 122, 89, 0.28);
+}
+@media (max-width: 760px) {
+  .op-threat-stage { height: 240px; }
+  .op-threat-caption span { display: none; }
 }

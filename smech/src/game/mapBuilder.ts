@@ -1,5 +1,13 @@
 import { StructureField } from './structures';
-import { enhanceGroundMaterial, enhanceObstacleMaterial, enhanceWaterMaterial, getBrushedMetalNormalTexture } from './saltlineVisuals';
+import {
+  createBeveledBox,
+  enhanceBoxFilletMaterial,
+  enhanceCurvedSurfaceMaterial,
+  enhanceGroundMaterial,
+  enhanceObstacleMaterial,
+  enhanceWaterMaterial,
+  getBrushedMetalNormalTexture,
+} from './saltlineVisuals';
 /**
  * World builder: turns a sector layout into a dressed, lit and animated arena.
  */
@@ -461,8 +469,22 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   }
 
   // ---- distant mountains & industrial flare stacks ----------------------
-  const mGeo = new THREE.ConeGeometry(1, 1, 7, 1);
-  const mMat = new THREE.MeshStandardMaterial({ color: 0x5a524a, roughness: 1, flatShading: true });
+  const mGeo = new THREE.CylinderGeometry(0.14, 1, 1, 18, 3);
+  {
+    const mp = mGeo.getAttribute('position') as THREE.BufferAttribute;
+    for (let v = 0; v < mp.count; v++) {
+      const py = mp.getY(v); // -0.5 .. +0.5
+      const t = py + 0.5;
+      const dome = Math.cos(t * Math.PI * 0.44);
+      mp.setX(v, mp.getX(v) * (0.35 + 0.65 * dome));
+      mp.setZ(v, mp.getZ(v) * (0.35 + 0.65 * dome));
+    }
+    mGeo.computeVertexNormals();
+  }
+  const mMat = enhanceCurvedSurfaceMaterial(
+    new THREE.MeshStandardMaterial({ color: 0x5a524a, roughness: 0.96 }),
+    0.28,
+  );
   for (let i = 0; i < 38; i++) {
     const a = (i / 38) * TWO_PI + rand(-0.08, 0.08);
     const r = rand(470, 600);
@@ -475,10 +497,10 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   }
 
   // Distant industrial communication towers / refinery stacks on the horizon
-  const towerGeo = new THREE.CylinderGeometry(0.8, 2.2, 55, 6);
+  const towerGeo = new THREE.CylinderGeometry(0.8, 2.2, 55, 14);
   const towerMat = new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.8, metalness: 0.8 });
   const beaconMatDistant = new THREE.MeshBasicMaterial({ color: 0xff2020 });
-  const beaconGeo = new THREE.SphereGeometry(1.6, 6, 6);
+  const beaconGeo = new THREE.SphereGeometry(1.6, 12, 10);
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * TWO_PI + rand(-0.12, 0.12);
     const r = rand(430, 560);
@@ -520,7 +542,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   fence.frustumCulled = false;
   parent.add(fence);
   const PYLONS = 56;
-  const pylons = new THREE.InstancedMesh(new THREE.BoxGeometry(1.1, 1, 1.1), new THREE.MeshStandardMaterial({ color: 0x3b4650, roughness: 0.5, metalness: 0.7, emissive: 0x2ad0ff, emissiveIntensity: 0.4 }), PYLONS);
+  const pylons = new THREE.InstancedMesh(createBeveledBox(1.1, 1, 1.1), enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0x3b4650, roughness: 0.5, metalness: 0.7, emissive: 0x2ad0ff, emissiveIntensity: 0.4 }), 0.16), PYLONS);
   pylons.frustumCulled = false;
   pylons.castShadow = true;
   parent.add(pylons);
@@ -624,32 +646,32 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   const beaconMat = new THREE.MeshStandardMaterial({ color: 0xff2020, emissive: 0xff2020, emissiveIntensity: 4 });
   const facades = ['#8b857a', '#7a756c', '#9a9184', '#6f6a63', '#857868', '#7c8088'].map(makeFacadeTextures);
 
-  const vermilionMat = new THREE.MeshStandardMaterial({ color: 0xa62b2b, roughness: 0.55 });
-  const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xba5232, roughness: 0.84 });
-  const stuccoMat = new THREE.MeshStandardMaterial({ color: 0xeee4d2, roughness: 0.92 });
-  const sandstoneMat = new THREE.MeshStandardMaterial({ color: 0xd4ba8a, roughness: 0.94 });
-  const turquoiseDomeMat = new THREE.MeshStandardMaterial({ color: 0x1f7a8c, roughness: 0.35, metalness: 0.3 });
-  const goldDomeMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.3, metalness: 0.75 });
+  const vermilionMat = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0xa62b2b, roughness: 0.55 }), 0.14);
+  const terracottaMat = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0xba5232, roughness: 0.84 }), 0.14);
+  const stuccoMat = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0xeee4d2, roughness: 0.92 }), 0.14);
+  const sandstoneMat = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0xd4ba8a, roughness: 0.94 }), 0.14);
+  const turquoiseDomeMat = enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0x1f7a8c, roughness: 0.35, metalness: 0.3 }), 0.25);
+  const goldDomeMat = enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.3, metalness: 0.75 }), 0.25);
   const neonPinkMat = new THREE.MeshStandardMaterial({ color: 0xff1493, emissive: 0xff007f, emissiveIntensity: 2.8 });
   const neonCyanMat = new THREE.MeshStandardMaterial({ color: 0x00f0ff, emissive: 0x00e5ff, emissiveIntensity: 2.8 });
   const neonAmberMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0xff8800, emissiveIntensity: 2.8 });
-  const cobaltMuralMat = new THREE.MeshStandardMaterial({ color: 0x1a4b8c, roughness: 0.7 });
+  const cobaltMuralMat = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0x1a4b8c, roughness: 0.7 }), 0.14);
 
-  const rocks = new Pool(parent, new THREE.DodecahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 640);
+  const rocks = new Pool(parent, new THREE.IcosahedronGeometry(1, 2), enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94 }), 0.3), 640);
   const rockColors = [0x75685a, 0x6b6256, 0x84766a, 0x7a6a58, 0x66605a].map((c) => new THREE.Color(c));
   const foliageColors = [0x224926, 0x2e5c30, 0x1d3d22, 0x386634, 0x48692c].map((c) => new THREE.Color(c));
   const grassColors = [0x7d7a45, 0x5a7538, 0x8c8646, 0x4d6932].map((c) => new THREE.Color(c));
   const barkMat = new THREE.MeshStandardMaterial({ color: 0x3a2e24, roughness: 1 });
-  const trunks = new Pool(parent, new THREE.CylinderGeometry(0.18, 0.35, 1, 5), barkMat, 280);
-  const branches = new Pool(parent, new THREE.CylinderGeometry(0.18, 0.35, 1, 5), barkMat, 720, false);
-  const pineCanopies = new Pool(parent, new THREE.ConeGeometry(1, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }), 400);
-  const broadCanopies = new Pool(parent, new THREE.DodecahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }), 300);
-  const reeds = new Pool(parent, new THREE.ConeGeometry(0.1, 1, 4), new THREE.MeshStandardMaterial({ color: 0x7d7a45, roughness: 1 }), 1400, false);
-  const berms = new Pool(parent, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x9c8a62, roughness: 1 }), 160);
-  const blocks = new Pool(parent, new THREE.BoxGeometry(1, 1, 1), concrete, 60);
-  const containers = new Pool(parent, new THREE.BoxGeometry(12, 2.6, 2.5), new THREE.MeshStandardMaterial({ map: makeContainerTexture(), color: 0xffffff, roughness: 0.7, metalness: 0.35 }), 300);
-  const lampPoles = new Pool(parent, new THREE.CylinderGeometry(0.12, 0.16, 1, 6), metal, 160, false);
-  const lampHeads = new Pool(parent, new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffcf80, emissiveIntensity: 1.3 + theme.windowGlow * 2 }), 160, false);
+  const trunks = new Pool(parent, new THREE.CylinderGeometry(0.18, 0.35, 1, 10), barkMat, 280);
+  const branches = new Pool(parent, new THREE.CylinderGeometry(0.18, 0.35, 1, 10), barkMat, 720, false);
+  const pineCanopies = new Pool(parent, new THREE.ConeGeometry(1, 2.2, 14), enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), 0.24), 400);
+  const broadCanopies = new Pool(parent, new THREE.IcosahedronGeometry(1, 2), enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), 0.28), 300);
+  const reeds = new Pool(parent, new THREE.ConeGeometry(0.1, 1, 6), new THREE.MeshStandardMaterial({ color: 0x7d7a45, roughness: 1 }), 1400, false);
+  const berms = new Pool(parent, createBeveledBox(1, 1, 1, 0.32), enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0x9c8a62, roughness: 0.98 }), 0.26), 160);
+  const blocks = new Pool(parent, createBeveledBox(1, 1, 1, 0.2), concrete, 60);
+  const containers = new Pool(parent, createBeveledBox(12, 2.6, 2.5, 0.22), enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ map: makeContainerTexture(), color: 0xffffff, roughness: 0.7, metalness: 0.35 }), 0.12), 300);
+  const lampPoles = new Pool(parent, new THREE.CylinderGeometry(0.12, 0.16, 1, 10), metal, 160, false);
+  const lampHeads = new Pool(parent, new THREE.SphereGeometry(0.4, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffcf80, emissiveIntensity: 1.3 + theme.windowGlow * 2 }), 160, false);
   const containerColors = [0x8a3324, 0x2f5f8a, 0x3f6e3a, 0xb8642a, 0x6b6b6b, 0x7a2f4f, 0x2a7070].map((c) => new THREE.Color(c));
   const sandbagColor = new THREE.Color(0xffffff);
 
@@ -713,8 +735,8 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     parent.add(group);
     barrels.push({ group, pos: new THREE.Vector3(x, y + 1.05, z), hp: 20, destroyed: false });
   };
-  const barrelGeo = new THREE.CylinderGeometry(0.68, 0.72, 2.1, 12);
-  const bandGeo = new THREE.CylinderGeometry(0.73, 0.73, 0.2, 12);
+  const barrelGeo = new THREE.CylinderGeometry(0.68, 0.72, 2.1, 18);
+  const bandGeo = new THREE.CylinderGeometry(0.73, 0.73, 0.2, 18);
   const barrelMat = new THREE.MeshStandardMaterial({ color: 0xac392a, roughness: 0.55, metalness: 0.55 });
   enhanceObstacleMaterial(barrelMat, { wearAmount: 0.7, rustAmount: 0.6 });
   const bandMat = new THREE.MeshStandardMaterial({ color: 0xe8bd62, roughness: 0.7, emissive: 0x4b2109, emissiveIntensity: 0.3 });
@@ -736,6 +758,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   };
 
   // ---- buildings ----------------------------------------------------------
+  const roofMatShared = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0x55524c, roughness: 0.94 }), 0.14);
   const buildBuilding = (x: number, z: number, w: number, d: number, h: number, forceRuin = false, style: ArchitectureStyle = 'brutalist') => {
     if (!free(x, z, w / 2 + 0.3, d / 2 + 0.3, 0, 3)) return false;
     const y0 = heightAt(x, z) - 0.3;
@@ -747,7 +770,10 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
       map.repeat.set(repX / 4.2, h / 4.2);
       emissiveMap.repeat.copy(map.repeat);
       map.needsUpdate = emissiveMap.needsUpdate = true;
-      return new THREE.MeshStandardMaterial({ map, emissiveMap, emissive: 0xffffff, emissiveIntensity: theme.windowGlow, roughness: 0.92 });
+      return enhanceBoxFilletMaterial(
+        new THREE.MeshStandardMaterial({ map, emissiveMap, emissive: 0xffffff, emissiveIntensity: theme.windowGlow, roughness: 0.92 }),
+        0.13,
+      );
     };
     let sideX = mkFacade(d);
     let sideZ = mkFacade(w);
@@ -758,7 +784,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
       sideX = sandstoneMat;
       sideZ = sandstoneMat;
     }
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x55524c, roughness: 1 });
+    const roofMat = roofMatShared;
     const ruined = forceRuin || (h < 30 && chance(0.3));
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideX, sideX, roofMat, roofMat, sideZ, sideZ]);
     body.position.y = h / 2;
@@ -1293,7 +1319,10 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   };
 
   const strata = makeStrataTexture();
-  const mesaMat = new THREE.MeshStandardMaterial({ map: strata, roughness: 1, flatShading: true });
+  const mesaMat = enhanceCurvedSurfaceMaterial(
+    new THREE.MeshStandardMaterial({ map: strata, roughness: 0.96 }),
+    0.24,
+  );
   const buildMesas = (d: District) => {
     const count = 6 + Math.floor(rnd() * 4);
     for (let i = 0, made = 0; i < 60 && made < count; i++) {
@@ -1304,7 +1333,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
       const r = rand(4, 9);
       const h = rand(14, 34);
       if (!free(x, z, r + 1, r + 1, 0, 7)) continue;
-      const geo = new THREE.CylinderGeometry(r * rand(0.62, 0.9), r * 1.18, h, 10, 4);
+      const geo = new THREE.CylinderGeometry(r * rand(0.62, 0.9), r * 1.18, h, 20, 6);
       const p = geo.getAttribute('position') as THREE.BufferAttribute;
       for (let v = 0; v < p.count; v++) {
         const px = p.getX(v);

@@ -1,20 +1,27 @@
 import * as THREE from 'three';
 import { SUPPLIES } from './supplies';
 import type { DropKind } from './types';
+import { createBeveledBox, enhanceCurvedSurfaceMaterial } from './saltlineVisuals';
 
 export function makeSupplyCrate(kind: DropKind, credits: number) {
   const def = SUPPLIES[kind],
     color = new THREE.Color(def.color);
   const group = new THREE.Group();
-  const steel = new THREE.MeshStandardMaterial({ color: 0x353d41, roughness: 0.7, metalness: 0.5 });
-  const trim = new THREE.MeshStandardMaterial({
-    color,
-    emissive: color,
-    emissiveIntensity: 0.35,
-    roughness: 0.5,
-  });
+  const steel = enhanceCurvedSurfaceMaterial(
+    new THREE.MeshStandardMaterial({ color: 0x353d41, roughness: 0.62, metalness: 0.56 }),
+    0.24,
+  );
+  const trim = enhanceCurvedSurfaceMaterial(
+    new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.35,
+      roughness: 0.45,
+    }),
+    0.22,
+  );
   const box = (w: number, h: number, d: number, y: number, mat: THREE.Material) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const m = new THREE.Mesh(createBeveledBox(w, h, d, 0.28), mat);
     m.position.y = y;
     m.castShadow = true;
     group.add(m);

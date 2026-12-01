@@ -1,10 +1,11 @@
 import FieldManual from './FieldManual';
 import { useMemo, useState } from 'react';
-import type { ControlMode, VehicleType } from '../game/types';
+import type { ControlMode, EnemyKind, VehicleType } from '../game/types';
 import { VEHICLE_ORDER, VEHICLES, WEAPON_INFO } from '../game/vehicles';
 import { buildConfig, frameOf, getComponent, reserveRecharge } from '../game/forge';
 import { RACK_CAPACITIES } from '../game/ordnance';
-import { getAllMechs, selectMech, sellCustomMech, type GarageState } from '../game/garage';
+import { getAllMechs, repaintMech, selectMech, sellCustomMech, type GarageState } from '../game/garage';
+import { MECH_PAINTS } from '../game/mechModels';
 import { randomSeedCode } from '../game/rng';
 import { generateLayout } from '../game/layout';
 import { conditionFor } from '../game/sectorRules';
@@ -15,9 +16,14 @@ import hero from '../assets/warden-ruins.jpg';
 import warden from '../assets/mech.jpg';
 import pyre from '../assets/cinder.jpg';
 import glacier from '../assets/phantom.jpg';
+import gundam from '../assets/rx78.jpg';
+import type61 from '../assets/type61.jpg';
+import stryker from '../assets/stryker.jpg';
 import { Icon } from './Icons';
 import SettingsPanel from './SettingsPanel';
 import MechBuilder from './MechBuilder';
+import FactoryView from './FactoryView';
+import ThreatViewer from './ThreatViewer';
 import FullscreenButton from './FullscreenButton';
 import './console.css';
 
@@ -30,12 +36,22 @@ interface Props {
   onGarage: (garage: GarageState) => void;
   onOpenCampaign?: () => void;
 }
-const photos = { warden, pyre, glacier };
-const roles = { warden: 'Assault', pyre: 'Brawler', glacier: 'Precision' };
-const desc = {
+const photos: Record<VehicleType, string> = { warden, pyre, glacier, gundam, type61, stryker };
+const roles: Record<VehicleType, string> = {
+  warden: 'Assault',
+  pyre: 'Brawler',
+  glacier: 'Precision',
+  gundam: 'Mobile Suit',
+  type61: 'Heavy MBT',
+  stryker: '6x6 Strike IFV',
+};
+const desc: Record<VehicleType, string> = {
   warden: 'A versatile frontline chassis built to hold ground and control the middle distance.',
   pyre: 'A close-range bruiser built to break formations and turn bottlenecks into kill zones.',
   glacier: 'A precision duelist built to freeze advancing targets and control long sightlines.',
+  gundam: 'A high-output Federation prototype Mobile Suit armed with a scoped Beam Rifle, Star Tower Shield, and Minovsky thrusters.',
+  type61: 'A heavily armored tracked Main Battle Tank mounting twin 155mm smoothbore cannons, coaxial Vulcan, and ERA reactive side skirts.',
+  stryker: 'A fast 6x6 wheeled Armored Reconnaissance & Strike IFV packing a high-velocity rail autocannon, EMP disruptor, and deployable support.',
 };
 const tabs = ['Hangar', 'Enemy intel', 'Field manual', 'Combat log'] as const;
 type Page = (typeof tabs)[number] | 'Settings';
@@ -65,6 +81,10 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
   const [seed, setSeed] = useState(randomSeedCode);
   const [legend, setLegend] = useState(false);
   const [loadoutExpanded, setLoadoutExpanded] = useState(false);
+  const [liveBay, setLiveBay] = useState(true);
+  const [selectedThreat, setSelectedThreat] = useState<EnemyKind>('mech');
+  const activePaintId = garage.paint ?? 'standard';
+  const activePaint = MECH_PAINTS.find((p) => p.id === activePaintId) ?? MECH_PAINTS[0];
   const sector = useMemo(() => generateLayout(seed || 'UNASSIGNED'), [seed]);
   const mechs = getAllMechs(garage),
     frame = frameOf(garage.equipped),
@@ -146,12 +166,28 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
         </div>
         {page === 'Hangar' ? (
           <>
-            <section className={'op-hero op-' + frame} aria-label="Active chassis">
+            <section className={`op-hero op-${frame}${liveBay ? ' is-live-bay' : ''}`} aria-label="Active chassis">
               <img className="op-hero-art" src={frame === 'warden' ? hero : photos[frame]} alt="" />
               <div className="op-vignette" />
-              <div className="op-cam">
-                <i /> CAM_0{index} <span>/</span> LIVE FEED
-              </div>
+              {liveBay && (
+                <div className="op-hero-bay">
+                  <FactoryView
+                    equipped={garage.equipped}
+                    paint={garage.paint}
+                    accent={v.accent}
+                    label={name}
+                    variant="hangar"
+                  />
+                </div>
+              )}
+              <button
+                type="button"
+                className="op-cam op-cam-toggle"
+                onClick={() => setLiveBay((prev) => !prev)}
+                title={liveBay ? 'Switch to chassis artwork' : 'Switch to interactive 3D hangar feed'}
+              >
+                <i /> CAM_0{index} <span>/</span> {liveBay ? '3D LIVE BAY' : 'CONCEPT ART'}
+              </button>
               <div className="op-hero-copy">
                 <div className="op-kicker">
                   <i /> ACTIVE CHASSIS <span>//</span> 0{index}
@@ -309,6 +345,33 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
                       +{Math.round(reserveRecharge(build.powerOutput, condition.energy))} kJ/s <i>recharge</i>
                     </b>
                   </div>
+                  <div className="op-livery-bar" aria-label="Hull paint livery">
+                    <span className="op-livery-title">
+                      HULL LIVERY <b>// {activePaint.name.toUpperCase()}</b>
+                    </span>
+                    <div className="op-livery-swatches">
+                      {MECH_PAINTS.map((p) => {
+                        const isSelected = activePaintId === p.id;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            className={`op-livery-swatch${isSelected ? ' is-active' : ''}`}
+                            aria-label={`Repaint ${p.name}`}
+                            title={p.name}
+                            onClick={() => onGarage(repaintMech(garage, p.id))}
+                          >
+                            <span
+                              style={{
+                                background: `linear-gradient(135deg, ${p.swatch} 55%, ${p.trimSwatch} 55%)`,
+                                boxShadow: `inset 0 -2px 0 ${p.accentSwatch}`,
+                              }}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </section>
               <aside id="deploy-panel" className="op-deploy">
@@ -404,20 +467,40 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
         ) : page === 'Enemy intel' ? (
           <>
             <Section n="INT">Enemy intelligence</Section>
-            <p className="op-lead">Identify the threat. Choose your counter before deployment.</p>
+            <p className="op-lead">Identify the threat. Click any dossier below to inspect its 3D chassis &amp; Warlord variant before deployment.</p>
+            <ThreatViewer
+              kind={selectedThreat}
+              name={DOSSIERS[selectedThreat].name}
+              role={DOSSIERS[selectedThreat].role}
+            />
             <div className="op-dossiers">
-              {Object.entries(DOSSIERS).map(([k, d], i) => (
-                <article key={k}>
-                  <div className="op-file">
-                    <Icon name={d.icon} size={26} /> THREAT FILE / {pad(i + 1)}
-                  </div>
-                  <h3>{d.name}</h3>
-                  <small>{d.role}</small>
-                  <p>{d.strength}</p>
-                  <label>COUNTERMEASURE</label>
-                  <p>{d.counter}</p>
-                </article>
-              ))}
+              {Object.entries(DOSSIERS).map(([k, d], i) => {
+                const activeCard = selectedThreat === k;
+                return (
+                  <article
+                    key={k}
+                    className={activeCard ? 'is-selected' : undefined}
+                    onClick={() => setSelectedThreat(k as EnemyKind)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedThreat(k as EnemyKind);
+                      }
+                    }}
+                  >
+                    <div className="op-file">
+                      <Icon name={d.icon} size={26} /> THREAT FILE / {pad(i + 1)}
+                    </div>
+                    <h3>{d.name}</h3>
+                    <small>{d.role}</small>
+                    <p>{d.strength}</p>
+                    <label>COUNTERMEASURE</label>
+                    <p>{d.counter}</p>
+                  </article>
+                );
+              })}
             </div>
             <div className="op-tip">
               <Icon name="smoke" /> VEIL SMOKE{' '}

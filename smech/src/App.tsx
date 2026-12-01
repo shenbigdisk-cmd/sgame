@@ -189,6 +189,8 @@ export default function App() {
           key={session}
           vehicle={vehicle}
           config={build}
+          equipped={garage.equipped}
+          paint={garage.paint}
           stepWeight={garageStepWeight(garage)}
           mechName={garage.mechName}
           controls={controls}

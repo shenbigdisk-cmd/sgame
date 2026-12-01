@@ -55,6 +55,7 @@ export function aimOnHostile(
   enemies: readonly AimTarget[],
   ground: (x: number, z: number) => number,
   slope = 0,
+  camBackSkip = 0,
 ) {
   for (const e of enemies) {
     if (!e.alive) continue;
@@ -67,7 +68,7 @@ export function aimOnHostile(
       sy = y - along * dir.y,
       sz = z - along * dir.z;
     const offset = Math.hypot(sx, sy, sz),
-      aperture = along * slope;
+      aperture = (along + Math.max(0, camBackSkip)) * slope;
     if (offset > aperture + e.radius) continue;
     // If centered exactly, use the crosshair ray. Otherwise test the enemy
     // center (or the rim ray if only part of the hostile overlaps the ring).

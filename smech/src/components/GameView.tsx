@@ -13,12 +13,18 @@ import TouchControls from './TouchControls';
 import UpgradeScreen from './UpgradeScreen';
 import SettingsPanel from './SettingsPanel';
 import { VEHICLES, type VehicleConfig } from '../game/vehicles';
+import type { ComponentSlot } from '../game/forge';
+import type { MechPaintId } from '../game/mechModels';
 import FullscreenButton from './FullscreenButton';
 
 interface Props {
   vehicle: VehicleType;
   /** the built mech configuration from the forge */
   config?: VehicleConfig;
+  /** the equipped Forge parts for assembling the 3rd-person mech rig */
+  equipped?: Partial<Record<ComponentSlot, string>>;
+  /** hull paint / livery selected in the Forge or Hangar */
+  paint?: MechPaintId;
   /** enemy difficulty weight carried by the equipped frame */
   stepWeight?: number;
   /** the name the player gave the mech */
@@ -45,6 +51,8 @@ const isTouchDevice = () =>
 export default function GameView({
   vehicle,
   config,
+  equipped,
+  paint,
   stepWeight,
   mechName,
   controls,
@@ -126,12 +134,20 @@ export default function GameView({
   const [bootError, setBootError] = useState<Error | null>(null);
   const onGameOverRef = useRef(onGameOver);
   const settingsRef = useRef(settings);
+  const equippedRef = useRef(equipped);
+  const paintRef = useRef(paint);
   useEffect(() => {
     onGameOverRef.current = onGameOver;
   }, [onGameOver]);
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+  useEffect(() => {
+    equippedRef.current = equipped;
+  }, [equipped]);
+  useEffect(() => {
+    paintRef.current = paint;
+  }, [paint]);
   const touch = useMemo(() => isTouchDevice(), []);
 
   useEffect(() => {
@@ -146,6 +162,8 @@ export default function GameView({
           canvas,
           vehicle,
           config,
+          equipped: equippedRef.current,
+          paint: paintRef.current,
           stepWeight,
           mechName,
           controls,
@@ -282,6 +300,7 @@ export default function GameView({
           onUnstick={() => gameRef.current?.unstick()}
           touch={touch}
           onZoom={() => gameRef.current?.toggleZoom()}
+          onToggleCamera={() => gameRef.current?.toggleThirdPerson()}
           hud={hud}
           vehicle={vehicle}
           settings={settings}
@@ -359,9 +378,11 @@ export default function GameView({
                     <span><b className="text-zinc-200">MOUSE / ARROWS</b> aim turret</span>
                   </>
                 )}
-                <span><b className="text-zinc-200">LMB / SPACE</b> primary weapon</span>
+                <span><b className="text-zinc-200">SPACE</b> flight / jump-jets / siege ram</span>
+                <span><b className="text-zinc-200">LMB / F</b> primary weapon</span>
                 <span><b className="text-zinc-200">RMB / CTRL / C</b> secondary weapon</span>
                 <span><b className="text-zinc-200">Q / E</b> special weapons</span>
+                <span><b className="text-zinc-200">V</b> 1st / 3rd person mech cam</span>
                 <span><b className="text-zinc-200">Z</b> scope</span>
                 <span><b className="text-zinc-200">M</b> music on / off</span>
                 <span><b className="text-zinc-200">ESC</b> pause</span>
