@@ -450,6 +450,8 @@ export class Game {
   private agxPass?: ShaderPass;
   private shieldMesh!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private thrusterLight!: THREE.PointLight;
+  private environmentTarget?: THREE.WebGLRenderTarget;
+  private softwareRenderer = false;
   private fireSpots: THREE.Vector3[] = [];
   private fireLights: THREE.PointLight[] = [];
   private fireTimer = 0;
@@ -707,8 +709,8 @@ export class Game {
     const gl = this.renderer.getContext();
     const gpuInfo = gl.getExtension('WEBGL_debug_renderer_info');
     const gpuName = gpuInfo ? String(gl.getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL)) : '';
-    const software = /swiftshader|llvmpipe|softpipe/i.test(gpuName);
-    if (software) {
+    this.softwareRenderer = /swiftshader|llvmpipe|softpipe/i.test(gpuName);
+    if (this.softwareRenderer) {
       // Software renderers need a smaller render target to remain responsive.
       this.quality = 0;
       this.renderer.setPixelRatio(0.65);
@@ -837,7 +839,9 @@ export class Game {
     scene.add(this.sky);
 
     // Image-Based Lighting: bake HDR cubemap from the sky for realistic specular reflections on all mechs & metals
-    scene.environment = generateEnvironmentMap(this.renderer, this.saltlineSky);
+    this.environmentTarget?.dispose();
+    this.environmentTarget = generateEnvironmentMap(this.renderer, this.saltlineSky);
+    scene.environment = this.environmentTarget.texture;
     scene.environmentIntensity = 0.88;
 
     // Atmospheric windblown micro-particles + dynamic sector weather (rain / ash / sand / drizzle)
@@ -1118,15 +1122,18 @@ export class Game {
 
   /** Live cockpit preferences — the pause menu can change these mid-run. */
   applySettings(settings: Settings) {
+    const previousQuality = this.settings.quality;
     this.settings = { ...this.settings, ...settings };
     this.fovCurrent = this.settings.fov;
     this.camera.fov = this.settings.fov;
     this.camera.updateProjectionMatrix();
     this.audio.setVolume(this.settings.volume);
     this.audio.setMusicVolume(this.settings.music);
-    if (this.settings.quality === 'low' && this.quality > 0) {
-      this.quality = 0;
-      this.renderer.shadowMap.enabled = false;
+    if (this.settings.quality !== previousQuality) {
+      const quality = this.softwareRenderer || this.settings.quality === 'low' ? 0 : 2;
+      this.setRenderQuality(quality);
+      this.perfSamples = 0;
+      this.perfSlow = 0;
     }
   }
 
@@ -1182,6 +1189,8 @@ export class Game {
     this.ambientDust?.destroy(this.scene);
     this.weather?.destroy(this.scene);
     this.composer.dispose();
+    this.environmentTarget?.dispose();
+    this.environmentTarget = undefined;
     disposeMech(this.playerMech);
     this.renderer.dispose();
   }
@@ -1292,6 +1301,7 @@ export class Game {
 
   private onResize = () => {
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(window.innerWidth, window.innerHeight);
     this.agxPass?.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
     if (this.quality === 1) this.bloom.setSize(Math.round(window.innerWidth / 2), Math.round(window.innerHeight / 2));
@@ -1306,6 +1316,16 @@ export class Game {
   private perfSlow = 0;
   private quality = 2; // 2 = bloom full, 1 = bloom low-res, 0 = bloom off
   private fps = 60;
+
+  private setRenderQuality(quality: number) {
+    this.quality = quality;
+    const ratio = this.softwareRenderer ? 0.65 : quality === 2
+      ? Math.min(window.devicePixelRatio || 1, this.settings.quality === 'high' ? 1.65 : 1.25)
+      : 1;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.shadowMap.enabled = quality > 0;
+    this.onResize();
+  }
 
   private loop = () => {
     if (!this.running) return;
@@ -1323,20 +1343,17 @@ export class Game {
     const t0 = performance.now();
     if (this.quality > 0) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
-    // adaptive quality: step bloom down on machines that can't keep ~30 fps
+    // Only adapt the automatic preset, and ignore tab/pause stalls. Two
+    // sustained windows reduce resolution/bloom and then disable shadows.
     const frameMs = performance.now() - t0;
-    this.perfSamples++;
-    if (frameMs > 40 || raw > 0.06) this.perfSlow++;
-    if (this.perfSamples >= 12) {
-      if (this.perfSlow > 8 && this.quality > 0) {
-        this.quality--;
-        if (this.quality === 1) {
-          this.renderer.setPixelRatio(1);
-          this.onResize();
-        }
+    if (this.settings.quality === 'auto' && !this.paused && !this.upgrading && raw < 0.2) {
+      this.perfSamples++;
+      if (frameMs > 28 || raw > 0.035) this.perfSlow++;
+      if (this.perfSamples >= 30) {
+        if (this.perfSlow >= 22 && this.quality > 0) this.setRenderQuality(this.quality - 1);
+        this.perfSamples = 0;
+        this.perfSlow = 0;
       }
-      this.perfSamples = 0;
-      this.perfSlow = 0;
     }
   };
 
@@ -5822,12 +5839,15 @@ export class Game {
     const mob = this.mobilityState;
     const hotThrust = !!(mob?.ramActive || this.buffT.overdrive > 0 || (mob?.thrusting && this.mobility.mode !== 'vernier_flight'));
     const coolThrust = !!(mob?.thrusting || this.buffT.aegis > 0);
-    this.thrusterLight.visible = this.alive && (hotThrust || coolThrust);
-    if (this.thrusterLight.visible) {
+    // Keep the light in the scene even when idle: toggling visibility changes
+    // Three.js's light count and forces shader variants to compile mid-combat.
+    if (this.alive && (hotThrust || coolThrust)) {
       this.thrusterLight.color.setHex(hotThrust ? 0xff7824 : 0x4ce8ff);
       const ground = heightAt(this.pos.x, this.pos.z);
       this.thrusterLight.position.set(this.pos.x, Math.max(ground + 0.8, this.pos.y + 0.6), this.pos.z);
       this.thrusterLight.intensity = 70 * Math.max(0.2, 1 - (this.pos.y - ground) / 35);
+    } else {
+      this.thrusterLight.intensity = 0;
     }
     this.ambientDust?.update(dt, this.pos);
     this.weather?.update(dt, this.pos);

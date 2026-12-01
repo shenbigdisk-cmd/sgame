@@ -938,7 +938,7 @@ export function getBrushedMetalNormalTexture(): THREE.DataTexture {
 export function generateEnvironmentMap(
   renderer: THREE.WebGLRenderer,
   skyController: SaltlineSkyController
-): THREE.Texture {
+): THREE.WebGLRenderTarget {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
@@ -955,7 +955,7 @@ export function generateEnvironmentMap(
   skyMatClone.dispose();
   pmrem.dispose();
 
-  return envRenderTarget.texture;
+  return envRenderTarget;
 }
 
 // ---------------------------------------------------------------------------

@@ -25,7 +25,7 @@ const SLOT_CAMERA: Partial<Record<ComponentSlot, { yaw: number; pitch: number; z
   drive: { yaw: 0.58, pitch: -0.04, zoom: 0.86, lookY: 1.75 },
 };
 
-function createStudioEnvMap(renderer: THREE.WebGLRenderer, accentColor: THREE.Color): THREE.Texture | null {
+function createStudioEnvMap(renderer: THREE.WebGLRenderer, accentColor: THREE.Color): THREE.WebGLRenderTarget | null {
   try {
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envScene = new THREE.Scene();
@@ -69,7 +69,7 @@ function createStudioEnvMap(renderer: THREE.WebGLRenderer, accentColor: THREE.Co
     warmStrip.geometry.dispose();
     (warmStrip.material as THREE.Material).dispose();
     pmrem.dispose();
-    return rt.texture;
+    return rt;
   } catch {
     return null;
   }
@@ -89,7 +89,7 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
     renderer: THREE.WebGLRenderer;
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
-    envTex: THREE.Texture | null;
+    envTex: THREE.WebGLRenderTarget | null;
   } | null>(null);
 
   const [autoSpin, setAutoSpin] = useState(variant === 'hangar');
@@ -160,7 +160,7 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, variant === 'hangar' ? 1.25 : 1.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -174,7 +174,7 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
 
     const envTex = createStudioEnvMap(renderer, accentCol);
     if (envTex) {
-      scene.environment = envTex;
+      scene.environment = envTex.texture;
       scene.environmentIntensity = 0.85;
     }
 
@@ -371,9 +371,14 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
     let raf = 0;
     const clock = new THREE.Clock();
     let elapsed = 0;
+    let lastRender = 0;
 
-    const tick = () => {
+    const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
+      if (document.hidden) { clock.getDelta(); return; }
+      // The small, decorative hangar turntable does not need a full 60+ FPS.
+      if (variant === 'hangar' && now - lastRender < 1000 / 30) return;
+      lastRender = now;
       const dt = Math.min(clock.getDelta(), 0.1);
       elapsed += dt;
       const s = orbit.current;
@@ -495,7 +500,7 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
 
       renderer.render(scene, camera);
     };
-    tick();
+    raf = requestAnimationFrame(tick);
 
     return () => {
       cancelAnimationFrame(raf);
@@ -505,8 +510,16 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
         disposeMech(mechRef.current);
         mechRef.current = null;
       }
-      muzzleStar.geometry.dispose();
-      (muzzleStar.material as THREE.Material).dispose();
+      const geometries = new Set<THREE.BufferGeometry>();
+      const materials = new Set<THREE.Material>();
+      scene.traverse((object) => {
+        const renderable = object as THREE.Mesh;
+        if (renderable.geometry && !renderable.geometry.userData?.shared) geometries.add(renderable.geometry);
+        const material = renderable.material;
+        if (material) for (const item of Array.isArray(material) ? material : [material]) materials.add(item);
+      });
+      geometries.forEach((geometry) => geometry.dispose());
+      materials.forEach((material) => material.dispose());
       envTex?.dispose();
       renderer.dispose();
       sceneRef.current = null;
