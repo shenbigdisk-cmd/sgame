@@ -287,28 +287,32 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
       turntable.add(tabMesh);
     }
 
-    // Rear maintenance gantry columns & overhead truss framing the chassis
-    const gantry = new THREE.Group();
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x162127, roughness: 0.48, metalness: 0.78 });
-    const stripMat = new THREE.MeshBasicMaterial({ color: accentCol, transparent: true, opacity: 0.75 });
-    const pillarGeo = new THREE.BoxGeometry(0.46, 8.2, 0.54);
-    const stripGeo = new THREE.PlaneGeometry(0.08, 6.4);
-    for (const side of [-1, 1]) {
-      const col = new THREE.Mesh(pillarGeo, pillarMat);
-      col.position.set(side * 4.65, 3.9, -3.85);
-      col.rotation.y = -side * 0.24;
-      col.castShadow = true;
-      gantry.add(col);
+    // Keep the hangar hero view unobstructed; the Forge retains its gantry.
+    if (variant === 'forge') {
+      // Rear maintenance gantry columns & overhead truss framing the chassis
+      const gantry = new THREE.Group();
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x162127, roughness: 0.48, metalness: 0.78 });
+      const stripMat = new THREE.MeshBasicMaterial({ color: accentCol, transparent: true, opacity: 0.75 });
+      const pillarGeo = new THREE.BoxGeometry(0.46, 8.2, 0.54);
+      const stripGeo = new THREE.PlaneGeometry(0.08, 6.4);
+      for (const side of [-1, 1]) {
+        const col = new THREE.Mesh(pillarGeo, pillarMat);
+        col.position.set(side * 4.65, 3.9, -3.85);
+        col.rotation.y = -side * 0.24;
+        col.castShadow = true;
+        gantry.add(col);
 
-      const led = new THREE.Mesh(stripGeo, stripMat);
-      led.position.set(side * 4.65 + side * -0.08, 4.0, -3.55);
-      led.rotation.y = -side * 0.24;
-      gantry.add(led);
+        const led = new THREE.Mesh(stripGeo, stripMat);
+        led.position.set(side * 4.65 + side * -0.08, 4.0, -3.55);
+        led.rotation.y = -side * 0.24;
+        gantry.add(led);
+      }
+      const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.36, 0.44), pillarMat);
+      crossBeam.position.set(0, 7.95, -3.85);
+      gantry.add(crossBeam);
+      scene.add(gantry);
+
     }
-    const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.36, 0.44), pillarMat);
-    crossBeam.position.set(0, 7.95, -3.85);
-    gantry.add(crossBeam);
-    scene.add(gantry);
 
     // Floating volumetric hangar dust motes & welding sparks
     const moteCount = 90;
