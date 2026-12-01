@@ -31,7 +31,6 @@ import {
   SectorWeatherSystem,
   weatherPresetForTheme,
   createBeveledBox,
-  createHexShieldMaterial,
   createMoltenWreckMaterial,
   enhanceCurvedSurfaceMaterial,
   type SaltlineSkyController,
@@ -414,7 +413,6 @@ export class Game {
   /** throttle for the "power depleted" warning */
   private powerWarnCd = 0;
   private shieldBroken = false;
-  private shieldFlash = 0;
   private upgrading = false;
   private pulses: { mesh: THREE.Mesh; age: number }[] = [];
   private missileQueue = 0;
@@ -448,7 +446,6 @@ export class Game {
   private weather?: SectorWeatherSystem;
   private damageFxTimer = 0;
   private agxPass?: ShaderPass;
-  private shieldMesh!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private thrusterLight!: THREE.PointLight;
   private environmentTarget?: THREE.WebGLRenderTarget;
   private softwareRenderer = false;
@@ -748,13 +745,7 @@ export class Game {
     this.composer.addPass(this.agxPass);
     this.composer.setSize(window.innerWidth, window.innerHeight);
 
-    // Directional forcefield and a single non-shadow-casting thruster light.
-    this.shieldMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(this.cfg.radius * 1.9, 32, 20),
-      createHexShieldMaterial(),
-    );
-    this.shieldMesh.visible = false;
-    this.scene.add(this.shieldMesh);
+    // A single non-shadow-casting thruster light.
     this.thrusterLight = new THREE.PointLight(0x4ce8ff, 0, 22, 2);
     this.scene.add(this.thrusterLight);
 
@@ -1367,7 +1358,7 @@ export class Game {
     if (this.sun) this.sun.intensity = this.baseSunIntensity + flash * 1.65;
     if (this.agxPass) {
       this.agxPass.uniforms.uTime.value = this.time;
-      this.agxPass.uniforms.uDamage.value = this.damageFlash;
+      this.agxPass.uniforms.uDamage.value = this.damageFlash * 0.2;
       this.agxPass.uniforms.uLowHealth.value = this.hp < this.cfg.maxHp * 0.35 ? 1.0 : 0.0;
       this.agxPass.uniforms.uFlash.value = flash * 0.4;
       this.agxPass.uniforms.uExposure.value = (this.layout.theme.exposure ?? 1.0) * 0.95;
@@ -2500,47 +2491,44 @@ export class Game {
     if (isBeamRifle) {
       if (this.geo.laserSpear) shotMesh.geometry = this.geo.laserSpear;
       shotMesh.material = this.mats.megaBeam ?? this.mats.playerRocket;
-      shotMesh.scale.set(1.25, 1.25, 1.4);
+      shotMesh.scale.set(0.6, 0.6, 0.85);
       this.weaponFx?.laserLance?.(spawnOrigin, beamEnd, {
         color: 0xff38b8,
         coreColor: 0xfff2ff,
-        width: 0.28,
-        duration: 0.22,
+        width: 0.12,
+        duration: 0.09,
         style: 'laser',
-        machRings: this.vehicle === 'gundam' ? 0 : 2,
+        machRings: 0,
       });
     } else if (isPrismCoil) {
       if (this.geo.laserSpear) shotMesh.geometry = this.geo.laserSpear;
       shotMesh.material = this.mats.prismLaser ?? this.mats.playerRocket;
-      shotMesh.scale.set(1.05, 1.05, 1.25);
+      shotMesh.scale.set(0.6, 0.6, 0.85);
       this.weaponFx?.laserLance?.(spawnOrigin, beamEnd, {
         color: 0xb65cff,
         coreColor: 0xf7ecff,
-        width: 0.22,
-        duration: 0.18,
+        width: 0.10,
+        duration: 0.09,
         style: 'pulse',
-        machRings: this.vehicle === 'gundam' ? 0 : 1,
+        machRings: 0,
       });
     } else if (coil) {
       if (this.geo.laserSpear) shotMesh.geometry = this.geo.laserSpear;
       shotMesh.material = this.mats.coilLaser ?? this.mats.playerRocket;
-      shotMesh.scale.set(0.95, 0.95, 1.15);
+      shotMesh.scale.set(0.6, 0.6, 0.85);
       this.weaponFx?.laserLance?.(spawnOrigin, beamEnd, {
         color: 0x4ef0ff,
         coreColor: 0xeeffff,
-        width: 0.19,
-        duration: 0.16,
+        width: 0.09,
+        duration: 0.08,
         style: 'pulse',
-        machRings: this.vehicle !== 'gundam' && this.primaryShots % 2 === 0 ? 1 : 0,
+        machRings: 0,
       });
     } else if (isBushmaster) {
       shotMesh.material = shot.charged
         ? this.mats.playerRocket
         : (this.mats.bushmaster ?? this.mats.bullet);
       shotMesh.scale.set(1.05, 1.05, 1.3);
-      if (this.primaryShots % 2 === 0) {
-        if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, shotDir, 1.35, 0x58ffb4, 0.14);
-      }
     } else {
       shotMesh.material = shot.charged
         ? this.mats.playerRocket
@@ -2548,17 +2536,14 @@ export class Game {
           ? (this.mats.vulcan ?? this.mats.bullet)
           : this.mats.bullet;
       shotMesh.scale.set(shot.charged ? 1.35 : 0.95, shot.charged ? 1.35 : 0.95, shot.charged ? 1.55 : 1.12);
-      if (shot.charged) {
-        if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, shotDir, 1.9, 0x7bf0ff, 0.18);
-      }
     }
 
     if (!coil && !isBeamRifle && !isPrismCoil) {
       this.ejectCasing(muzzle, dir, isBushmaster ? 1.1 : 0.65);
     }
     this.muzzleLight.position.copy(this.muzzleLocal('primary'));
-    this.muzzleLight.intensity = isBeamRifle ? 180 : coil ? 120 : 80;
-    this.muzzleFlash(muzzle, dir, isBeamRifle ? 0.55 : 0.3);
+    this.muzzleLight.intensity = isBeamRifle ? 25 : coil ? 18 : 12;
+    this.muzzleFlash(muzzle, dir, 0.12);
     this.armRecoil[0] = coil ? .45 : .7;
     (this.armRecoilVel ??= [0, 0])[0] = coil ? -7 : -10;
     this.recoilPitch += 0.001;
@@ -3620,15 +3605,6 @@ export class Game {
         this.addFeed('SHIELD RESTORED');
       }
     }
-    this.shieldFlash = Math.max(0, this.shieldFlash - dt);
-    this.shieldMesh.visible = this.alive && (this.shieldFlash > 0 || this.buffT.aegis > 0);
-    if (this.shieldMesh.visible) {
-      const uniforms = this.shieldMesh.material.uniforms;
-      uniforms.uTime.value = this.time;
-      uniforms.uOpacity.value = Math.max(this.shieldFlash * 1.2, this.buffT.aegis > 0 ? 0.38 : 0);
-      uniforms.uHitProgress.value = Math.max(0, 1 - this.shieldFlash / 0.5);
-      this.shieldMesh.position.set(this.pos.x, this.pos.y + 1.6, this.pos.z);
-    }
     for (let i = this.pulses.length - 1; i >= 0; i--) {
       const pulse = this.pulses[i];
       pulse.age += dt;
@@ -4025,7 +4001,6 @@ export class Game {
           this.shieldHp = s.shieldMax;
           this.shieldBroken = false;
           this.shieldDelay = 0;
-          this.shieldFlash = 0.5;
           this.addFeed('REPAIR KIT  —  SHIELD OVERCHARGED');
         }
         break;
@@ -4034,7 +4009,6 @@ export class Game {
         this.shieldHp = s.shieldMax;
         this.shieldBroken = false;
         this.shieldDelay = 0;
-        this.shieldFlash = 0.6;
         this.addFeed('SHIELD BATTERY  —  SHIELD FULL');
         break;
       case 'coins':
@@ -4194,9 +4168,6 @@ export class Game {
       const absorbed = Math.min(this.shieldHp, dmg);
       this.shieldHp -= absorbed;
       dmg -= absorbed;
-      this.shieldFlash = 0.5;
-      (this.shieldMesh.material.uniforms.uHitDir.value as THREE.Vector3)
-        .set(from.x - this.pos.x, from.y - (this.pos.y + 1.6), from.z - this.pos.z).normalize();
       this.audio.playShieldHit();
       this.shake = Math.max(this.shake, 0.05);
       if (this.shieldHp <= 0) this.dropShield();

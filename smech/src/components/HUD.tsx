@@ -537,10 +537,8 @@ export default function HUD({
         style={{
           boxShadow:
             hud.damageFlash > 0.02
-              ? `inset 0 0 90px rgba(255,54,29,${hud.damageFlash})`
-              : hud.buffs.some((b) => b.id === 'aegis')
-                ? 'inset 0 0 60px #66e5ff44'
-                : undefined,
+              ? `inset 0 0 50px rgba(255,54,29,${hud.damageFlash * 0.2})`
+              : undefined,
         }}
       />
       {hud.alive && hud.concealed && <div className="cp-veil-effect" aria-hidden="true" />}
@@ -605,30 +603,6 @@ export default function HUD({
         </div>
         <StatusEffects buffs={hud.buffs} />
       </header>
-      {hud.alive && hud.lockedTarget && !hud.zoom && (
-        <div
-          className="cp-fcs-lock"
-          style={{
-            left: `${hud.lockedTarget.x * 100}%`,
-            top: `${hud.lockedTarget.y * 100}%`,
-          }}
-          aria-label={`FCS locked on ${hud.lockedTarget.name}`}
-        >
-          <svg width="56" height="56" viewBox="-28 -28 56 56" fill="none" aria-hidden="true">
-            <polygon points="0,-16 16,0 0,16 -16,0" stroke="#ff4b60" strokeWidth="1.25" opacity="0.92" />
-            <path
-              d="M-21 -13 V-21 H-13 M13 -21 H21 V-13 M-21 13 V21 H-13 M13 21 H21 V13"
-              stroke="#ffb347"
-              strokeWidth="1.5"
-            />
-            <circle r="2.1" fill="#ff4b60" />
-          </svg>
-          <div className="cp-fcs-meta">
-            <span>{hud.lockedTarget.name} · {hud.lockedTarget.dist}M</span>
-            <i><b style={{ width: `${Math.round(hud.lockedTarget.hp * 100)}%` }} /></i>
-          </div>
-        </div>
-      )}
       {hud.alive && (
         <div className="cp-aim">
           {hud.zoom && <div className="cp-scope" />}
@@ -648,16 +622,6 @@ export default function HUD({
                   fill="none"
                   stroke="#ff8068"
                   strokeWidth="2"
-                />
-              )}
-              {hud.thirdPerson && !hud.zoom && (
-                <circle
-                  r="16.5"
-                  fill="none"
-                  stroke={hud.lockedTarget ? '#ff4b60' : '#a9eaf0'}
-                  strokeWidth="0.45"
-                  strokeDasharray="3.5 2.5"
-                  opacity={hud.lockedTarget ? 0.85 : 0.4}
                 />
               )}
               <circle
@@ -680,12 +644,7 @@ export default function HUD({
               {hud.hitMarkerAge < 0.28 && (
                 <g className="cp-hit-marker">
                   {(hud.killAge ?? 999) < 0.35 ? (
-                    <g stroke="#ff3828" strokeWidth="2.2" strokeLinecap="square">
-                      <line x1="-12" y1="-12" x2="12" y2="12" />
-                      <line x1="12" y1="-12" x2="-12" y2="12" />
-                      <circle r="15" fill="none" stroke="#ff3828" strokeWidth="0.8" strokeDasharray="3 3" opacity="0.85" />
-                      <text x="0" y="-17" textAnchor="middle" fill="#ff3828" fontSize="6" fontWeight="900" letterSpacing="1">DESTROYED</text>
-                    </g>
+                    <path d="M-7 -7 L-11 -11 M7 -7 L11 -11 M-7 7 L-11 11 M7 7 L11 11" stroke="#ff685e" strokeWidth="1.4" fill="none" />
                   ) : hud.critAge < 0.25 ? (
                     <g stroke="#ffb347" strokeWidth="1.8" fill="none">
                       <path d="M-8 -8 L-13 -13 M8 -8 L13 -13 M-8 8 L-13 13 M8 8 L13 13" />

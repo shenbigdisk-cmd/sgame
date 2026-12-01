@@ -136,7 +136,7 @@
   outline-offset: -2px;
 }
 
-/* The ring and acquisition radius share the same geometry in aimRing.ts. */
+/* A compact sight leaves the target visible; aim assist retains its own cone. */
 .cp-aim {
   position: absolute;
   top: 50%;
@@ -162,46 +162,6 @@
   border-radius: 50%;
   transform: translate(-50%, -50%);
 }
-.cp-fcs-lock {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  filter: drop-shadow(0 1px 2px #000d);
-  transition: left 45ms linear, top 45ms linear;
-}
-.cp-fcs-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  margin-top: -4px;
-}
-.cp-fcs-meta span {
-  font: 700 9px/1 var(--cp-mono, monospace);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #ffccd2;
-  background: #14080cc4;
-  border: 1px solid #ff4b6066;
-  padding: 2px 5px;
-  white-space: nowrap;
-}
-.cp-fcs-meta i {
-  display: block;
-  width: 54px;
-  height: 3px;
-  background: #ffffff26;
-}
-.cp-fcs-meta i b {
-  display: block;
-  height: 100%;
-  background: #ff4b60;
-}
-
 /* Three independent groups float over the scene; the radar anchors the right corner. */
 .cp-dock {
   --radar-size: clamp(132px, 16vh, 168px);
