@@ -192,7 +192,7 @@ void main(){
 export interface SaltlineSkyController {
   mesh: THREE.Mesh;
   material: THREE.ShaderMaterial;
-  update: (dt: number) => void;
+  update: (dt: number, weatherEnabled?: boolean) => void;
   setTheme: (sunDir: THREE.Vector3, sunColor: THREE.Color, skyTop: THREE.Color, skyHorizon: THREE.Color) => void;
   getFlashIntensity: () => number;
   getFlashDirection: () => THREE.Vector3;
@@ -240,9 +240,14 @@ export function createSaltlineSky(
   let flashTimer = 0;
   let nextFlash = 4 + Math.random() * 8;
 
-  const update = (dt: number) => {
+  const update = (dt: number, weatherEnabled = true) => {
     time += dt;
     uniforms.uTime.value = time;
+    if (!weatherEnabled) {
+      uniforms.uFlash.value = 0;
+      flashTimer = 0;
+      return;
+    }
 
     flashTimer += dt;
     if (flashTimer > nextFlash) {

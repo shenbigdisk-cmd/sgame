@@ -734,6 +734,10 @@ export class Game {
       this.renderer.setPixelRatio(1);
       this.renderer.shadowMap.enabled = false;
     }
+    if (!this.softwareRenderer && this.settings.quality === 'medium') {
+      this.quality = 1;
+      this.renderer.setPixelRatio(1);
+    }
     this.audio.setVolume(this.settings.volume);
     this.audio.setMusicVolume(this.settings.music);
 
@@ -759,6 +763,7 @@ export class Game {
     this.agxPass.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
     this.composer.addPass(this.agxPass);
     this.composer.setSize(window.innerWidth, window.innerHeight);
+    if (this.quality === 1) this.bloom.setSize(Math.round(window.innerWidth / 2), Math.round(window.innerHeight / 2));
 
     // A single non-shadow-casting thruster light.
     this.thrusterLight = new THREE.PointLight(0x4ce8ff, 0, 22, 2);
@@ -854,7 +859,7 @@ export class Game {
     this.ambientDust?.destroy(scene);
     this.weather?.destroy(scene);
     this.ambientDust = new AmbientDustVolume(scene);
-    this.weather = new SectorWeatherSystem(scene, weatherPresetForTheme(theme.name).preset);
+    this.weather = this.settings.weather ? new SectorWeatherSystem(scene, weatherPresetForTheme(theme.name).preset) : undefined;
 
     this.sunDisc = new THREE.Mesh(new THREE.CircleGeometry(theme.sunSize, 24), new THREE.MeshBasicMaterial({ color: theme.sunDisc, fog: false }));
     this.sunDisc.visible = false;
@@ -1129,6 +1134,7 @@ export class Game {
   /** Live cockpit preferences — the pause menu can change these mid-run. */
   applySettings(settings: Settings) {
     const previousQuality = this.settings.quality;
+    const previousWeather = this.settings.weather;
     this.settings = { ...this.settings, ...settings };
     this.fovCurrent = this.settings.fov;
     this.camera.fov = this.settings.fov;
@@ -1136,10 +1142,23 @@ export class Game {
     this.audio.setVolume(this.settings.volume);
     this.audio.setMusicVolume(this.settings.music);
     if (this.settings.quality !== previousQuality) {
-      const quality = this.softwareRenderer || this.settings.quality === 'low' ? 0 : 2;
+      const quality = this.softwareRenderer || this.settings.quality === 'low' ? 0 : this.settings.quality === 'medium' ? 1 : 2;
       this.setRenderQuality(quality);
       this.perfSamples = 0;
       this.perfSlow = 0;
+    }
+    if (this.settings.weather !== previousWeather) {
+      this.weather?.destroy(this.scene);
+      this.weather = this.settings.weather
+        ? new SectorWeatherSystem(this.scene, weatherPresetForTheme(this.layout.theme.name).preset)
+        : undefined;
+      if (!this.settings.weather) {
+        this.saltlineSky?.update(0, false);
+        if (this.hemiLight) this.hemiLight.intensity = this.baseHemiIntensity;
+        if (this.ambientLight) this.ambientLight.intensity = this.baseAmbientIntensity;
+        if (this.sun) this.sun.intensity = this.baseSunIntensity;
+        if (this.agxPass) this.agxPass.uniforms.uFlash.value = 0;
+      }
     }
   }
 
@@ -1365,7 +1384,7 @@ export class Game {
 
   private update(dt: number) {
     this.time += dt;
-    this.saltlineSky?.update(dt);
+    this.saltlineSky?.update(dt, this.settings.weather);
     const flash = this.saltlineSky?.getFlashIntensity() ?? 0;
     if (this.hemiLight) this.hemiLight.intensity = this.baseHemiIntensity + flash * 0.35;
     if (this.ambientLight) this.ambientLight.intensity = this.baseAmbientIntensity + flash * 0.14;

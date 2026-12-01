@@ -3,7 +3,7 @@
  * cockpit the player left behind.
  */
 
-export type QualityMode = 'auto' | 'high' | 'low';
+export type QualityMode = 'auto' | 'high' | 'medium' | 'low';
 
 export interface Settings {
   /** Mouse / touch look sensitivity multiplier. */
@@ -16,6 +16,8 @@ export interface Settings {
   pitchAssist: boolean;
   /** Rendering budget: adaptive, full quality or a light one. */
   quality: QualityMode;
+  /** Enable sector weather and lightning. */
+  weather: boolean;
   /** Master volume, 0..1. */
   volume: number;
   /** Music volume, 0..1. */
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   invertY: false,
   pitchAssist: true,
   quality: 'auto',
+  weather: false,
   volume: 0.75,
   music: 0.6,
   showFps: false,
@@ -57,9 +60,10 @@ export function normaliseSettings(raw: unknown): Settings {
   num('music');
   if (typeof src.invertY === 'boolean') out.invertY = src.invertY;
   if (typeof src.pitchAssist === 'boolean') out.pitchAssist = src.pitchAssist;
+  if (typeof src.weather === 'boolean') out.weather = src.weather;
   if (typeof src.showFps === 'boolean') out.showFps = src.showFps;
   if (typeof src.crosshair === 'boolean') out.crosshair = src.crosshair;
-  if (src.quality === 'auto' || src.quality === 'high' || src.quality === 'low') out.quality = src.quality;
+  if (src.quality === 'auto' || src.quality === 'high' || src.quality === 'medium' || src.quality === 'low') out.quality = src.quality;
   out.sensitivity = clamp(out.sensitivity, 0.25, 3);
   out.fov = clamp(out.fov, 55, 105);
   out.volume = clamp(out.volume, 0, 1);

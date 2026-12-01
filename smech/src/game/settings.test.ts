@@ -39,6 +39,13 @@ describe('settings normalisation', () => {
     expect(s.crosshair).toBe(false);
   });
 
+  it('defaults weather off for old or malformed settings and accepts medium', () => {
+    expect(DEFAULT_SETTINGS.weather).toBe(false);
+    expect(normaliseSettings({ quality: 'medium' })).toMatchObject({ quality: 'medium', weather: false });
+    expect(normaliseSettings({ weather: 'true' }).weather).toBe(false);
+    expect(normaliseSettings({ weather: true }).weather).toBe(true);
+  });
+
   it('rejects an unknown quality mode', () => {
     expect(normaliseSettings({ quality: 'ultra' }).quality).toBe('auto');
   });
@@ -48,7 +55,7 @@ describe('settings persistence', () => {
   beforeEach(() => localStorage.clear());
 
   it('round-trips through localStorage', () => {
-    const next = { ...DEFAULT_SETTINGS, sensitivity: 1.75, fov: 88, invertY: true, quality: 'high' as const };
+    const next = { ...DEFAULT_SETTINGS, sensitivity: 1.75, fov: 88, invertY: true, quality: 'medium' as const, weather: true };
     saveSettings(next);
     expect(loadSettings()).toEqual(next);
   });

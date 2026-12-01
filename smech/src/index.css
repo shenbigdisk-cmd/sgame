@@ -748,9 +748,9 @@ canvas {
   border: 1px solid rgba(255, 255, 255, .18);
   cursor: pointer;
 }
-.settings-choice { display: flex; border: 1px solid rgba(198, 215, 203, .24); }
+.settings-choice { display: flex; flex-wrap: wrap; grid-column: 2 / -1; border: 1px solid rgba(198, 215, 203, .24); }
 .settings-choice button {
-  padding: 5px 11px;
+  padding: 5px 8px;
   color: #93a79e;
   font: 9px/1 'Share Tech Mono', monospace;
   letter-spacing: .12em;

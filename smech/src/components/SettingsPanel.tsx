@@ -12,7 +12,7 @@ interface Props {
 const DISPLAY = "'Orbitron', 'Share Tech Mono', monospace";
 const MONO = "'Share Tech Mono', 'Courier New', monospace";
 
-const QUALITY_LABEL: Record<QualityMode, string> = { auto: 'AUTO', high: 'HIGH', low: 'LIGHT' };
+const QUALITY_LABEL: Record<QualityMode, string> = { auto: 'AUTO', low: 'LOW', medium: 'MEDIUM', high: 'HIGH' };
 
 function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -139,6 +139,11 @@ export default function SettingsPanel({ settings, onChange, accent = '#8fdbe1', 
       </div>
 
       <div className="settings-row">
+        <span className="settings-label">WEATHER EFFECTS</span>
+        <Toggle on={settings.weather} onChange={(v) => patch({ weather: v })} label="Weather effects" />
+      </div>
+
+      <div className="settings-row">
         <span className="settings-label">INTELLIGENT AIMING</span>
         <Toggle on={settings.pitchAssist} onChange={(v) => patch({ pitchAssist: v })} label="Auto-elevation pitch tracking" />
       </div>
@@ -157,10 +162,12 @@ export default function SettingsPanel({ settings, onChange, accent = '#8fdbe1', 
 
       <p className="settings-note" style={{ fontFamily: MONO }}>
         {settings.quality === 'low'
-          ? 'LIGHT MODE — bloom and shadows disabled for maximum frame rate.'
+          ? 'LOW MODE — bloom and shadows disabled for maximum frame rate.'
           : settings.quality === 'high'
             ? 'HIGH MODE — full resolution bloom, adaptive downscaling disabled.'
-            : 'AUTO — resolution and bloom scale down automatically if frames drop.'}
+            : settings.quality === 'medium'
+              ? 'MEDIUM MODE — reduced-resolution bloom and shadows.'
+              : 'AUTO — resolution and bloom scale down automatically if frames drop.'}
       </p>
       <span className="sr-only" style={{ fontFamily: DISPLAY }}>{settings.crosshair ? 'crosshair on' : 'crosshair off'}</span>
     </div>
