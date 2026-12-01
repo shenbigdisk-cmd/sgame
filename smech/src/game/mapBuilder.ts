@@ -7,6 +7,7 @@ import {
   enhanceObstacleMaterial,
   enhanceWaterMaterial,
   getBrushedMetalNormalTexture,
+  weatherPresetForTheme,
 } from './saltlineVisuals';
 /**
  * World builder: turns a sector layout into a dressed, lit and animated arena.
@@ -447,7 +448,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     roughness: 0.85,
     metalness: 0.15,
   });
-  enhanceGroundMaterial(groundMat);
+  enhanceGroundMaterial(groundMat, weatherPresetForTheme(theme.name).groundWetness);
   animators.push((_dt, t) => {
     if (groundMat.userData.shader?.uniforms?.uTime) {
       groundMat.userData.shader.uniforms.uTime.value = t;

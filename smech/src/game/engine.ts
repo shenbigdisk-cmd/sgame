@@ -28,6 +28,8 @@ import {
   AGX_GRADE_SHADER,
   generateEnvironmentMap,
   AmbientDustVolume,
+  SectorWeatherSystem,
+  weatherPresetForTheme,
   createBeveledBox,
   enhanceCurvedSurfaceMaterial,
   type SaltlineSkyController,
@@ -440,6 +442,8 @@ export class Game {
   private bloom!: UnrealBloomPass;
   private saltlineSky?: SaltlineSkyController;
   private ambientDust?: AmbientDustVolume;
+  private weather?: SectorWeatherSystem;
+  private damageFxTimer = 0;
   private agxPass?: ShaderPass;
   private shieldMesh!: THREE.Mesh;
   private fireSpots: THREE.Vector3[] = [];
@@ -830,8 +834,11 @@ export class Game {
     scene.environment = generateEnvironmentMap(this.renderer, this.saltlineSky);
     scene.environmentIntensity = 0.88;
 
-    // Atmospheric windblown micro-particles
+    // Atmospheric windblown micro-particles + dynamic sector weather (rain / ash / sand / drizzle)
+    this.ambientDust?.destroy(scene);
+    this.weather?.destroy(scene);
     this.ambientDust = new AmbientDustVolume(scene);
+    this.weather = new SectorWeatherSystem(scene, weatherPresetForTheme(theme.name).preset);
 
     this.sunDisc = new THREE.Mesh(new THREE.CircleGeometry(theme.sunSize, 24), new THREE.MeshBasicMaterial({ color: theme.sunDisc, fog: false }));
     this.sunDisc.visible = false;
@@ -1167,6 +1174,7 @@ export class Game {
     });
     this.weaponFx.dispose();
     this.ambientDust?.destroy(this.scene);
+    this.weather?.destroy(this.scene);
     this.composer.dispose();
     disposeMech(this.playerMech);
     this.renderer.dispose();
@@ -1330,9 +1338,10 @@ export class Game {
     this.time += dt;
     this.saltlineSky?.update(dt);
     const flash = this.saltlineSky?.getFlashIntensity() ?? 0;
-    if (this.hemiLight) this.hemiLight.intensity = this.baseHemiIntensity + flash * 0.12;
-    if (this.ambientLight) this.ambientLight.intensity = this.baseAmbientIntensity + flash * 0.06;
-    if (this.sun) this.sun.intensity = this.baseSunIntensity + flash * 0.08;
+    if (this.hemiLight) this.hemiLight.intensity = this.baseHemiIntensity + flash * 0.35;
+    if (this.ambientLight) this.ambientLight.intensity = this.baseAmbientIntensity + flash * 0.14;
+    // Sheet lightning casts sharp dramatic storm shadows across buildings and mechs!
+    if (this.sun) this.sun.intensity = this.baseSunIntensity + flash * 1.65;
     if (this.agxPass) {
       this.agxPass.uniforms.uTime.value = this.time;
       this.agxPass.uniforms.uDamage.value = this.damageFlash;
@@ -5774,6 +5783,122 @@ export class Game {
     this.floaters.update(dt);
     this.weaponFx.update(dt);
     this.ambientDust?.update(dt, this.pos);
+    this.weather?.update(dt, this.pos);
+
+    // Live battle-damage smoke/sparks on crippled hostiles (<45% HP), wounded player chassis (<55% HP), & hot barrels
+    this.damageFxTimer -= dt;
+    if (this.damageFxTimer <= 0) {
+      this.damageFxTimer = 0.09;
+      const hpRatio = this.hp / Math.max(1, this.maxHp);
+      if (this.alive && hpRatio < 0.55) {
+        const sev = 1 - hpRatio / 0.55;
+        this.smoke.emit({
+          x: this.pos.x + rand(-0.75, 0.75),
+          y: this.pos.y + this.cfg.camHeight * 0.85,
+          z: this.pos.z + rand(-0.75, 0.75),
+          vx: rand(-0.6, 0.6) + 1.2,
+          vy: rand(2.2, 4.2),
+          vz: rand(-0.6, 0.6),
+          life: rand(0.9, 1.7),
+          size0: 0.45 + sev * 0.4,
+          size1: 2.2 + sev * 1.6,
+          c0: [0.16, 0.15, 0.15],
+          c1: [0.08, 0.08, 0.09],
+          grav: -0.4,
+          drag: 1.1,
+          alpha: 0.36 + sev * 0.24,
+        });
+        if (Math.random() < 0.35 + sev * 0.45) {
+          this.fire.emit({
+            x: this.pos.x + rand(-0.9, 0.9),
+            y: this.pos.y + this.cfg.camHeight * 0.82,
+            z: this.pos.z + rand(-0.9, 0.9),
+            vx: rand(-5.5, 5.5),
+            vy: rand(1.5, 5.5),
+            vz: rand(-5.5, 5.5),
+            life: rand(0.14, 0.28),
+            size0: 0.24,
+            size1: 0.04,
+            c0: [1.0, 0.92, 0.55],
+            c1: [1.0, 0.38, 0.08],
+            grav: 13,
+            drag: 0.8,
+            alpha: 0.95,
+          });
+        }
+      }
+
+      // Barrel heat-venting smoke wisps when primary or secondary runs red-hot
+      const hotBarrel = Math.max(
+        this.mgOverheat ? 1.1 : this.mgHeat,
+        this.secOverheat ? 1.1 : this.secHeat,
+      );
+      if (this.alive && hotBarrel > 0.68 && this.playerMechRig) {
+        const muz = (this.mgHeat >= this.secHeat
+          ? this.playerMechRig.primaryArm.muzzle
+          : this.playerMechRig.secondaryArm.muzzle
+        ).getWorldPosition(this.tmpD);
+        this.smoke.emit({
+          x: muz.x + rand(-0.1, 0.1),
+          y: muz.y + 0.08,
+          z: muz.z + rand(-0.1, 0.1),
+          vx: rand(-0.4, 0.4),
+          vy: rand(1.4, 2.8),
+          vz: rand(-0.4, 0.4),
+          life: rand(0.45, 0.85),
+          size0: 0.18,
+          size1: 0.95,
+          c0: [0.78, 0.72, 0.68],
+          c1: [0.35, 0.34, 0.36],
+          grav: -0.6,
+          drag: 1.8,
+          alpha: 0.28 * hotBarrel,
+        });
+      }
+
+      // Wounded hostiles (<45% HP) trail black engine smoke + electrical sparks across the battlefield
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const er = e.hp / Math.max(1, e.maxHp);
+        if (er >= 0.45) continue;
+        if (Math.abs(e.pos.x - this.pos.x) > 150 || Math.abs(e.pos.z - this.pos.z) > 150) continue;
+        const sev = 1 - er / 0.45;
+        this.smoke.emit({
+          x: e.pos.x + rand(-0.5, 0.5),
+          y: e.pos.y + e.height * 0.72,
+          z: e.pos.z + rand(-0.5, 0.5),
+          vx: rand(-0.5, 0.5) + 1.1,
+          vy: rand(2.0, 4.0),
+          vz: rand(-0.5, 0.5),
+          life: rand(0.9, 1.6),
+          size0: 0.5 + sev * 0.55,
+          size1: 2.6 + sev * 1.8,
+          c0: [0.15, 0.14, 0.14],
+          c1: [0.07, 0.07, 0.08],
+          grav: -0.35,
+          drag: 1.0,
+          alpha: 0.42 + sev * 0.25,
+        });
+        if (er < 0.25 || Math.random() < 0.35) {
+          this.fire.emit({
+            x: e.pos.x + rand(-0.6, 0.6),
+            y: e.pos.y + e.height * 0.68,
+            z: e.pos.z + rand(-0.6, 0.6),
+            vx: rand(-4.2, 4.2),
+            vy: rand(1.6, 4.8),
+            vz: rand(-4.2, 4.2),
+            life: rand(0.16, 0.34),
+            size0: er < 0.22 ? 0.55 : 0.22,
+            size1: 0.06,
+            c0: [1.0, 0.86, 0.45],
+            c1: [1.0, 0.3, 0.05],
+            grav: er < 0.22 ? -1.5 : 12,
+            drag: 1.1,
+            alpha: 0.9,
+          });
+        }
+      }
+    }
     if (this.waterTexture) {
       this.waterTexture.offset.x += dt * 0.007;
       this.waterTexture.offset.y += dt * 0.002;
@@ -5945,6 +6070,9 @@ export class Game {
           rigAimYaw = wrapAngle(Math.atan2(lx, lz) - this.hullYaw);
           rigAimPitch = clamp(Math.atan2(ly, lDistH), -0.45, 0.52) + this.recoilPitch;
         }
+        const priThermal = this.mgOverheat ? 1.15 : Math.max(this.mgHeat, this.armRecoil[0] * 0.45);
+        const secThermal = this.secOverheat ? 1.15 : Math.max(this.secHeat, this.armRecoil[1] * 0.55);
+        const hullDmg = clamp(1 - this.hp / Math.max(1, this.maxHp), 0, 1);
         animateMechRig(this.playerMechRig, {
           time: this.time,
           moveAmount: this.alive ? this.mechMoveBlend : 0,
@@ -5962,6 +6090,9 @@ export class Game {
           airborne: mob?.airborne ? 1 : 0,
           verticalVel: mob?.vy ?? 0,
           siegeRam: mob?.ramActive ? 1 : 0,
+          primaryHeat: priThermal,
+          secondaryHeat: secThermal,
+          hullDamage: hullDmg,
         });
 
         // Dorsal vernier / jump-jet / Siege Ram afterburner exhaust plumes
@@ -6111,6 +6242,7 @@ export class Game {
         this.time
       );
       arm.updateCharge?.(armCharge, this.time);
+      arm.setHeat?.(i === 1 ? (this.secOverheat ? 1.15 : this.secHeat) : (this.mgOverheat ? 1.15 : this.mgHeat));
       if (arm.rotor) arm.rotor.rotation.z += dt * (1 + this.armRecoil[i] * 16) * 14;
     });
     this.camera.updateMatrixWorld();

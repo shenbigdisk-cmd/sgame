@@ -1,12 +1,17 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  SectorWeatherSystem,
   buildSmoothOrganicLoft,
   createBeveledBox,
   enhanceBoxFilletMaterial,
   enhanceCurvedSurfaceMaterial,
+  weatherPresetForTheme,
 } from './saltlineVisuals';
 import { WeaponEffects } from './weaponEffects';
+import { animateMechRig, buildMechWithRig, disposeMech } from './mechModels';
+import { makeHardpoint } from './cockpitArms';
+import { VEHICLES } from './vehicles';
 import { Game } from './engine';
 import { PRESETS, buildConfig } from './forge';
 import { defaultStats } from './upgrades';
@@ -267,5 +272,53 @@ describe('pooled custom-shader WeaponEffects & distinct weapon signatures', () =
     expect(scene.children[0].visible).toBe(false);
     fx.dispose();
     expect(scene.children.length).toBe(0);
+  });
+
+  it('builds GPU sector weather presets, hull stencil decals, and glowing red-hot weapon barrels', () => {
+    // 1. Dynamic weather presets per sector theme
+    expect(weatherPresetForTheme('NIGHT OPS')).toEqual({ preset: 'rain', groundWetness: 0.92 });
+    expect(weatherPresetForTheme('DUSK')).toEqual({ preset: 'dusk_rain', groundWetness: 0.74 });
+    expect(weatherPresetForTheme('ASHFALL')).toEqual({ preset: 'ash', groundWetness: 0.34 });
+    expect(weatherPresetForTheme('DUST STORM')).toEqual({ preset: 'sand', groundWetness: 0.08 });
+    expect(weatherPresetForTheme('HIGH NOON')).toEqual({ preset: 'sun_motes', groundWetness: 0.25 });
+
+    const weatherScene = new THREE.Scene();
+    const weather = new SectorWeatherSystem(weatherScene, 'rain', 120);
+    expect(weatherScene.children.length).toBe(1);
+    weather.update(0.16, new THREE.Vector3(12, 0, -8));
+    weather.destroy(weatherScene);
+    expect(weatherScene.children.length).toBe(0);
+
+    // 2. Hull unit stencils & faction decals across Gundam, Tank, IFV & bipedal mechs
+    const gundam = buildMechWithRig(PRESETS.find((p) => p.frame === 'gundam')!.equipped);
+    expect(gundam.root.getObjectByName('hull-decal-gundam_efsf')).toBeTruthy();
+    expect(gundam.root.getObjectByName('hull-decal-gundam_rx78')).toBeTruthy();
+    expect(gundam.root.getObjectByName('hull-decal-gundam_shield')).toBeTruthy();
+
+    // 3. Red-hot primary barrel thermal glow & damaged visor flicker
+    expect((gundam.primaryArm.barrelMats?.length ?? 0)).toBeGreaterThan(0);
+    animateMechRig(gundam, {
+      time: 0.12,
+      moveAmount: 0,
+      walkPhase: 0,
+      primaryHeat: 1.0,
+      secondaryHeat: 0,
+      hullDamage: 0.85,
+    });
+    expect(gundam.primaryArm.barrelMats![0].emissiveIntensity).toBeGreaterThan(1.5);
+    if (gundam.secondaryArm.barrelMats?.length) {
+      expect(gundam.secondaryArm.barrelMats[0].emissiveIntensity).toBe(0);
+    }
+    disposeMech(gundam.root);
+
+    const tank = buildMechWithRig(PRESETS.find((p) => p.frame === 'type61')!.equipped);
+    expect(tank.root.getObjectByName('hull-decal-tank_61')).toBeTruthy();
+    disposeMech(tank.root);
+
+    // 4. First-person cockpit hardpoint barrel thermal glow
+    const arm = makeHardpoint('autocannon', VEHICLES.warden);
+    arm.setHeat?.(1.0);
+    arm.setHeat?.(0.0);
+    expect(arm.setHeat).toBeDefined();
   });
 });

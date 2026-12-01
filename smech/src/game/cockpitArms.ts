@@ -15,6 +15,7 @@ export interface HardpointArm {
   indicator?: THREE.Mesh;
   coils?: THREE.Mesh[];
   updateCharge?: (charge: number, time: number) => void;
+  setHeat?: (heat: number) => void;
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -211,7 +212,17 @@ export function makeHardpoint(id: WeaponId | null, cfg: VehicleConfig): Hardpoin
       break;
     }
   }
-  return {root,tip,rotor,breech,indicator,coils,updateCharge};
+  const setHeat = (rawHeat: number) => {
+    const h = Math.max(0, Math.min(1.25, rawHeat));
+    if (h <= 0.15) {
+      steel.emissiveIntensity = 0;
+      return;
+    }
+    const t = Math.min(1, (h - 0.15) / 0.85);
+    steel.emissive.setRGB(Math.pow(t, 0.85), Math.pow(t, 2.1) * 0.42, Math.pow(t, 3.6) * 0.08);
+    steel.emissiveIntensity = t * 2.1;
+  };
+  return {root,tip,rotor,breech,indicator,coils,updateCharge,setHeat};
 }
 
 /** Fit to the *unzoomed* frustum so narrow screens retain a clear center lane. */

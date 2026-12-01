@@ -595,14 +595,14 @@ export const AGX_GRADE_SHADER = {
 // ---------------------------------------------------------------------------
 // 5. Procedural Wet Asphalt & PBR Ground Enhancer
 // ---------------------------------------------------------------------------
-export function enhanceGroundMaterial(material: THREE.Material): void {
+export function enhanceGroundMaterial(material: THREE.Material, wetness = 0.65): void {
   const noise = getNoiseTexture();
 
   material.onBeforeCompile = (shader) => {
     material.userData.shader = shader;
     shader.uniforms.tNoise = { value: noise };
     shader.uniforms.uTime = { value: 0 };
-    shader.uniforms.uWetness = { value: 0.65 };
+    shader.uniforms.uWetness = { value: wetness };
 
     shader.vertexShader = `
       varying vec3 vWorldPos;
@@ -1425,5 +1425,171 @@ export class AmbientDustVolume {
     scene.remove(this.points);
     this.points.geometry.dispose();
     (this.points.material as THREE.Material).dispose();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 10. GPU Sector Weather System (Rain / Storm Drizzle / Ash & Embers / Sand)
+// ---------------------------------------------------------------------------
+export type WeatherPreset = 'rain' | 'dusk_rain' | 'ash' | 'sand' | 'sun_motes';
+
+export function weatherPresetForTheme(themeName: string): {
+  preset: WeatherPreset;
+  groundWetness: number;
+} {
+  const upper = (themeName || '').toUpperCase();
+  if (upper.includes('NIGHT')) return { preset: 'rain', groundWetness: 0.92 };
+  if (upper.includes('DUSK')) return { preset: 'dusk_rain', groundWetness: 0.74 };
+  if (upper.includes('ASH')) return { preset: 'ash', groundWetness: 0.34 };
+  if (upper.includes('DUST')) return { preset: 'sand', groundWetness: 0.08 };
+  return { preset: 'sun_motes', groundWetness: 0.25 };
+}
+
+const WEATHER_VERT = /* glsl */ `
+  attribute vec3 aSeed;
+  attribute float aEnd;
+  uniform float uTime;
+  uniform vec3 uAnchor;
+  uniform vec3 uVelocity;
+  uniform vec3 uStreak;
+  varying float vAlpha;
+  varying float vMix;
+
+  void main() {
+    vec3 boxSpan = vec3(72.0, 28.0, 72.0);
+    vec3 local = mod(aSeed + uVelocity * uTime - uAnchor + boxSpan * 0.5, boxSpan) - boxSpan * 0.5;
+    local.y += 12.0; // span [-2m .. +26m] around pilot
+
+    // Gentle turbulent flutter for ash / motes
+    float sway = sin(uTime * 2.4 + aSeed.x * 0.37 + aSeed.z * 0.29);
+    local.x += sway * (1.0 - clamp(length(uStreak) * 0.6, 0.0, 0.85)) * 0.55;
+
+    vec3 worldPos = uAnchor + local + uStreak * aEnd;
+    float dist = length(local);
+    float edgeFade = 1.0 - smoothstep(24.0, 36.0, max(abs(local.x), abs(local.z)));
+    float nearFade = smoothstep(1.8, 5.5, dist);
+    vAlpha = edgeFade * nearFade * (aEnd > 0.5 ? 0.15 : 1.0);
+    vMix = fract(aSeed.x * 0.173 + aSeed.y * 0.311);
+    gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+  }
+`;
+
+const WEATHER_FRAG = /* glsl */ `
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  uniform float uOpacity;
+  varying float vAlpha;
+  varying float vMix;
+
+  void main() {
+    vec3 col = mix(uColorA, uColorB, step(0.76, vMix));
+    gl_FragColor = vec4(col, clamp(vAlpha * uOpacity, 0.0, 1.0));
+  }
+`;
+
+export class SectorWeatherSystem {
+  private lines: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  readonly preset: WeatherPreset;
+
+  constructor(scene: THREE.Scene, preset: WeatherPreset, count = 540) {
+    this.preset = preset;
+    const seeds = new Float32Array(count * 2 * 3);
+    const ends = new Float32Array(count * 2);
+
+    let rng = 2166136261;
+    const next = () => {
+      rng ^= rng << 13;
+      rng >>>= 0;
+      rng ^= rng >>> 17;
+      rng ^= rng << 5;
+      rng >>>= 0;
+      return (rng >>> 0) / 4294967296;
+    };
+
+    for (let i = 0; i < count; i++) {
+      const sx = (next() - 0.5) * 72;
+      const sy = (next() - 0.5) * 28;
+      const sz = (next() - 0.5) * 72;
+      const i0 = i * 6;
+      seeds[i0] = sx;
+      seeds[i0 + 1] = sy;
+      seeds[i0 + 2] = sz;
+      seeds[i0 + 3] = sx;
+      seeds[i0 + 4] = sy;
+      seeds[i0 + 5] = sz;
+      ends[i * 2] = 0;
+      ends[i * 2 + 1] = 1;
+    }
+
+    let vel = new THREE.Vector3(3.2, -32.0, 1.8);
+    let streak = new THREE.Vector3(-0.14, 1.35, -0.08);
+    let colA = new THREE.Color(0x9ec8f0);
+    let colB = new THREE.Color(0xdcf0ff);
+    let opacity = 0.44;
+
+    if (preset === 'dusk_rain') {
+      vel = new THREE.Vector3(4.5, -26.0, 2.2);
+      streak = new THREE.Vector3(-0.18, 1.05, -0.09);
+      colA = new THREE.Color(0xd6b89e);
+      colB = new THREE.Color(0xffcfa0);
+      opacity = 0.34;
+    } else if (preset === 'ash') {
+      vel = new THREE.Vector3(3.4, -3.2, 1.9);
+      streak = new THREE.Vector3(-0.12, 0.14, -0.06);
+      colA = new THREE.Color(0xbab6ae);
+      colB = new THREE.Color(0xff7828); // glowing volcanic cinder embers!
+      opacity = 0.68;
+    } else if (preset === 'sand') {
+      vel = new THREE.Vector3(24.0, -2.4, 9.5);
+      streak = new THREE.Vector3(-1.35, 0.12, -0.52);
+      colA = new THREE.Color(0xdcb07a);
+      colB = new THREE.Color(0xffcf92);
+      opacity = 0.42;
+    } else if (preset === 'sun_motes') {
+      vel = new THREE.Vector3(2.2, -0.8, 1.4);
+      streak = new THREE.Vector3(-0.08, 0.08, -0.05);
+      colA = new THREE.Color(0xf6e6c4);
+      colB = new THREE.Color(0xfff6dc);
+      opacity = 0.36;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    // Dummy position attribute required by WebGL pipeline
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 2 * 3), 3));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 3));
+    geo.setAttribute('aEnd', new THREE.BufferAttribute(ends, 1));
+
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: WEATHER_VERT,
+      fragmentShader: WEATHER_FRAG,
+      uniforms: {
+        uTime: { value: 0 },
+        uAnchor: { value: new THREE.Vector3() },
+        uVelocity: { value: vel },
+        uStreak: { value: streak },
+        uColorA: { value: colA },
+        uColorB: { value: colB },
+        uOpacity: { value: opacity },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+
+    this.lines = new THREE.LineSegments(geo, mat);
+    this.lines.frustumCulled = false;
+    scene.add(this.lines);
+  }
+
+  update(dt: number, playerPos: THREE.Vector3) {
+    this.lines.material.uniforms.uTime.value += dt;
+    (this.lines.material.uniforms.uAnchor.value as THREE.Vector3).copy(playerPos);
+  }
+
+  destroy(scene: THREE.Scene) {
+    scene.remove(this.lines);
+    this.lines.geometry.dispose();
+    this.lines.material.dispose();
   }
 }

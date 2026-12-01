@@ -8,6 +8,7 @@ import {
   enhanceCurvedSurfaceMaterial,
   buildSmoothOrganicLoft,
 } from './saltlineVisuals';
+import { makeHullDecalMesh } from './mechDecals';
 
 /**
  * Procedural high-detail articulated mech & Forge component models.
@@ -52,6 +53,7 @@ export interface ArmJoints {
   forearm: THREE.Group;
   muzzle: THREE.Object3D;
   rotor?: THREE.Object3D;
+  barrelMats?: THREE.MeshStandardMaterial[];
   baseForearmZ: number;
   restShoulderX: number;
   restShoulderY: number;
@@ -86,6 +88,8 @@ export interface MechRig {
   shoulderE?: ShoulderPodJoints;
   thrusters: THREE.Mesh[];
   hullMats: THREE.MeshStandardMaterial[];
+  visorMat?: THREE.MeshStandardMaterial;
+  baseVisorIntensity?: number;
 }
 
 export interface MechPoseInput {
@@ -120,6 +124,12 @@ export interface MechPoseInput {
   verticalVel?: number;
   /** Active Siege Ram intensity 0..1 for tracked tanks & 8x8 IFVs */
   siegeRam?: number;
+  /** Primary weapon thermal load 0..1+ for glowing red-hot barrels */
+  primaryHeat?: number;
+  /** Secondary weapon thermal load 0..1+ for glowing red-hot barrels */
+  secondaryHeat?: number;
+  /** Chassis battle damage 0 (pristine) .. 1 (critical) for visor flicker */
+  hullDamage?: number;
 }
 
 interface Mats {
@@ -1216,6 +1226,11 @@ const WEAPON_MODELS: Record<string, ModelBuilder> = {
       starYellowM,
     );
     shieldRig.add(starVert, starHoriz);
+
+    // Federation unit stencil right below viewport slit
+    const shieldDecal = makeHullDecalMesh('gundam_shield', 0.46, 0.23);
+    shieldDecal.position.set(0, 0.64, 0.278);
+    shieldRig.add(shieldDecal);
 
     g.add(gripBar, shieldRig);
     tagMuzzle(g, 0.38, -0.04, 1.78);
@@ -2712,7 +2727,11 @@ function buildTorsoAndHead(
       whipRod.rotation.x = -0.1;
       const whipTip = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), m.glow);
       whipTip.position.set(side * 0.88, 3.06, -1.68);
-      torso.add(whipBase, whipRod, whipTip);
+      const turretDecal = makeHullDecalMesh('tank_61', 0.62, 0.31);
+      turretDecal.position.set(side * 1.24, 0.5, -0.22);
+      turretDecal.rotation.y = side * (Math.PI / 2);
+      turretDecal.rotation.z = side * -0.18;
+      torso.add(whipBase, whipRod, whipTip, turretDecal);
     }
 
     torso.add(head);
@@ -2748,7 +2767,11 @@ function buildTorsoAndHead(
       whip.rotation.x = -0.14;
       const tip = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), m.glow);
       tip.position.set(side * 0.72, 2.72, -1.29);
-      torso.add(whip, tip);
+      const hullDecal = makeHullDecalMesh('stryker_88', 0.5, 0.25);
+      hullDecal.position.set(side * 0.98, 0.44, -0.14);
+      hullDecal.rotation.y = side * (Math.PI / 2);
+      hullDecal.rotation.z = side * -0.18;
+      torso.add(whip, tip, hullDecal);
     }
 
     torso.add(head);
@@ -3195,6 +3218,39 @@ function buildTorsoAndHead(
  * Articulated Weapon Arms & Faceted Wing Pauldrons
  * ------------------------------------------------------------------ */
 
+/**
+ * Clone forward barrel materials inside a weapon group so sustained weapon heat
+ * makes only the hot gun barrels glow cherry-orange without tinting chassis armor.
+ */
+function collectBarrelMaterials(weaponGroup: THREE.Group): THREE.MeshStandardMaterial[] {
+  const cloned = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
+  weaponGroup.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.material || Array.isArray(mesh.material)) return;
+    const std = mesh.material as THREE.MeshStandardMaterial;
+    if (!std.isMeshStandardMaterial || std.transparent) return;
+    if (std.emissive.r + std.emissive.g + std.emissive.b > 0.2) return;
+    let zInWeapon = mesh.position.z;
+    let inRotor = false;
+    let cur: THREE.Object3D | null = mesh.parent;
+    while (cur && cur !== weaponGroup) {
+      zInWeapon += cur.position.z;
+      if (cur.name === 'weapon-rotor') inRotor = true;
+      cur = cur.parent;
+    }
+    if (!inRotor && zInWeapon < 0.75) return;
+    let copy = cloned.get(std);
+    if (!copy) {
+      copy = std.clone();
+      copy.onBeforeCompile = std.onBeforeCompile;
+      copy.customProgramCacheKey = std.customProgramCacheKey;
+      cloned.set(std, copy);
+    }
+    mesh.material = copy;
+  });
+  return [...cloned.values()];
+}
+
 function buildWeaponArm(
   m: Mats,
   p: MechPalette,
@@ -3222,6 +3278,7 @@ function buildWeaponArm(
 
     let muzzle: THREE.Object3D | undefined;
     let rotor: THREE.Object3D | undefined;
+    let barrelMats: THREE.MeshStandardMaterial[] | undefined;
     const comp = compId ? getComponent(compId) : undefined;
     const modelFn = comp ? WEAPON_MODELS[componentModelKey(comp.id) ?? ''] : undefined;
     if (modelFn) {
@@ -3230,6 +3287,7 @@ function buildWeaponArm(
       forearm.add(weaponGroup);
       muzzle = weaponGroup.getObjectByName('weapon-muzzle');
       rotor = weaponGroup.getObjectByName('weapon-rotor');
+      barrelMats = collectBarrelMaterials(weaponGroup);
     }
     if (!muzzle) {
       muzzle = new THREE.Object3D();
@@ -3244,6 +3302,7 @@ function buildWeaponArm(
       forearm,
       muzzle,
       rotor,
+      barrelMats,
       baseForearmZ,
       restShoulderX: 0,
       restShoulderY: 0,
@@ -3284,7 +3343,11 @@ function buildWeaponArm(
     const innerLiner = box(0.72, 0.08, 0.86, m.dark);
     innerLiner.position.set(side * 0.16, -0.33, 0);
     innerLiner.rotation.z = side * -0.1;
-    shoulderPivot.add(pauldron, innerLiner);
+    const msDecal = makeHullDecalMesh(side === 1 ? 'gundam_efsf' : 'gundam_rx78', 0.44, 0.22);
+    msDecal.position.set(side * 0.58, 0.18, 0.02);
+    msDecal.rotation.y = side * (Math.PI / 2);
+    msDecal.rotation.z = side * -0.1;
+    shoulderPivot.add(pauldron, innerLiner, msDecal);
 
     // Clean white upper arm (bicep) casing
     const bicepCore = cyl(0.17, 0.18, 0.88, m.dark, 14);
@@ -3328,6 +3391,7 @@ function buildWeaponArm(
 
     let muzzle: THREE.Object3D | undefined;
     let rotor: THREE.Object3D | undefined;
+    let barrelMats: THREE.MeshStandardMaterial[] | undefined;
 
     const comp = compId ? getComponent(compId) : undefined;
     const modelFn = comp ? WEAPON_MODELS[componentModelKey(comp.id) ?? ''] : undefined;
@@ -3341,6 +3405,7 @@ function buildWeaponArm(
       forearm.add(weaponGroup);
       muzzle = weaponGroup.getObjectByName('weapon-muzzle');
       rotor = weaponGroup.getObjectByName('weapon-rotor');
+      barrelMats = collectBarrelMaterials(weaponGroup);
     }
 
     if (!muzzle) {
@@ -3358,6 +3423,7 @@ function buildWeaponArm(
       forearm,
       muzzle,
       rotor,
+      barrelMats,
       baseForearmZ,
       restShoulderX,
       restShoulderY,
@@ -3389,7 +3455,11 @@ function buildWeaponArm(
     const hazardBand = box(0.84, 0.08, 0.14, m.hazard);
     hazardBand.position.set(side * 0.2, -0.06, 0.64);
     hazardBand.rotation.z = side * -0.18;
-    shoulderPivot.add(pauldron, crestPlate, hazardBand);
+    const pyreDecal = makeHullDecalMesh('pyre_09', 0.5, 0.25);
+    pyreDecal.position.set(side * 0.71, 0.2, 0.02);
+    pyreDecal.rotation.y = side * (Math.PI / 2);
+    pyreDecal.rotation.z = side * -0.18;
+    shoulderPivot.add(pauldron, crestPlate, hazardBand, pyreDecal);
   } else if (vehicle === 'glacier') {
     const pauldron = loftHull(
       [
@@ -3410,7 +3480,11 @@ function buildWeaponArm(
     );
     wingBlade.position.set(side * 0.46, 0.18, -0.06);
     wingBlade.rotation.z = side * -0.38;
-    shoulderPivot.add(pauldron, wingBlade);
+    const glacierDecal = makeHullDecalMesh('glacier_07', 0.42, 0.21);
+    glacierDecal.position.set(side * 0.56, 0.22, 0.02);
+    glacierDecal.rotation.y = side * (Math.PI / 2);
+    glacierDecal.rotation.z = side * -0.28;
+    shoulderPivot.add(pauldron, wingBlade, glacierDecal);
   } else {
     const pauldron = loftHull(
       [
@@ -3434,7 +3508,11 @@ function buildWeaponArm(
     const iffStrip = box(0.68, 0.065, 0.12, m.accent);
     iffStrip.position.set(side * 0.18, 0.1, 0.64);
     iffStrip.rotation.z = side * -0.2;
-    shoulderPivot.add(pauldron, upperWing, iffStrip);
+    const wardenDecal = makeHullDecalMesh('warden_04', 0.48, 0.24);
+    wardenDecal.position.set(side * 0.64, 0.2, 0.02);
+    wardenDecal.rotation.y = side * (Math.PI / 2);
+    wardenDecal.rotation.z = side * -0.2;
+    shoulderPivot.add(pauldron, upperWing, iffStrip, wardenDecal);
   }
 
   // Sculpted armored bicep & chrome hydraulic actuator
@@ -3471,6 +3549,7 @@ function buildWeaponArm(
 
   let muzzle: THREE.Object3D | undefined;
   let rotor: THREE.Object3D | undefined;
+  let barrelMats: THREE.MeshStandardMaterial[] | undefined;
 
   const comp = compId ? getComponent(compId) : undefined;
   const modelFn = comp ? WEAPON_MODELS[componentModelKey(comp.id) ?? ''] : undefined;
@@ -3480,6 +3559,7 @@ function buildWeaponArm(
     forearm.add(weaponGroup);
     muzzle = weaponGroup.getObjectByName('weapon-muzzle');
     rotor = weaponGroup.getObjectByName('weapon-rotor');
+    barrelMats = collectBarrelMaterials(weaponGroup);
   } else {
     // Clean capped hardpoint clamp when socket is stripped
     const cap = box(0.46, 0.38, 0.36, m.hull);
@@ -3509,6 +3589,7 @@ function buildWeaponArm(
     forearm,
     muzzle,
     rotor,
+    barrelMats,
     baseForearmZ,
     restShoulderX,
     restShoulderY,
@@ -3682,6 +3763,8 @@ export function buildMechWithRig(
     shoulderE,
     thrusters,
     hullMats: [m.hull, m.trim, m.dark],
+    visorMat: m.glow,
+    baseVisorIntensity: m.glow.emissiveIntensity,
   };
   root.userData.mechRig = rig;
   return rig;
@@ -3895,6 +3978,39 @@ export function animateMechRig(rig: MechRig, pose: MechPoseInput): void {
     Math.sin(pose.time * 22) * (0.05 + air * 0.08 + ram * 0.1);
   for (const thruster of rig.thrusters) {
     thruster.scale.set(1 + (air + ram) * 0.22, flare, 1 + (air + ram) * 0.22);
+  }
+
+  // Thermal weapon barrel glow: heats from cherry-red to molten orange-gold under sustained fire
+  const applyBarrelHeat = (mats: THREE.MeshStandardMaterial[] | undefined, rawHeat: number | undefined) => {
+    if (!mats?.length) return;
+    const h = Math.max(0, Math.min(1.25, rawHeat ?? 0));
+    if (h <= 0.15) {
+      for (const bm of mats) bm.emissiveIntensity = 0;
+      return;
+    }
+    const t = Math.min(1, (h - 0.15) / 0.85);
+    const r = Math.pow(t, 0.85);
+    const g = Math.pow(t, 2.1) * 0.42;
+    const b = Math.pow(t, 3.6) * 0.08;
+    const intensity = t * 2.2;
+    for (const bm of mats) {
+      bm.emissive.setRGB(r, g, b);
+      bm.emissiveIntensity = intensity;
+    }
+  };
+  applyBarrelHeat(rig.primaryArm.barrelMats, pose.primaryHeat);
+  applyBarrelHeat(rig.secondaryArm.barrelMats, pose.secondaryHeat);
+
+  // Battle-damaged optical visor brownout flicker when hull integrity drops below 35%
+  if (rig.visorMat) {
+    const dmg = Math.max(0, Math.min(1, pose.hullDamage ?? 0));
+    const baseI = rig.baseVisorIntensity ?? 2.2;
+    if (dmg > 0.65) {
+      const glitch = Math.sin(pose.time * 43) * Math.sin(pose.time * 19 + 1.3);
+      rig.visorMat.emissiveIntensity = glitch > 0.52 ? baseI * 0.18 : baseI * (0.85 + 0.35 * Math.abs(glitch));
+    } else {
+      rig.visorMat.emissiveIntensity = baseI;
+    }
   }
 }
 

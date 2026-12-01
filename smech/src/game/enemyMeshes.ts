@@ -5,6 +5,7 @@ import {
   enhanceCurvedSurfaceMaterial,
   buildSmoothOrganicLoft,
 } from './saltlineVisuals';
+import { makeHullDecalMesh } from './mechDecals';
 import type { EnemyKind } from './types';
 
 /**
@@ -328,6 +329,13 @@ export function createTankMesh(
   const mantlet = new THREE.Mesh(createBeveledBox(1.48, 0.74, 0.88, 0.05), dark);
   mantlet.position.set(0, 0.68, 2.05);
   turret.add(ring, turretCarapace, mantlet);
+  for (const side of [-1, 1]) {
+    const tankDecal = makeHullDecalMesh('hostile_hvy', 0.68, 0.34);
+    tankDecal.position.set(side * 1.66, 0.72, -0.35);
+    tankDecal.rotation.y = side * (Math.PI / 2);
+    tankDecal.rotation.z = side * -0.18;
+    turret.add(tankDecal);
+  }
 
   if (variant === 'sniper') {
     // LONGBOW EXCLUSIVE: Twin-Fork Electromagnetic Railgun Accelerator + Laser Mast
@@ -1150,7 +1158,11 @@ export function createZakuMesh(p: Palette): MechMesh {
       const lShield = new THREE.Mesh(createBeveledBox(0.16, 1.48, 0.92, 0.03), hull);
       lShield.position.set(-0.52, -0.14, 0.04);
       lShield.rotation.z = 0.12;
-      arm.add(shoulderBlock, lShield);
+      const zakuDecal = makeHullDecalMesh('zeon_06', 0.56, 0.28);
+      zakuDecal.position.set(-0.61, 0.08, 0.04);
+      zakuDecal.rotation.y = -Math.PI / 2;
+      zakuDecal.rotation.z = 0.12;
+      arm.add(shoulderBlock, lShield, zakuDecal);
     }
 
     const bicep = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.78, 12), hull);
@@ -1333,7 +1345,10 @@ export function createDomMesh(p: Palette): MechMesh {
     forearm.rotation.x = -0.2;
     const domFist = new THREE.Mesh(createBeveledBox(0.32 * s, 0.32 * s, 0.32 * s, 0.03 * s), obsidianChest);
     domFist.position.set(side * 0.12 * s, -1.06 * s, 0.96 * s);
-    arm.add(domShoulder, innerRed, domBicep, domElbow, forearm, domFist);
+    const domDecal = makeHullDecalMesh('zeon_09', 0.48 * s, 0.24 * s);
+    domDecal.position.set(side * 0.46 * s, 0.02 * s, 0.02 * s);
+    domDecal.rotation.y = side * (Math.PI / 2);
+    arm.add(domShoulder, innerRed, domBicep, domElbow, forearm, domFist, domDecal);
 
     if (side === -1) {
       // Massive 360mm Giant Bazooka!
