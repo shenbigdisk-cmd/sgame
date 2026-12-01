@@ -34,6 +34,11 @@ describe('hangar chassis selection', () => {
     expect(container.querySelector('.op-cards')?.classList.contains('has-overflow')).toBe(true);
     expect(container.querySelector('.op-cards')?.getAttribute('tabindex')).toBe('0');
     expect(container.querySelector('.op-more-chassis')?.textContent).toContain('Scroll');
+    expect(container.querySelector('.op-foot')).toBeNull();
+    const toggle = container.querySelector<HTMLButtonElement>('.op-loadout-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(container.querySelector('.op-sockets')?.textContent).toContain('RAIL COIL');
     expect(container.querySelector('.op-sockets')?.textContent).toContain('225 m max');
     expect(container.querySelector('.op-sockets')?.textContent).toContain('VOLT EMP DISRUPTOR');

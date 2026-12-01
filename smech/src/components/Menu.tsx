@@ -547,14 +547,14 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
             </div>
           </>
         )}
-        <footer className="op-foot">
+        {page !== 'Hangar' && <footer className="op-foot">
           <span>
             <i /> IRON COLOSSEUM <b>//</b> OPERATIONS TERMINAL
           </span>
           <span>
             SH-OS <b>/</b> V.2.0
           </span>
-        </footer>
+        </footer>}
       </main>
     </div>
   );

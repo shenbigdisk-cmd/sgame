@@ -2402,13 +2402,13 @@ export class Game {
     if (forgeSec === 's_star_shield') {
       shellMesh.material = this.mats.hyperBazooka ?? this.mats.playerShell;
       shellMesh.scale.set(1.55, 1.55, 1.9);
-      this.weaponFx?.muzzleRing?.(spawnOrigin, vel, over ? 4.4 : 3.2, 0xff4ad8, 0.28);
+      if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, vel, over ? 4.4 : 3.2, 0xff4ad8, 0.28);
     } else if (forgeSec === 's_twin_155') {
       shellMesh.scale.set(1.45, 1.45, 1.75);
-      this.weaponFx?.muzzleRing?.(spawnOrigin, vel, over ? 4.8 : 3.6, 0xffb844, 0.3);
+      if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, vel, over ? 4.8 : 3.6, 0xffb844, 0.3);
     } else {
       shellMesh.scale.set(1.2, 1.2, 1.45);
-      this.weaponFx?.muzzleRing?.(spawnOrigin, vel, over ? 3.8 : 2.7, over ? 0xff7830 : 0xffcc66, 0.24);
+      if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, vel, over ? 3.8 : 2.7, over ? 0xff7830 : 0xffcc66, 0.24);
     }
     if (forgeSec !== 's_star_shield') this.ejectCasing(muzzle, dir, 1.7);
     shellMesh.lookAt(this.tmpA.copy(spawnOrigin).add(vel));
@@ -2490,7 +2490,7 @@ export class Game {
         width: 0.28,
         duration: 0.22,
         style: 'laser',
-        machRings: 2,
+        machRings: this.vehicle === 'gundam' ? 0 : 2,
       });
     } else if (isPrismCoil) {
       if (this.geo.laserSpear) shotMesh.geometry = this.geo.laserSpear;
@@ -2502,7 +2502,7 @@ export class Game {
         width: 0.22,
         duration: 0.18,
         style: 'pulse',
-        machRings: 1,
+        machRings: this.vehicle === 'gundam' ? 0 : 1,
       });
     } else if (coil) {
       if (this.geo.laserSpear) shotMesh.geometry = this.geo.laserSpear;
@@ -2514,7 +2514,7 @@ export class Game {
         width: 0.19,
         duration: 0.16,
         style: 'pulse',
-        machRings: this.primaryShots % 2 === 0 ? 1 : 0,
+        machRings: this.vehicle !== 'gundam' && this.primaryShots % 2 === 0 ? 1 : 0,
       });
     } else if (isBushmaster) {
       shotMesh.material = shot.charged
@@ -2522,7 +2522,7 @@ export class Game {
         : (this.mats.bushmaster ?? this.mats.bullet);
       shotMesh.scale.set(1.05, 1.05, 1.3);
       if (this.primaryShots % 2 === 0) {
-        this.weaponFx?.muzzleRing?.(spawnOrigin, shotDir, 1.35, 0x58ffb4, 0.14);
+        if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, shotDir, 1.35, 0x58ffb4, 0.14);
       }
     } else {
       shotMesh.material = shot.charged
@@ -2532,7 +2532,7 @@ export class Game {
           : this.mats.bullet;
       shotMesh.scale.set(shot.charged ? 1.35 : 0.95, shot.charged ? 1.35 : 0.95, shot.charged ? 1.55 : 1.12);
       if (shot.charged) {
-        this.weaponFx?.muzzleRing?.(spawnOrigin, shotDir, 1.9, 0x7bf0ff, 0.18);
+        if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, shotDir, 1.9, 0x7bf0ff, 0.18);
       }
     }
 
@@ -2598,7 +2598,7 @@ export class Game {
     this.muzzleLight.position.copy(this.muzzleLocal('primary'));
     this.muzzleLight.intensity = over ? 720 : 500;
     this.muzzleFlash(muzzle, dir, over ? 1.7 : 1.2);
-    this.weaponFx?.shockwave?.(this.pos, over ? 7.5 : 5.0, 0xffa544, 0.32);
+    if (this.vehicle !== 'gundam') this.weaponFx?.shockwave?.(this.pos, over ? 7.5 : 5.0, 0xffa544, 0.32);
     this.weaponFx?.scatterWave?.(
       spawnOrigin,
       center,
@@ -2607,7 +2607,7 @@ export class Game {
       c.scatterSpeed * 0.85,
       0.26,
     );
-    this.weaponFx?.muzzleRing?.(spawnOrigin, center, over ? 3.4 : 2.5, 0xff9238, 0.22);
+    if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, center, over ? 3.4 : 2.5, 0xff9238, 0.22);
     this.dust(this.pos, over ? 1.2 : 0.7);
     this.audio.playScatter();
     if (over) {
@@ -2875,7 +2875,7 @@ export class Game {
     if (this.geo.empOrb) pulseMesh.geometry = this.geo.empOrb;
     pulseMesh.material = this.mats.empOrb ?? this.mats.playerRocket;
     pulseMesh.scale.set(1.35, 1.35, 1.35);
-    this.weaponFx?.muzzleRing?.(spawnOrigin, vel, 2.2, 0x58f6ff, 0.22);
+    if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, vel, 2.2, 0x58f6ff, 0.22);
     this.secCd = c.empReload * this.stats.reloadMul;
     this.secCdMax = this.secCd;
     this.armRecoil[1] = 0.55;
@@ -3393,7 +3393,7 @@ export class Game {
     const endpoint = origin.clone().addScaledVector(dir, distance);
     const damage = 115 * this.stats.railDmgMul;
     this.weaponFx.beam(muzzle, endpoint, 0x63dfff, 0.105, 0.46, true);
-    this.weaponFx?.muzzleRing?.(muzzle, dir, 4.2, 0x7ef2ff, 0.34);
+    if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(muzzle, dir, 4.2, 0x7ef2ff, 0.34);
     this.weaponFx?.empDome?.(endpoint, 5.2, 0x63dfff, 0.38);
     this.elementBurst(endpoint, 'electric', 24);
     this.flashLight(endpoint, 120);
@@ -3675,7 +3675,7 @@ export class Game {
     this.spawnProjectile('player', 'rocket', muzzle, vel, dmg, 6 * this.stats.splashMul * (1 + this.stats.surge * 0.4), 0, 6, assist ? homingMul * this.aimAssist : 0, assist);
     const last = this.projectiles[this.projectiles.length - 1];
     (last.mesh as THREE.Mesh).material = this.mats.playerRocket;
-    this.weaponFx?.muzzleRing?.(muzzle, vel, 1.65, 0x8ae8ff, 0.2);
+    if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(muzzle, vel, 1.65, 0x8ae8ff, 0.2);
     this.muzzleFlash(muzzle, dir, 0.5);
     this.audio.playMissile(side * 0.22);
     this.makeNoise(90);

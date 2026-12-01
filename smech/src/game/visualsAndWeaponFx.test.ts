@@ -232,19 +232,16 @@ describe('pooled custom-shader WeaponEffects & distinct weapon signatures', () =
       style: 'laser',
     });
 
-    // 2. Hyper Bazooka secondary fires with a magenta muzzle shock-halo ring
+    // 2. Gundam's secondary keeps its shot but does not obscure the view with a ring.
+    expect(weaponFx.laserLance.mock.calls[0][2].machRings).toBe(0);
     engine.fireCannon();
-    expect(weaponFx.muzzleRing).toHaveBeenCalledWith(
-      expect.any(THREE.Vector3),
-      expect.any(THREE.Vector3),
-      expect.any(Number),
-      0xff4ad8,
-      expect.any(Number),
-    );
+    expect(weaponFx.muzzleRing).not.toHaveBeenCalled();
 
     // 3. Scatter fires a sweeping plasma crescent wave + 6 magma darts
     engine.fireScatter();
     expect(weaponFx.scatterWave).toHaveBeenCalledTimes(1);
+    expect(weaponFx.muzzleRing).not.toHaveBeenCalled();
+    expect(weaponFx.shockwave).not.toHaveBeenCalled();
 
     // 4. EMP launches an ion orb and detonates an electric Fresnel dome on impact
     engine.fireEmp();

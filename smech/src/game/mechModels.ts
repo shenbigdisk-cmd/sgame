@@ -1112,6 +1112,7 @@ const WEAPON_MODELS: Record<string, ModelBuilder> = {
     rearCap.rotation.x = Math.PI / 2;
     rearCap.position.set(0, 0.08, -0.78);
     const grip = box(0.14, 0.46, 0.22, darkM);
+    grip.name = 'beam-rifle-grip';
     grip.position.set(0, -0.36, -0.06);
     grip.rotation.x = 0.24;
     const foreGrip = box(0.12, 0.4, 0.16, darkM);
@@ -1169,6 +1170,7 @@ const WEAPON_MODELS: Record<string, ModelBuilder> = {
 
     // Clean inner shield grip handle & recessed low-profile shield muzzle port
     const gripBar = box(0.36, 0.14, 0.22, darkM);
+    gripBar.name = 'shield-forearm-mount';
     gripBar.position.set(0.22, 0, 0.06);
 
     // Iconic elongated hexagonal Federation Tower Kite Shield (mounted on outer left forearm)
@@ -1233,7 +1235,7 @@ const WEAPON_MODELS: Record<string, ModelBuilder> = {
     shieldRig.add(shieldDecal);
 
     g.add(gripBar, shieldRig);
-    tagMuzzle(g, 0.38, -0.04, 1.78);
+    tagMuzzle(g, 0.38, -0.04, 2.4);
     return g;
   },
 
@@ -3379,28 +3381,41 @@ function buildWeaponArm(
     const wristCuff = box(0.36, 0.32, 0.16, handM);
     wristCuff.position.set(0, -0.02, 0.5);
 
-    // Sculpted dark-grey Mobile Suit manipulator hand (palm + thumb + curled fingers)
-    const palm = box(0.26, 0.28, 0.3, handM);
-    palm.position.set(0, -0.04, 0.72);
-    const fingers = box(0.24, 0.22, 0.22, handM);
-    fingers.position.set(0, -0.1, 0.88);
-    const thumb = box(0.1, 0.12, 0.24, handM);
-    thumb.position.set(-side * 0.15, 0.08, 0.78);
-    thumb.rotation.y = side * 0.25;
-    forearm.add(forearmShell, wristCuff, palm, fingers, thumb);
+    // RX-78 weapon hands: a palm behind the handle, separate curled knuckles,
+    // and a thumb opposing them instead of a solid block through the weapon.
+    const palm = box(0.20, 0.27, 0.24, handM);
+    palm.name = 'gundam-hand-palm';
+    palm.position.set(-side * 0.15, -0.08, 0.70);
+    forearm.add(forearmShell, wristCuff, palm);
+    for (let i = 0; i < 4; i++) {
+      const finger = box(0.23, 0.052, 0.085, handM);
+      finger.name = `gundam-grip-finger-${i}`;
+      finger.position.set(0, 0.025 - i * 0.072, 0.78);
+      forearm.add(finger);
+    }
+    const thumb = box(0.13, 0.11, 0.15, handM);
+    thumb.name = 'gundam-grip-thumb';
+    thumb.position.set(side * 0.12, 0.02, 0.68);
+    thumb.rotation.z = -side * 0.3;
+    forearm.add(thumb);
 
     let muzzle: THREE.Object3D | undefined;
     let rotor: THREE.Object3D | undefined;
     let barrelMats: THREE.MeshStandardMaterial[] | undefined;
 
     const comp = compId ? getComponent(compId) : undefined;
-    const modelFn = comp ? WEAPON_MODELS[componentModelKey(comp.id) ?? ''] : undefined;
+    const modelKey = comp ? componentModelKey(comp.id) : undefined;
+    const modelFn = modelKey ? WEAPON_MODELS[modelKey] : undefined;
     if (modelFn) {
       const weaponGroup = modelFn(p);
-      weaponGroup.position.set(0, 0.04, 0.78);
-      if (isRifleArm) {
-        // Angle rifle wrist subtly down-forward in classic Katoki box-art pose while keeping muzzle forward!
-        weaponGroup.rotation.x = 0.18;
+      if (modelKey === 'beam_rifle') {
+        // The pistol grip runs through the curled hand, with the barrel forward.
+        weaponGroup.position.set(0, 0.30, 0.78);
+      } else if (modelKey === 'star_shield') {
+        // Shield is pegged to the outside of the left forearm, not the fingertips.
+        weaponGroup.position.set(0.05, 0, 0.05);
+      } else {
+        weaponGroup.position.set(0, 0.04, 0.78);
       }
       forearm.add(weaponGroup);
       muzzle = weaponGroup.getObjectByName('weapon-muzzle');

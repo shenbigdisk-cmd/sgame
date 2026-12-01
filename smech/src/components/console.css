@@ -1627,3 +1627,31 @@
   .op-threat-stage { height: 240px; }
   .op-threat-caption span { display: none; }
 }
+
+/* Compact first-screen hangar: keep launch and chassis controls in view while
+   leaving detailed loadout and paint available on demand. Never clip overflow. */
+.is-hangar .op-hero.is-live-bay { height: clamp(190px, 25vh, 245px); }
+.is-hangar .op-path { height: 24px; }
+.is-hangar .op-deck { margin-top: 9px; gap: 6px 14px; }
+.is-hangar .op-heading { min-height: 26px; margin-bottom: 4px; }
+.is-hangar .op-thumb { height: clamp(48px, 8vh, 72px); }
+.is-hangar .op-card-label { padding: 5px 7px; }
+.is-hangar .op-cards { scrollbar-width: none; }
+.is-hangar .op-cards::-webkit-scrollbar { display: none; }
+.is-hangar .op-loadout-toggle { display: block; color: var(--lime); font: 10px var(--mono); text-transform: uppercase; white-space: nowrap; }
+.is-hangar .op-loadout:not(.is-expanded) .op-loadout-content,
+.is-hangar .op-loadout:not(.is-expanded) .op-link { display: none; }
+.is-hangar .op-loadout:not(.is-expanded) .op-heading { margin-bottom: 0; }
+.is-hangar .op-recon { height: 48px; }
+.is-hangar .op-deploy-inner { padding: 7px 12px 9px; }
+.is-hangar .op-seed, .is-hangar .op-modes { margin-bottom: 6px; }
+.is-hangar .op-launch { height: 36px; }
+@media (min-width: 1001px) {
+  .is-hangar .op-cards.has-overflow .op-card { flex-basis: calc((100% - 60px) / 6); max-width: calc((100% - 60px) / 6); }
+}
+@media (max-width: 760px) {
+  .is-hangar .op-hero.is-live-bay { height: clamp(150px, 22vh, 190px); }
+  .is-hangar .op-deck { gap: 6px; margin-top: 7px; }
+  .is-hangar .op-hero-copy p { display: none; }
+  .is-hangar .op-recon { height: 42px; }
+}

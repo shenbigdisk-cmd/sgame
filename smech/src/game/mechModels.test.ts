@@ -95,6 +95,21 @@ describe('factory floor models', () => {
     }
   });
 
+  it('aligns the RX-78 rifle grip with its hand and mounts the shield on the forearm', () => {
+    const preset = PRESETS.find((p) => p.frame === 'gundam')!;
+    const rig = buildMechWithRig(preset.equipped);
+    rig.root.updateMatrixWorld(true);
+    const rifleGrip = rig.primaryArm.forearm.getObjectByName('beam-rifle-grip')!;
+    const palm = rig.primaryArm.forearm.getObjectByName('gundam-hand-palm')!;
+    const finger = rig.primaryArm.forearm.getObjectByName('gundam-grip-finger-1')!;
+    const mount = rig.secondaryArm.forearm.getObjectByName('shield-forearm-mount')!;
+    expect(rifleGrip).toBeDefined();
+    expect(finger).toBeDefined();
+    expect(rifleGrip.getWorldPosition(new THREE.Vector3()).distanceTo(palm.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.3);
+    expect(mount.getWorldPosition(new THREE.Vector3()).distanceTo(rig.secondaryArm.forearm.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.5);
+    disposeMech(rig.root);
+  });
+
   it('animates waist turret twist, arm pitch, recoil, rotary barrels, and bipedal knees', () => {
     const rig = buildMechWithRig(STARTER_EQUIPPED);
     expect(rig.primaryArm.rotor).toBeDefined();
