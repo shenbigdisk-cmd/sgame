@@ -74,6 +74,13 @@ type Harness = {
   impact: (p: TestProjectile, enemy: TestEnemy | null, player: boolean) => void;
   spawnProjectile: (owner: 'player', kind: 'bullet', pos: THREE.Vector3, vel: THREE.Vector3, damage: number, splash: number, gravity: number, life: number, homing: number) => void;
   settings: Settings;
+  pos: THREE.Vector3;
+  thirdPerson?: boolean;
+  zoom?: boolean;
+  camDistSmooth?: number;
+  lastManualLookTime?: number;
+  mouse?: { left: boolean; right: boolean };
+  padFire?: { primary: boolean; secondary: boolean };
   turretYaw: number;
   pitch: number;
   alive: boolean;
@@ -113,7 +120,7 @@ function harness(cfg = buildConfig(STARTER_EQUIPPED)): Harness {
     shellDrop: 0, cannonCd: 0, secCd: 0, secCdMax: 0, time: 1, alive: true,
     muzzleFlash: vi.fn(), makeNoise: vi.fn(), sparks: vi.fn(), dust: vi.fn(), elementBurst: vi.fn(), addFeed: vi.fn(),
     audio: { playMG: vi.fn(), playCannon: vi.fn(), playScatter: vi.fn(), playEmp: vi.fn(), playFlame: vi.fn(), playCryo: vi.fn(), playArc: vi.fn(), playReady: vi.fn(), playDry: vi.fn() },
-    fire: { emit: vi.fn() }, smoke: { emit: vi.fn() }, weaponFx: { beam: vi.fn(), shockwave: vi.fn() },
+    fire: { emit: vi.fn() }, smoke: { emit: vi.fn() }, weaponFx: { beam: vi.fn(), shockwave: vi.fn(), ejectCasing: vi.fn() },
     hasLOS: () => true, traceCover: vi.fn((_origin, _dir, range: number) => range),
     damageEnemy: vi.fn((e: TestEnemy, damage: number) => { e.hp -= damage; }), beamHit: vi.fn(), enemyShoot: vi.fn(),
     panFor: () => 0,
@@ -309,5 +316,69 @@ describe('Volt EMP in the real simulation', () => {
     game.pitch = 0;
     game.updatePitchAssist(0.1);
     expect(game.pitch).toBe(0);
+  });
+
+  it('solves exact 3rd-person (V mode) pitch, yaw magnetism, full beam reach, and off-center FCS shot convergence', () => {
+    const game = harness(buildConfig({ ...STARTER_EQUIPPED, secondary: 's_flame' }));
+    game.controls = 'arcade';
+    game.thirdPerson = true;
+    game.zoom = false;
+    game.camDistSmooth = Math.hypot(16.4, 3.85);
+    game.lastManualLookTime = -99;
+    game.mouse = { left: true, right: false };
+    game.padFire = { primary: false, secondary: false };
+    game.pos.set(0, 0, 0);
+    game.turretYaw = 0;
+    game.pitch = 0;
+
+    // 1. Mid/long-range enemy at 80m ahead on flat ground (y = 0, center y ≈ 1.04)
+    const distant = enemy(0);
+    distant.pos.set(4.5, 0, 80);
+    game.enemies = [distant];
+
+    // Run several FCS ticks so 3rd-person pitch + yaw magnetism converge
+    for (let i = 0; i < 20; i++) game.updatePitchAssist(0.05);
+
+    // Yaw gently pulled right (+X) toward x = 4.5, z = 80
+    expect(game.turretYaw).toBeGreaterThan(0.02);
+    expect(game.turretYaw).toBeLessThan(0.08);
+
+    // Verify the resulting 3rd-person camera ray actually passes right through distant enemy's chest (~1.04m), NOT underground!
+    const p = game.pitch;
+    const camY = game.cfg.camHeight + 3.45 + 3.85 - 16.4 * Math.sin(p);
+    const camZ = -16.4 * Math.cos(p);
+    const lookY = game.cfg.camHeight + 1.15 + 58 * Math.sin(p);
+    const lookZ = 58 * Math.cos(p);
+    const slope = (lookY - camY) / (lookZ - camZ);
+    const rayHeightAt80m = camY + slope * (80 - camZ);
+    expect(rayHeightAt80m).toBeGreaterThan(0.6);
+    expect(rayHeightAt80m).toBeLessThan(1.5);
+
+    // 2. Flamethrower (30m range) in 3rd-person still reaches an enemy 26m ahead of the mech
+    // even when the chase camera sits 16.4m behind the mech (42.4m from enemy)!
+    game.turretYaw = 0;
+    game.camera.position.set(0, 11.8, -16.4);
+    game.camera.lookAt(0, 1.2, 26);
+    game.camera.updateMatrixWorld(true);
+    const midTarget = enemy(0);
+    midTarget.pos.set(0, 0, 26);
+    game.enemies = [midTarget];
+    game.fireBeam('flame');
+    expect(game.beamHit).toHaveBeenCalledWith(midTarget, expect.any(Number));
+
+    // 3. Off-center enemy inside the 3rd-person FCS ring converges bullets directly onto target instead of into the dirt
+    const flanker = enemy(0);
+    flanker.pos.set(2.4, 0, 30);
+    flanker.radius = 1.6;
+    game.enemies = [flanker];
+    game.camera.position.set(0, 11.8, -16.4);
+    game.camera.lookAt(0, 1.0, 30);
+    game.camera.updateMatrixWorld(true);
+    game.firePrimaryBullets();
+    const shot = game.projectiles[0];
+    expect(shot.homingTarget).toBe(flanker);
+    expect(shot.homing).toBeGreaterThan(3.0);
+    // Bullet velocity aims toward positive X where flanker stands (x = 2.4)
+    expect(shot.vel.x).toBeGreaterThan(5);
   });
 });

@@ -350,12 +350,13 @@ describe('frame helpers', () => {
   it('reads the frame off the equipped slot', () => {
     expect(frameOf({ frame: 'f_pyre' })).toBe('pyre');
     expect(frameOf({ frame: 'f_glacier' })).toBe('glacier');
+    expect(frameOf({ frame: 'f_gundam' })).toBe('gundam');
     expect(frameOf({})).toBe('warden');
   });
 
   it('carries a difficulty weight per frame', () => {
-    const weights = (['f_warden', 'f_pyre', 'f_glacier'] as const).map((f) => stepWeightOf({ frame: f }));
-    expect(new Set(weights).size).toBe(3);
+    const weights = (['f_warden', 'f_pyre', 'f_glacier', 'f_gundam'] as const).map((f) => stepWeightOf({ frame: f }));
+    expect(new Set(weights).size).toBe(4);
     for (const w of weights) expect(w).toBeGreaterThan(0);
   });
 });

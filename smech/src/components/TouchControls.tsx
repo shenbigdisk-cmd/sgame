@@ -70,6 +70,7 @@ function TouchSurface({ game, accent }: Omit<Props, 'enabled'>) {
       fire.current = { primary: false, secondary: false };
       game?.setPadFire(false, false);
       game?.setPadMove(0, 0);
+      game?.setMobilityHold?.(false);
       if (hideStick) setStick((s) => (s.active ? { ...s, active: false, dx: 0, dy: 0 } : s));
     },
     [game],
@@ -218,6 +219,30 @@ function TouchSurface({ game, accent }: Omit<Props, 'enabled'>) {
         onPointerCancel={endStick}
         onLostPointerCapture={endStick}
       />
+
+      <button
+        type="button"
+        aria-label="Boost, jump-jets, or siege ram"
+        className="absolute right-4 bottom-40 z-20 flex h-12 w-16 items-center justify-center rounded border text-[10px] font-bold tracking-widest text-white select-none"
+        style={{
+          borderColor: `${accent}aa`,
+          background: 'rgba(8, 20, 26, 0.72)',
+          boxShadow: `0 0 14px ${accent}44`,
+        }}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          game?.setMobilityHold?.(true);
+        }}
+        onPointerUp={(e) => {
+          e.stopPropagation();
+          game?.setMobilityHold?.(false);
+        }}
+        onPointerCancel={() => game?.setMobilityHold?.(false)}
+        onLostPointerCapture={() => game?.setMobilityHold?.(false)}
+      >
+        THRUST
+      </button>
 
       {stick.active && (
         <div

@@ -14,10 +14,12 @@ import {
   loadBlueprint,
   loadGarage,
   renameMech,
+  repaintMech,
   saveBlueprint,
   saveGarage,
   selectMech,
   unequipSlot,
+  buildNewMech,
   type GarageState,
 } from './garage';
 import { buildConfig, getComponent, PRESETS, STARTER_COMPONENTS, STARTER_EQUIPPED } from './forge';
@@ -234,22 +236,25 @@ describe('custom mech construction and sales', () => {
     }
   });
 
-  it('lists custom mechs at the start, followed by the 3 fixed prebuilt mechs', async () => {
+  it('lists custom mechs at the start, followed by the 4 fixed prebuilt mechs', async () => {
     const { getAllMechs, buildNewMech } = await import('./garage');
     let garage = loadGarage();
     garage = grantCredits(garage, 5000);
 
     const initialMechs = getAllMechs(garage);
-    expect(initialMechs).toHaveLength(3);
+    expect(initialMechs).toHaveLength(6);
     expect(initialMechs[0].id).toBe('prebuilt:warden');
     expect(initialMechs[1].id).toBe('prebuilt:pyre');
     expect(initialMechs[2].id).toBe('prebuilt:glacier');
+    expect(initialMechs[3].id).toBe('prebuilt:gundam');
+    expect(initialMechs[4].id).toBe('prebuilt:type61');
+    expect(initialMechs[5].id).toBe('prebuilt:stryker');
 
     const buildRes = buildNewMech(garage, 'TITAN X', garage.equipped);
     expect(buildRes.ok).toBe(true);
 
     const updatedMechs = getAllMechs(buildRes.state);
-    expect(updatedMechs).toHaveLength(4);
+    expect(updatedMechs).toHaveLength(7);
     // Custom mech must be at the start
     expect(updatedMechs[0].name).toBe('TITAN X');
     expect(updatedMechs[0].isPrebuilt).toBeFalsy();
@@ -257,6 +262,9 @@ describe('custom mech construction and sales', () => {
     expect(updatedMechs[1].id).toBe('prebuilt:warden');
     expect(updatedMechs[2].id).toBe('prebuilt:pyre');
     expect(updatedMechs[3].id).toBe('prebuilt:glacier');
+    expect(updatedMechs[4].id).toBe('prebuilt:gundam');
+    expect(updatedMechs[5].id).toBe('prebuilt:type61');
+    expect(updatedMechs[6].id).toBe('prebuilt:stryker');
   });
 
   it('consumes credits when building a mech and adds it to collection', async () => {
@@ -373,5 +381,27 @@ describe('Pyre orbital factory upgrade', () => {
     const restored = loadGarage();
     expect(restored.equipped.specialQ).toBeUndefined();
     expect(restored.equipped.specialE).toBe('x_orbital');
+  });
+
+  it('persists custom and prebuilt hull paint liveries across mech switches and reloads', () => {
+    const start: GarageState = { ...DEFAULT_GARAGE, credits: 8000 };
+    const built = buildNewMech(start, 'CRIMSON LANCE', { ...STARTER_EQUIPPED }, 'crimson');
+    expect(built.ok).toBe(true);
+    expect(built.state.paint).toBe('crimson');
+    expect(built.mech?.paint).toBe('crimson');
+
+    // Switch to prebuilt Pyre, paint it Obsidian, switch back to custom, and reload
+    let state = selectMech(built.state, 'prebuilt:pyre');
+    expect(state.paint).toBeUndefined();
+    state = repaintMech(state, 'obsidian');
+    expect(state.paint).toBe('obsidian');
+
+    state = selectMech(state, built.mech!.id);
+    expect(state.paint).toBe('crimson');
+
+    const reloaded = loadGarage();
+    expect(reloaded.paint).toBe('crimson');
+    const pyreReloaded = selectMech(reloaded, 'prebuilt:pyre');
+    expect(pyreReloaded.paint).toBe('obsidian');
   });
 });

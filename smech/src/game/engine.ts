@@ -1,11 +1,12 @@
 import { aimOnHostile, sightSlope } from './aimRing';
-import { buildMech, disposeMech } from './mechModels';
+import { animateMechRig, buildMechWithRig, disposeMech, type MechPaintId, type MechRig } from './mechModels';
 import { DriveRecovery } from './driveRecovery';
 import { makeHardpoint, poseHardpoint } from './cockpitArms';
 import { moveHull } from './hullMotion';
+import { MobilityController, mobilityLabel, type MobilityStepResult } from './mobility';
 import { Ordnance, RACK_CAPACITIES } from './ordnance';
 import { ORBITAL, orbitalDamage, orbitalOffset, orbitalRadius } from './orbital';
-import { reserveRecharge } from './forge';
+import { PRESETS, STARTER_EQUIPPED, reserveRecharge, type ComponentSlot } from './forge';
 import { makeSupplyCrate } from './supplyMesh';
 import { SUPPLIES } from './supplies';
 import { createSentryTurret, disposeSentryTurret } from './sentryTurret';
@@ -27,6 +28,12 @@ import {
   AGX_GRADE_SHADER,
   generateEnvironmentMap,
   AmbientDustVolume,
+  SectorWeatherSystem,
+  weatherPresetForTheme,
+  createBeveledBox,
+  createHexShieldMaterial,
+  createMoltenWreckMaterial,
+  enhanceCurvedSurfaceMaterial,
   type SaltlineSkyController,
 } from './saltlineVisuals';
 import type { AudioManager } from './audio';
@@ -34,7 +41,7 @@ import type { ControlMode, DropKind, EnemyKind, GameStats, HudState, HudWeapon, 
 import { defaultStats, offerName, rollOffer, weaponUpgradeInfo, type PlayerStats } from './upgrades';
 import { VEHICLES, WEAPON_INFO, socketForWeapon, type VehicleConfig } from './vehicles';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
-import { createBar, createSkimmerMesh, createMechMesh, createSapperMesh, createTankMesh, setShadows, type Palette, type MechMesh, type SapperMesh, type TankMesh } from './enemyMeshes';
+import { createBar, createEnemyMesh, createTankMesh, setShadows, type Palette, type MechMesh } from './enemyMeshes';
 import { Floaters } from './floaters';
 import { aimAssist, cooldownReadiness, secondaryReadiness, triggerReadiness } from './readiness';
 import { ParticleSystem } from './particles';
@@ -93,10 +100,21 @@ const ENEMIES: Record<EnemyKind, EnemyConfig> = {
   mech: { name: 'Hound Walker', hp: 48, speed: 13, turnRate: 2.2, aimRate: 2.8, radius: 2.4, height: 5.0, preferredRange: 42, fireRange: 115, cooldown: 2.4, burstCount: 6, burstInterval: 0.11, score: 150 },
   heavy: { name: 'Goliath', hp: 240, speed: 5.5, turnRate: 0.7, aimRate: 1.1, radius: 4.6, height: 8.5, preferredRange: 85, fireRange: 175, cooldown: 4.6, burstCount: 2, burstInterval: 0.35, score: 400 },
   sniper: { name: 'Longbow', hp: 55, speed: 7.5, turnRate: 1.1, aimRate: 1.4, radius: 3.2, height: 3.0, preferredRange: 150, fireRange: 240, cooldown: 5.5, burstCount: 1, burstInterval: 0, score: 250 },
+  zaku: { name: 'MS-06 Zaku II', hp: 64, speed: 12.5, turnRate: 2.3, aimRate: 2.7, radius: 2.6, height: 5.5, preferredRange: 48, fireRange: 125, cooldown: 2.5, burstCount: 5, burstInterval: 0.11, score: 175 },
+  dom: { name: 'MS-09 Rick Dom', hp: 145, speed: 15.5, turnRate: 1.9, aimRate: 2.1, radius: 3.2, height: 6.0, preferredRange: 62, fireRange: 155, cooldown: 3.6, burstCount: 1, burstInterval: 0, score: 260 },
+  mammoth: { name: 'Type-61 Behemoth', hp: 195, speed: 6.4, turnRate: 0.75, aimRate: 1.25, radius: 3.9, height: 3.6, preferredRange: 72, fireRange: 170, cooldown: 4.1, burstCount: 2, burstInterval: 0.22, score: 310 },
+  apc: { name: 'BTR-9 Outrider', hp: 58, speed: 18.5, turnRate: 2.6, aimRate: 2.7, radius: 2.9, height: 3.1, preferredRange: 52, fireRange: 135, cooldown: 2.6, burstCount: 5, burstInterval: 0.1, score: 165 },
+  mlrs: { name: 'M270 Hailstorm', hp: 92, speed: 7.2, turnRate: 0.95, aimRate: 1.4, radius: 3.4, height: 3.4, preferredRange: 110, fireRange: 195, cooldown: 5.2, burstCount: 3, burstInterval: 0.26, score: 285 },
 };
 const BOSS_NAME = 'WARLORD';
 /** Seconds of celebration between clearing a stage and the reward draft. */
 const STAGE_CLEAR_DELAY = 2.8;
+/** Shared 3rd-person chase camera geometry (kept in exact sync with FCS pitch solver). */
+const TP_CAM_BACK = 16.4;
+const TP_ANCHOR_UP = 3.45;
+const TP_CAM_UP = 3.85;
+const TP_LOOK_UP = 1.15;
+const TP_LOOK_FWD = 58;
 const DROP_WEIGHTS: [DropKind, number][] = [
   ['repair', 30], ['shield', 17], ['overcharge', 16], ['rapid', 13], ['emp', 9], ['score', 7], ['coins', 22], ['aegis', 9],
 ];
@@ -111,6 +129,11 @@ const PALETTES: Record<EnemyKind | 'wreck', Palette> = {
   bastion: { hull: 0x967329, dark: 0x363229, glow: 0xffd547, glowIntensity: 2.8 },
   mender: { hull: 0x568879, dark: 0x253934, glow: 0x61ffcf, glowIntensity: 3 },
   sapper: { hull: 0x59351f, dark: 0x241812, glow: 0xffa02e, glowIntensity: 3.4 },
+  zaku: { hull: 0x5c7646, dark: 0x222a20, glow: 0xff2e88, glowIntensity: 3.5 },
+  dom: { hull: 0x624885, dark: 0x1c1926, glow: 0xff3898, glowIntensity: 3.5 },
+  mammoth: { hull: 0x6d6850, dark: 0x23241f, glow: 0xff9b28, glowIntensity: 3.0 },
+  apc: { hull: 0x4b5f6a, dark: 0x1d252b, glow: 0x44f0d2, glowIntensity: 3.0 },
+  mlrs: { hull: 0x7a5c3e, dark: 0x241e19, glow: 0xff4632, glowIntensity: 3.2 },
   wreck: { hull: 0x2b2623, dark: 0x1a1816, glow: 0x111111, glowIntensity: 0 },
 };
 const BOSS_PALETTE: Palette = { hull: 0x5a1f2a, dark: 0x1a1013, glow: 0xff2d55, glowIntensity: 4 };
@@ -197,6 +220,8 @@ interface Enemy {
   blindFire: boolean;
   losTimer: number;
   lostTimer: number;
+  vx?: number;
+  vz?: number;
   /** last known / suspected player position */
   searchPos: THREE.Vector3;
   intelTimer: number;
@@ -244,6 +269,7 @@ interface Wreck {
   pos: THREE.Vector3;
   life: number;
   smokeTimer: number;
+  material: THREE.MeshStandardMaterial;
 }
 
 interface Crater {
@@ -289,6 +315,10 @@ export interface GameOptions {
   mechName?: string;
   /** the built mech configuration; defaults to the stock chassis */
   config?: VehicleConfig;
+  /** equipped Forge component map used to assemble the 3D mech rig */
+  equipped?: Partial<Record<ComponentSlot, string>>;
+  /** hull paint / livery selected in the Forge or Hangar */
+  paint?: MechPaintId;
   /** enemy difficulty weight carried by the equipped frame */
   stepWeight?: number;
   controls?: ControlMode;
@@ -337,6 +367,11 @@ export class Game {
   private zoom = false;
   private thirdPerson = false;
   private playerMech!: THREE.Group;
+  private playerMechRig?: MechRig;
+  private mechMoveBlend = 0;
+  private camDistSmooth = 16.8;
+  private lastManualLookTime = -99;
+  private fcsLockedEnemy: Enemy | null = null;
   private mechMuzzlePrimary!: THREE.Object3D;
   private mechMuzzleSecondary!: THREE.Object3D;
   private mechMuzzleUtility!: THREE.Object3D;
@@ -410,8 +445,13 @@ export class Game {
   private bloom!: UnrealBloomPass;
   private saltlineSky?: SaltlineSkyController;
   private ambientDust?: AmbientDustVolume;
+  private weather?: SectorWeatherSystem;
+  private damageFxTimer = 0;
   private agxPass?: ShaderPass;
-  private shieldMesh!: THREE.Mesh;
+  private shieldMesh!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  private thrusterLight!: THREE.PointLight;
+  private environmentTarget?: THREE.WebGLRenderTarget;
+  private softwareRenderer = false;
   private fireSpots: THREE.Vector3[] = [];
   private fireLights: THREE.PointLight[] = [];
   private fireTimer = 0;
@@ -457,6 +497,12 @@ export class Game {
   private recoil = 0;
   private armRecoil = [0, 0];
   private armRecoilVel = [0, 0];
+  private shoulderRecoil = [0, 0];
+  private thrusterFxTimer = 0;
+  private mobility!: MobilityController;
+  private mobilityState: MobilityStepResult | null = null;
+  private padMobility = false;
+  private spaceQueued = false;
   private recoilPitch = 0;
   private shake = 0;
   private landDip = 0;
@@ -538,26 +584,68 @@ export class Game {
   private weapon = new THREE.Group();
   private arms: ReturnType<typeof makeHardpoint>[] = [];
 
-  private geo = {
-    shell: new THREE.SphereGeometry(0.3, 8, 8),
-    bullet: new THREE.BoxGeometry(0.14, 0.14, 2.0),
-    rocket: new THREE.CylinderGeometry(0.22, 0.34, 1.9, 8),
-    pickup: new THREE.BoxGeometry(1.4, 1.4, 1.4),
-    cross1: new THREE.BoxGeometry(0.9, 0.25, 1.5),
-    cross2: new THREE.BoxGeometry(0.25, 0.9, 1.5),
-    ring: new THREE.RingGeometry(1.6, 2.0, 24),
-    crater: new THREE.CircleGeometry(1, 14),
-  };
+  private geo = (() => {
+    const bullet = new THREE.CylinderGeometry(0.035, 0.13, 4.6, 12);
+    bullet.rotateX(Math.PI * 0.5);
+    bullet.userData.shared = true;
+
+    const laserSpear = new THREE.CylinderGeometry(0.045, 0.15, 11.5, 14);
+    laserSpear.rotateX(Math.PI * 0.5);
+    laserSpear.userData.shared = true;
+
+    const shell = new THREE.SphereGeometry(0.38, 16, 12);
+    shell.scale(0.88, 0.88, 1.85);
+    shell.userData.shared = true;
+
+    const rocket = new THREE.CapsuleGeometry(0.22, 1.45, 8, 14);
+    rocket.rotateX(Math.PI * 0.5);
+    rocket.userData.shared = true;
+
+    const empOrb = new THREE.SphereGeometry(0.46, 18, 14);
+    empOrb.userData.shared = true;
+
+    const ring = new THREE.RingGeometry(1.6, 2.0, 32);
+    ring.userData.shared = true;
+
+    const crater = new THREE.CircleGeometry(1, 22);
+    crater.userData.shared = true;
+
+    return {
+      shell,
+      bullet,
+      laserSpear,
+      rocket,
+      empOrb,
+      pickup: createBeveledBox(1.4, 1.4, 1.4, 0.34),
+      cross1: createBeveledBox(0.9, 0.25, 1.5, 0.08),
+      cross2: createBeveledBox(0.25, 0.9, 1.5, 0.08),
+      ring,
+      crater,
+    };
+  })();
   private mats = {
-    playerShell: new THREE.MeshBasicMaterial({ color: 0xffe0a0 }),
-    enemyShell: new THREE.MeshBasicMaterial({ color: 0xff7040 }),
-    bullet: new THREE.MeshBasicMaterial({ color: 0xffd060 }),
-    enemyBullet: new THREE.MeshBasicMaterial({ color: 0xff5030 }),
-    rocket: new THREE.MeshBasicMaterial({ color: 0xff9040 }),
-    playerRocket: new THREE.MeshBasicMaterial({ color: 0x9fe8ff }),
-    sniperShell: new THREE.MeshBasicMaterial({ color: 0x7dffb0 }),
+    playerShell: new THREE.MeshBasicMaterial({ color: 0xffe49c, toneMapped: false }),
+    enemyShell: new THREE.MeshBasicMaterial({ color: 0xff6834, toneMapped: false }),
+    bullet: new THREE.MeshBasicMaterial({ color: 0xffd668, toneMapped: false }),
+    enemyBullet: new THREE.MeshBasicMaterial({ color: 0xff4628, toneMapped: false }),
+    rocket: new THREE.MeshBasicMaterial({ color: 0xff8c38, toneMapped: false }),
+    playerRocket: new THREE.MeshBasicMaterial({ color: 0x9fe8ff, toneMapped: false }),
+    sniperShell: new THREE.MeshBasicMaterial({ color: 0x52ff98, toneMapped: false }),
+    megaBeam: new THREE.MeshBasicMaterial({ color: 0xff4ad0, toneMapped: false }),
+    prismLaser: new THREE.MeshBasicMaterial({ color: 0xc26eff, toneMapped: false }),
+    coilLaser: new THREE.MeshBasicMaterial({ color: 0x62f4ff, toneMapped: false }),
+    bushmaster: new THREE.MeshBasicMaterial({ color: 0x58ffb4, toneMapped: false }),
+    vulcan: new THREE.MeshBasicMaterial({ color: 0xff9238, toneMapped: false }),
+    hyperBazooka: new THREE.MeshBasicMaterial({ color: 0xff62d8, toneMapped: false }),
+    scatterDart: new THREE.MeshBasicMaterial({ color: 0xff7e28, toneMapped: false }),
+    empOrb: new THREE.MeshBasicMaterial({ color: 0x58f6ff, toneMapped: false }),
+    enemyPlasmaPink: new THREE.MeshBasicMaterial({ color: 0xff3ca8, toneMapped: false }),
+    enemyPlasmaCyan: new THREE.MeshBasicMaterial({ color: 0x48f2dc, toneMapped: false }),
     laser: new THREE.LineBasicMaterial({ color: 0xff2040, transparent: true, opacity: 0.8 }),
-    pickup: new THREE.MeshStandardMaterial({ color: 0x1f6f3f, emissive: 0x18c060, emissiveIntensity: 0.6, roughness: 0.5 }),
+    pickup: enhanceCurvedSurfaceMaterial(
+      new THREE.MeshStandardMaterial({ color: 0x1f6f3f, emissive: 0x18c060, emissiveIntensity: 0.6, roughness: 0.45 }),
+      0.26,
+    ),
     pickupCross: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.2 }),
     ring: new THREE.MeshBasicMaterial({ color: 0x40ff90, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
   };
@@ -578,11 +666,12 @@ export class Game {
       this.arenaTarget = WORLD_RADIUS - 10;
       this.zone = MAX_ZONE;
     }
-    this.stepWeight = opts.stepWeight ?? { warden: 1, pyre: 1.5, glacier: 0.75 }[opts.vehicle];
+    this.stepWeight = opts.stepWeight ?? { warden: 1, pyre: 1.5, glacier: 0.75, gundam: 0.9, type61: 1.65, stryker: 0.65 }[opts.vehicle];
     this.canvas = opts.canvas;
     this.audio = opts.audio;
     this.vehicle = opts.vehicle;
     this.cfg = opts.config ?? VEHICLES[opts.vehicle];
+    this.mobility = new MobilityController(this.vehicle, opts.equipped?.drive);
     this.ordnance = new Ordnance(this.cfg.loadout);
     this.mechName = opts.mechName?.trim() || this.cfg.name;
     this.hp = this.cfg.maxHp;
@@ -609,7 +698,7 @@ export class Game {
     this.geo.rocket.rotateX(Math.PI / 2);
 
     this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.settings.quality === 'high' ? 1.65 : 1.25));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -620,8 +709,8 @@ export class Game {
     const gl = this.renderer.getContext();
     const gpuInfo = gl.getExtension('WEBGL_debug_renderer_info');
     const gpuName = gpuInfo ? String(gl.getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL)) : '';
-    const software = /swiftshader|llvmpipe|softpipe/i.test(gpuName);
-    if (software) {
+    this.softwareRenderer = /swiftshader|llvmpipe|softpipe/i.test(gpuName);
+    if (this.softwareRenderer) {
       // Software renderers need a smaller render target to remain responsive.
       this.quality = 0;
       this.renderer.setPixelRatio(0.65);
@@ -659,13 +748,15 @@ export class Game {
     this.composer.addPass(this.agxPass);
     this.composer.setSize(window.innerWidth, window.innerHeight);
 
-    // energy shield: a faint hex-ish bubble around the cockpit (only visible edges)
+    // Directional forcefield and a single non-shadow-casting thruster light.
     this.shieldMesh = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(this.cfg.radius * 1.9, 1),
-      new THREE.MeshBasicMaterial({ color: 0x59c8ff, transparent: true, opacity: 0, wireframe: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+      new THREE.SphereGeometry(this.cfg.radius * 1.9, 32, 20),
+      createHexShieldMaterial(),
     );
     this.shieldMesh.visible = false;
     this.scene.add(this.shieldMesh);
+    this.thrusterLight = new THREE.PointLight(0x4ce8ff, 0, 22, 2);
+    this.scene.add(this.thrusterLight);
 
     this.worldRoot = new THREE.Group();
     this.scene.add(this.worldRoot);
@@ -748,11 +839,16 @@ export class Game {
     scene.add(this.sky);
 
     // Image-Based Lighting: bake HDR cubemap from the sky for realistic specular reflections on all mechs & metals
-    scene.environment = generateEnvironmentMap(this.renderer, this.saltlineSky);
-    scene.environmentIntensity = 0.6;
+    this.environmentTarget?.dispose();
+    this.environmentTarget = generateEnvironmentMap(this.renderer, this.saltlineSky);
+    scene.environment = this.environmentTarget.texture;
+    scene.environmentIntensity = 0.88;
 
-    // Atmospheric windblown micro-particles
+    // Atmospheric windblown micro-particles + dynamic sector weather (rain / ash / sand / drizzle)
+    this.ambientDust?.destroy(scene);
+    this.weather?.destroy(scene);
     this.ambientDust = new AmbientDustVolume(scene);
+    this.weather = new SectorWeatherSystem(scene, weatherPresetForTheme(theme.name).preset);
 
     this.sunDisc = new THREE.Mesh(new THREE.CircleGeometry(theme.sunSize, 24), new THREE.MeshBasicMaterial({ color: theme.sunDisc, fog: false }));
     this.sunDisc.visible = false;
@@ -827,7 +923,7 @@ export class Game {
     this.mines.length = 0;
     for (const s of this.strikes) this.removeStrikeMarker(s.marker);
     this.strikes.length = 0;
-    for (const w of this.wrecks) this.scene.remove(w.group);
+    for (const w of this.wrecks) this.disposeWreck(w);
     this.wrecks.length = 0;
     for (const c of this.craters) this.scene.remove(c.mesh);
     this.craters.length = 0;
@@ -931,66 +1027,21 @@ export class Game {
     this.audio.startAmbience(this.layout.theme.ambience);
     this.audio.startMusic();
     this.setMessage('SYSTEMS ONLINE — HOSTILES INBOUND');
-    this.playerMech = buildMech({});
-    this.playerMech.scale.setScalar(1.35);
+    const presetEquipped =
+      PRESETS.find((preset) => preset.frame === this.vehicle)?.equipped ?? STARTER_EQUIPPED;
+    const equippedBuild = this.opts.equipped ?? presetEquipped;
+    this.playerMechRig = buildMechWithRig(equippedBuild, this.opts.paint);
+    this.playerMech = this.playerMechRig.root;
+    this.playerMech.scale.setScalar(1.06);
     this.playerMech.rotation.order = 'YXZ';
 
-    // Add visible 3rd-person weapon hardpoints: arm cannons & shoulder missile pod
-    const podMat = new THREE.MeshStandardMaterial({ color: 0x3a424c, metalness: 0.7, roughness: 0.35 });
-    const barrelMat = new THREE.MeshStandardMaterial({ color: 0x22262c, metalness: 0.85, roughness: 0.25 });
-    const tubeMat = new THREE.MeshStandardMaterial({ color: 0x111317, metalness: 0.5, roughness: 0.6 });
+    this.mechMuzzlePrimary = this.playerMechRig.primaryArm.muzzle;
+    this.mechMuzzleSecondary = this.playerMechRig.secondaryArm.muzzle;
+    this.mechMuzzleUtility =
+      this.playerMechRig.shoulderQ?.muzzle ??
+      this.playerMechRig.shoulderE?.muzzle ??
+      this.playerMechRig.primaryArm.muzzle;
 
-    // Primary right-arm cannon
-    const rightPod = new THREE.Group();
-    rightPod.position.set(-1.35, 2.35, 0.35);
-    const rHousing = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 1.3), podMat);
-    const rBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.5, 8), barrelMat);
-    rBarrel.rotation.x = Math.PI * 0.5;
-    rBarrel.position.z = 1.1;
-    rightPod.add(rHousing, rBarrel);
-    this.mechMuzzlePrimary = new THREE.Object3D();
-    this.mechMuzzlePrimary.position.set(0, 0, 1.9);
-    rightPod.add(this.mechMuzzlePrimary);
-    this.playerMech.add(rightPod);
-
-    // Secondary left-arm weapon
-    const leftPod = new THREE.Group();
-    leftPod.position.set(1.35, 2.35, 0.35);
-    const lHousing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 1.15), podMat);
-    const lBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.25, 8), barrelMat);
-    lBarrel.rotation.x = Math.PI * 0.5;
-    lBarrel.position.z = 0.95;
-    leftPod.add(lHousing, lBarrel);
-    this.mechMuzzleSecondary = new THREE.Object3D();
-    this.mechMuzzleSecondary.position.set(0, 0, 1.65);
-    leftPod.add(this.mechMuzzleSecondary);
-    this.playerMech.add(leftPod);
-
-    // Shoulder-mounted 6-tube rocket/missile launcher pod
-    const missilePod = new THREE.Group();
-    missilePod.position.set(0.95, 3.35, -0.15);
-    missilePod.rotation.x = -0.18;
-    const mBox = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.52, 0.95), podMat);
-    missilePod.add(mBox);
-    for (let row = 0; row < 2; row++) {
-      for (let col = 0; col < 3; col++) {
-        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 8), tubeMat);
-        tube.rotation.x = Math.PI * 0.5;
-        tube.position.set((col - 1) * 0.2, (row - 0.5) * 0.2, 0.45);
-        missilePod.add(tube);
-      }
-    }
-    this.mechMuzzleUtility = new THREE.Object3D();
-    this.mechMuzzleUtility.position.set(0, 0.05, 0.65);
-    missilePod.add(this.mechMuzzleUtility);
-    this.playerMech.add(missilePod);
-
-    this.playerMech.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-      }
-    });
     this.playerMech.visible = false;
     this.scene.add(this.playerMech);
     this.renderer.compile(this.scene, this.camera);
@@ -1031,10 +1082,12 @@ export class Game {
   /** Aim drag from a touch surface, in pixels. */
   addPadLook(dx: number, dy: number) {
     if (!this.alive) return;
-    const sens = 0.0032 * this.padSensitivity * this.settings.sensitivity * (this.zoom ? 0.5 : 1);
+    if (Math.hypot(dx, dy) > 1.2) this.lastManualLookTime = this.time;
+    const damp = this.thirdPerson && !this.zoom && this.fcsLockedEnemy?.alive ? 0.72 : 1;
+    const sens = 0.0032 * this.padSensitivity * this.settings.sensitivity * (this.zoom ? 0.5 : 1) * damp;
     this.turretYaw -= dx * sens;
     const ddy = this.settings.invertY ? dy : -dy;
-    this.pitch = clamp(this.pitch + ddy * sens, -0.3, 0.4);
+    this.pitch = clamp(this.pitch + ddy * sens, -0.32, 0.42);
   }
 
   setPadSensitivity(s: number) {
@@ -1043,6 +1096,11 @@ export class Game {
 
   toggleZoom() {
     this.zoom = !this.zoom;
+  }
+
+  toggleThirdPerson() {
+    this.thirdPerson = !this.thirdPerson;
+    this.setMessage(this.thirdPerson ? '3RD-PERSON CHASSIS CAM' : '1ST-PERSON COCKPIT CAM');
   }
 
   /**
@@ -1064,15 +1122,18 @@ export class Game {
 
   /** Live cockpit preferences — the pause menu can change these mid-run. */
   applySettings(settings: Settings) {
+    const previousQuality = this.settings.quality;
     this.settings = { ...this.settings, ...settings };
     this.fovCurrent = this.settings.fov;
     this.camera.fov = this.settings.fov;
     this.camera.updateProjectionMatrix();
     this.audio.setVolume(this.settings.volume);
     this.audio.setMusicVolume(this.settings.music);
-    if (this.settings.quality === 'low' && this.quality > 0) {
-      this.quality = 0;
-      this.renderer.shadowMap.enabled = false;
+    if (this.settings.quality !== previousQuality) {
+      const quality = this.softwareRenderer || this.settings.quality === 'low' ? 0 : 2;
+      this.setRenderQuality(quality);
+      this.perfSamples = 0;
+      this.perfSlow = 0;
     }
   }
 
@@ -1118,7 +1179,7 @@ export class Game {
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
-        m.geometry.dispose();
+        if (!m.geometry.userData?.shared) m.geometry.dispose();
         const mat = m.material as THREE.Material | THREE.Material[];
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
         else mat.dispose();
@@ -1126,7 +1187,10 @@ export class Game {
     });
     this.weaponFx.dispose();
     this.ambientDust?.destroy(this.scene);
+    this.weather?.destroy(this.scene);
     this.composer.dispose();
+    this.environmentTarget?.dispose();
+    this.environmentTarget = undefined;
     disposeMech(this.playerMech);
     this.renderer.dispose();
   }
@@ -1146,9 +1210,10 @@ export class Game {
     // Movement and actions belong to the same live simulation. A stale lock
     // sample must not silently discard only Q/E (or the recovery key).
     this.keys.add(e.code);
+    if (!e.repeat && e.code === 'Space') this.spaceQueued = true;
     if(e.code==='KeyU' && !e.repeat) this.unstick();
     if (e.code === 'KeyZ') this.zoom = !this.zoom;
-    if (e.code === 'KeyV') this.thirdPerson = !this.thirdPerson;
+    if (e.code === 'KeyV' && !e.repeat) this.toggleThirdPerson();
     if (e.code === 'KeyM' && !e.repeat) this.audio.toggleMusic();
     if (!e.repeat && e.code === 'KeyQ' && this.cfg.loadout.abilityQ) this.useWeapon(this.cfg.loadout.abilityQ);
     if (!e.repeat && e.code === 'KeyE' && this.cfg.loadout.abilityE) this.useWeapon(this.cfg.loadout.abilityE);
@@ -1166,10 +1231,13 @@ export class Game {
   };
   private onMouseMove = (e: MouseEvent) => {
     if (!this.isLocked() || !this.alive) return;
-    const sens = 0.0021 * this.settings.sensitivity * (this.zoom ? 0.45 : 1);
+    if (Math.hypot(e.movementX, e.movementY) > 2.2) this.lastManualLookTime = this.time;
+    // Gentle reticle friction over a locked hostile in 3rd-person prevents overshooting smaller distant targets.
+    const fcsFriction = this.thirdPerson && !this.zoom && this.controls === 'arcade' && this.fcsLockedEnemy?.alive ? 0.72 : 1;
+    const sens = 0.0021 * this.settings.sensitivity * (this.zoom ? 0.45 : 1) * fcsFriction;
     this.turretYaw -= e.movementX * sens;
     const dy = this.settings.invertY ? e.movementY : -e.movementY;
-    this.pitch = clamp(this.pitch + dy * sens, -0.3, 0.4);
+    this.pitch = clamp(this.pitch + dy * sens, -0.32, 0.42);
     this.swayTargetX = clamp(this.swayTargetX - e.movementX * 0.0006, -0.05, 0.05);
     this.swayTargetY = clamp(this.swayTargetY + dy * 0.0006, -0.035, 0.035);
   };
@@ -1216,6 +1284,8 @@ export class Game {
     this.mouse.left = this.mouse.right = false;
     this.padMove.x = this.padMove.y = 0;
     this.padFire.primary = this.padFire.secondary = false;
+    this.padMobility = false;
+    this.spaceQueued = false;
     // A preview iframe can lose keyboard focus before the browser releases
     // mouse capture. Do not leave the pilot fighting without keyboard input.
     if (!this.touchMode && this.alive && !this.upgrading && !this.paused) {
@@ -1224,8 +1294,14 @@ export class Game {
       if (this.isLocked()) document.exitPointerLock();
     }
   };
+  setMobilityHold(down: boolean) {
+    if (down && !this.padMobility) this.spaceQueued = true;
+    this.padMobility = down;
+  }
+
   private onResize = () => {
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(window.innerWidth, window.innerHeight);
     this.agxPass?.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
     if (this.quality === 1) this.bloom.setSize(Math.round(window.innerWidth / 2), Math.round(window.innerHeight / 2));
@@ -1240,6 +1316,16 @@ export class Game {
   private perfSlow = 0;
   private quality = 2; // 2 = bloom full, 1 = bloom low-res, 0 = bloom off
   private fps = 60;
+
+  private setRenderQuality(quality: number) {
+    this.quality = quality;
+    const ratio = this.softwareRenderer ? 0.65 : quality === 2
+      ? Math.min(window.devicePixelRatio || 1, this.settings.quality === 'high' ? 1.65 : 1.25)
+      : 1;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.shadowMap.enabled = quality > 0;
+    this.onResize();
+  }
 
   private loop = () => {
     if (!this.running) return;
@@ -1257,20 +1343,17 @@ export class Game {
     const t0 = performance.now();
     if (this.quality > 0) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
-    // adaptive quality: step bloom down on machines that can't keep ~30 fps
+    // Only adapt the automatic preset, and ignore tab/pause stalls. Two
+    // sustained windows reduce resolution/bloom and then disable shadows.
     const frameMs = performance.now() - t0;
-    this.perfSamples++;
-    if (frameMs > 40 || raw > 0.06) this.perfSlow++;
-    if (this.perfSamples >= 12) {
-      if (this.perfSlow > 8 && this.quality > 0) {
-        this.quality--;
-        if (this.quality === 1) {
-          this.renderer.setPixelRatio(1);
-          this.onResize();
-        }
+    if (this.settings.quality === 'auto' && !this.paused && !this.upgrading && raw < 0.2) {
+      this.perfSamples++;
+      if (frameMs > 28 || raw > 0.035) this.perfSlow++;
+      if (this.perfSamples >= 30) {
+        if (this.perfSlow >= 22 && this.quality > 0) this.setRenderQuality(this.quality - 1);
+        this.perfSamples = 0;
+        this.perfSlow = 0;
       }
-      this.perfSamples = 0;
-      this.perfSlow = 0;
     }
   };
 
@@ -1278,15 +1361,26 @@ export class Game {
     this.time += dt;
     this.saltlineSky?.update(dt);
     const flash = this.saltlineSky?.getFlashIntensity() ?? 0;
-    if (this.hemiLight) this.hemiLight.intensity = this.baseHemiIntensity + flash * 0.12;
-    if (this.ambientLight) this.ambientLight.intensity = this.baseAmbientIntensity + flash * 0.06;
-    if (this.sun) this.sun.intensity = this.baseSunIntensity + flash * 0.08;
+    if (this.hemiLight) this.hemiLight.intensity = this.baseHemiIntensity + flash * 0.35;
+    if (this.ambientLight) this.ambientLight.intensity = this.baseAmbientIntensity + flash * 0.14;
+    // Sheet lightning casts sharp dramatic storm shadows across buildings and mechs!
+    if (this.sun) this.sun.intensity = this.baseSunIntensity + flash * 1.65;
     if (this.agxPass) {
       this.agxPass.uniforms.uTime.value = this.time;
       this.agxPass.uniforms.uDamage.value = this.damageFlash;
       this.agxPass.uniforms.uLowHealth.value = this.hp < this.cfg.maxHp * 0.35 ? 1.0 : 0.0;
       this.agxPass.uniforms.uFlash.value = flash * 0.4;
-      this.agxPass.uniforms.uExposure.value = (this.layout.theme.exposure ?? 1.0) * 0.94;
+      this.agxPass.uniforms.uExposure.value = (this.layout.theme.exposure ?? 1.0) * 0.95;
+      const boostTarget =
+        this.mobilityState?.ramActive || this.buffT.overdrive > 0
+          ? 1.0
+          : this.mobilityState?.airborne
+            ? 0.72
+            : this.mobilityState?.hoverGlide || this.buffT.haste > 0
+              ? 0.35
+              : 0;
+      const curBoost = this.agxPass.uniforms.uBoost.value as number;
+      this.agxPass.uniforms.uBoost.value = curBoost + (boostTarget - curBoost) * Math.min(1, dt * 8);
     }
     if (this.arenaR < this.arenaTarget) {
       this.arenaR = Math.min(this.arenaTarget, this.arenaR + 16 * dt);
@@ -1296,7 +1390,6 @@ export class Game {
     this.mapApi.structures.animate(dt,(p,scale)=>this.dust(p,scale));
     if (this.alive) {
       this.updatePlayer(dt);
-      this.pos.y = heightAt(this.pos.x, this.pos.z);
       for (const relay of this.mapApi.relays) {
         if (relay.claimed) continue;
         const pos = relay.marker.position;
@@ -1356,8 +1449,42 @@ export class Game {
   // -------------------------------------------------------------------------
   private updatePlayer(dt: number) {
     const k = this.keys;
-    const mobility = this.stats.speedMul * (this.buffT.haste > 0 ? 1.2 : 1) * (this.buffT.overdrive > 0 ? 1.25 : 1) * (this.buffT.smoke > 0 ? 1.15 : 1) * (inWater(this.pos.x, this.pos.z) ? 0.72 : 1);
-    const c = { ...this.cfg, maxSpeed: this.cfg.maxSpeed * mobility, accel: this.cfg.accel * mobility };
+    this.mobility ??= new MobilityController(this.vehicle ?? 'warden', this.opts?.equipped?.drive);
+    const spaceHeld = k.has('Space') || this.padMobility;
+    const spaceJustPressed = this.spaceQueued;
+    this.spaceQueued = false;
+
+    const skipWaterSlow = this.mobility.airborne || this.mobility.mode === 'vernier_flight';
+    const baseMobility =
+      this.stats.speedMul *
+      (this.buffT.haste > 0 ? 1.2 : 1) *
+      (this.buffT.overdrive > 0 ? 1.25 : 1) *
+      (this.buffT.smoke > 0 ? 1.15 : 1) *
+      (!skipWaterSlow && inWater(this.pos.x, this.pos.z) ? 0.72 : 1);
+
+    // Pre-step Siege Ram trigger check so velocity surges on the exact frame Space is pressed!
+    if (
+      this.mobility.mode === 'siege_ram' &&
+      (spaceJustPressed || spaceHeld) &&
+      this.mobility.ramTimer <= 0 &&
+      this.mobility.fuel >= 0.999
+    ) {
+      // Handled cleanly inside mobility.step below, but pre-known for speed scaling
+    }
+    const willRam =
+      this.mobility.mode === 'siege_ram' &&
+      (this.mobility.ramTimer > 0 || ((spaceJustPressed || spaceHeld) && this.mobility.fuel >= 0.999));
+    const speedMul = willRam
+      ? this.vehicle === 'stryker'
+        ? 2.28
+        : 2.12
+      : (this.mobilityState?.speedMul ?? 1);
+
+    const c = {
+      ...this.cfg,
+      maxSpeed: this.cfg.maxSpeed * baseMobility * speedMul,
+      accel: this.cfg.accel * baseMobility * (willRam ? 4.5 : 1),
+    };
     let throttle = 0;
     if (k.has('KeyW')) throttle += 1;
     if (k.has('KeyS')) throttle -= 1;
@@ -1365,6 +1492,9 @@ export class Game {
     if (k.has('KeyA')) turnKey += 1;
     if (k.has('KeyD')) turnKey -= 1;
     throttle += this.padMove.y;
+    if (willRam && Math.abs(throttle) < 0.25 && Math.abs(turnKey - this.padMove.x) < 0.25) {
+      throttle = 1; // Pressing Space from standstill launches a full forward Bull-Charge!
+    }
     // keyboard A = +1 (left), D = -1 (right); touch stick +x = right
     const turn = turnKey - this.padMove.x;
 
@@ -1376,15 +1506,22 @@ export class Game {
     if (k.has('ArrowUp')) arrowPitch += 1;
     if (k.has('ArrowDown')) arrowPitch -= 1;
     if (arrowYaw !== 0 || arrowPitch !== 0) {
+      this.lastManualLookTime = this.time;
       const turnSpeed = 2.4 * this.settings.sensitivity * (this.zoom ? 0.45 : 1.0);
       const pitchSpeed = 1.8 * this.settings.sensitivity * (this.zoom ? 0.45 : 1.0);
       this.turretYaw += arrowYaw * turnSpeed * dt;
       const dy = (this.settings.invertY ? -arrowPitch : arrowPitch) * pitchSpeed * dt;
-      this.pitch = clamp(this.pitch + dy, -0.3, 0.4);
+      this.pitch = clamp(this.pitch + dy, -0.32, 0.42);
       this.swayTargetX = clamp(this.swayTargetX + arrowYaw * 0.02, -0.05, 0.05);
       this.swayTargetY = clamp(this.swayTargetY + dy * 0.02, -0.035, 0.035);
     }
     this.updatePitchAssist(dt);
+
+    const clearanceFootY =
+      this.mobility.airborne || this.mobility.skimBlend > 0.45 ? this.pos.y : -Infinity;
+    const isHoverSuit = this.mobility.mode === 'vernier_flight';
+
+    let horizMoveRatio: number;
 
     if (this.controls === 'arcade') {
       // ---------------------------------------------------------------------
@@ -1410,68 +1547,172 @@ export class Game {
       const maxDv = c.accel * 1.35 * dt;
       if (dv.length() <= maxDv) this.vel.copy(target);
       else this.vel.addScaledVector(dv.normalize(), maxDv);
-      // friction when no input
-      if (wishLen < 0.001) this.vel.multiplyScalar(Math.max(0, 1 - dt * 6));
-      const x=this.pos.x,z=this.pos.z, incoming=this.vel.length();
-      if(moveHull(this.pos,this.vel.x*dt,this.vel.z*dt,c.radius,this.arenaR-c.radius-1.8,this.safeFooting)) {
-        // Keep actual sliding velocity instead of braking both axes at every contact.
-        this.vel.set((this.pos.x-x)/dt,0,(this.pos.z-z)/dt).clampLength(0,incoming);
-        if(incoming-this.vel.length()>c.maxSpeed*.5) this.shake=Math.max(this.shake,.15);
+      // friction when no input (airborne / vernier glide carries momentum more smoothly)
+      if (wishLen < 0.001) {
+        const dragRate = this.mobility.airborne || isHoverSuit ? 3.4 : 6;
+        this.vel.multiplyScalar(Math.max(0, 1 - dt * dragRate));
       }
-      const speedMag=this.vel.length();
+      const x = this.pos.x,
+        z = this.pos.z,
+        incoming = this.vel.length();
+      if (willRam) this.breachCoverAhead(this.vel.x, this.vel.z, c.radius);
+      if (
+        moveHull(
+          this.pos,
+          this.vel.x * dt,
+          this.vel.z * dt,
+          c.radius,
+          this.arenaR - c.radius - 1.8,
+          this.safeFooting,
+          clearanceFootY,
+        )
+      ) {
+        // Keep actual sliding velocity instead of braking both axes at every contact.
+        this.vel.set((this.pos.x - x) / dt, 0, (this.pos.z - z) / dt).clampLength(0, incoming);
+        if (incoming - this.vel.length() > c.maxSpeed * 0.5) this.shake = Math.max(this.shake, 0.15);
+      }
+      const speedMag = this.vel.length();
+      horizMoveRatio = speedMag / Math.max(1, this.cfg.maxSpeed);
       // hull follows the direction of travel (or the aim when standing still)
       const hullTarget = speedMag > 1.2 ? Math.atan2(this.vel.x, this.vel.z) : this.turretYaw;
-      this.hullYaw = moveAngle(this.hullYaw, hullTarget, (speedMag > 1.2 ? c.turnRate * 1.9 : c.turnRate * 1.1) * dt);
+      this.hullYaw = moveAngle(
+        this.hullYaw,
+        hullTarget,
+        (speedMag > 1.2 ? c.turnRate * 1.9 : c.turnRate * 1.1) * dt,
+      );
       // signed speed / strafe lean for the HUD, footsteps and camera
       this.speed = this.vel.dot(fwd(this.turretYaw, this.tmpA));
-      this.lean = moveToward(this.lean, clamp(this.vel.dot(rightOf(this.turretYaw, this.tmpB)) / c.maxSpeed, -1, 1), dt * 3);
+      this.lean = moveToward(
+        this.lean,
+        clamp(this.vel.dot(rightOf(this.turretYaw, this.tmpB)) / c.maxSpeed, -1, 1),
+        dt * 3,
+      );
       if (speedMag > 0.05) {
         this.walkPhase += dt * (3.2 + 7.5 * (speedMag / c.maxSpeed));
         const step = Math.floor(this.walkPhase / Math.PI);
         if (step !== this.lastStep) {
           this.lastStep = step;
-          this.audio.playFootstep(this.stepWeight);
-          this.shake = Math.max(this.shake, 0.05 + 0.06 * (speedMag / c.maxSpeed));
+          // Gundam vernier-glides & airborne mechs fly without clunky ground footsteps!
+          if (!isHoverSuit && !this.mobility.airborne) {
+            this.audio.playFootstep(this.stepWeight);
+            this.shake = Math.max(this.shake, 0.05 + 0.06 * (speedMag / c.maxSpeed));
+            this.emitFootstepFx(step, speedMag / c.maxSpeed);
+          }
         }
       }
-      this.audio.setEngine(speedMag / c.maxSpeed, wishLen > 0.01);
+      this.audio.setEngine(speedMag / c.maxSpeed, wishLen > 0.01 || spaceHeld);
     } else {
       // ---------------------------------------------------------------------
       // REALISTIC: hull and turret are steered independently (classic tank).
       // ---------------------------------------------------------------------
       const maxSpd = throttle >= 0 ? c.maxSpeed : c.maxSpeed * 0.55;
       if (throttle !== 0) this.speed = moveToward(this.speed, throttle * maxSpd, c.accel * dt);
-      else this.speed = moveToward(this.speed, 0, c.accel * 1.6 * dt);
+      else {
+        const decelMul = this.mobility.airborne || isHoverSuit ? 0.85 : 1.6;
+        this.speed = moveToward(this.speed, 0, c.accel * decelMul * dt);
+      }
 
-      this.hullYaw += turn * c.turnRate * dt * (1 - 0.25 * Math.abs(this.speed) / c.maxSpeed);
+      this.hullYaw += turn * c.turnRate * dt * (1 - (0.25 * Math.abs(this.speed)) / c.maxSpeed);
       const f = fwd(this.hullYaw, this.tmpA);
-      const x=this.pos.x,z=this.pos.z;
-      if(moveHull(this.pos,f.x*this.speed*dt,f.z*this.speed*dt,c.radius,this.arenaR-c.radius-1.8,this.safeFooting)) {
-        const traveled=Math.hypot(this.pos.x-x,this.pos.z-z)/dt;
-        if(Math.abs(this.speed)-traveled>c.maxSpeed*.5) this.shake=Math.max(this.shake,.15);
-        // Speed here is track drive, not a velocity vector. Do not reapply the
-        // wall projection to that scalar on every tick of an oblique slide.
-        if (traveled < Math.abs(this.speed)*0.02) this.speed=0;
+      const x = this.pos.x,
+        z = this.pos.z;
+      if (willRam) this.breachCoverAhead(f.x * this.speed, f.z * this.speed, c.radius);
+      if (
+        moveHull(
+          this.pos,
+          f.x * this.speed * dt,
+          f.z * this.speed * dt,
+          c.radius,
+          this.arenaR - c.radius - 1.8,
+          this.safeFooting,
+          clearanceFootY,
+        )
+      ) {
+        const traveled = Math.hypot(this.pos.x - x, this.pos.z - z) / dt;
+        if (Math.abs(this.speed) - traveled > c.maxSpeed * 0.5) this.shake = Math.max(this.shake, 0.15);
+        if (traveled < Math.abs(this.speed) * 0.02) this.speed = 0;
       }
       this.lean = moveToward(this.lean, 0, dt * 3);
 
       {
         const sf = Math.abs(this.speed) / c.maxSpeed;
+        horizMoveRatio = Math.abs(this.speed) / Math.max(1, this.cfg.maxSpeed);
         if (sf > 0.05) {
           this.walkPhase += dt * (3.2 + 7.5 * sf);
           const step = Math.floor(this.walkPhase / Math.PI);
           if (step !== this.lastStep) {
             this.lastStep = step;
-            this.audio.playFootstep(this.stepWeight);
-            this.shake = Math.max(this.shake, 0.05 + 0.06 * sf);
+            if (!isHoverSuit && !this.mobility.airborne) {
+              this.audio.playFootstep(this.stepWeight);
+              this.shake = Math.max(this.shake, 0.05 + 0.06 * sf);
+              this.emitFootstepFx(step, sf);
+            }
           }
         }
       }
-      this.audio.setEngine(Math.abs(this.speed) / c.maxSpeed, throttle !== 0);
+      this.audio.setEngine(Math.abs(this.speed) / c.maxSpeed, throttle !== 0 || spaceHeld);
     }
 
-    const driving=Math.abs(throttle)>.08 || (this.controls==='arcade' && Math.abs(turn)>.08);
-    this.recovery.track(dt,this.pos,driving,c.radius,this.arenaR-c.radius-1.8);
+    // Step vertical flight / jump-jets / Siege Ram state machine
+    const mob = this.mobility.step({
+      dt,
+      spaceHeld,
+      spaceJustPressed,
+      moveRatio: horizMoveRatio,
+      time: this.time,
+      x: this.pos.x,
+      z: this.pos.z,
+      currentY: this.pos.y,
+      radius: c.radius,
+      terrainAt: heightAt,
+    });
+    this.mobilityState = mob;
+    this.pos.y = mob.y;
+
+    if (mob.launched === 'flight') {
+      this.audio.playThrusterJump?.(true);
+      this.weaponFx?.shockwave?.(
+        this.tmpA.set(this.pos.x, heightAt(this.pos.x, this.pos.z), this.pos.z),
+        5.4,
+        0x58e8ff,
+        0.34,
+      );
+      this.makeNoise(75);
+    } else if (mob.launched === 'jump') {
+      this.audio.playThrusterJump?.(false);
+      this.weaponFx?.shockwave?.(this.pos, 5.2, 0xffb454, 0.32);
+      this.dust(this.pos, 1.15);
+      this.makeNoise(85);
+    } else if (mob.launched === 'ram') {
+      this.audio.playSiegeRam?.();
+      const prowDir =
+        this.controls === 'arcade' && this.vel.lengthSq() > 1
+          ? this.tmpA.copy(this.vel).normalize()
+          : fwd(this.hullYaw, this.tmpA);
+      const prowPos = this.tmpB.copy(this.pos).addScaledVector(prowDir, c.radius + 1.4);
+      prowPos.y += 1.4;
+      this.weaponFx?.muzzleRing?.(prowPos, prowDir, 4.2, 0xff9238, 0.3);
+      this.shake = Math.max(this.shake, 0.14);
+      this.makeNoise(115);
+      this.addFeed('SIEGE RAM ENGAGED — FULL TURBINE CHARGE');
+    }
+
+    if (mob.ramActive) {
+      this.applySiegeRamImpacts(c.radius);
+    }
+
+    if (mob.landedSpeed > 3.5 && !mob.hoverGlide) {
+      this.landDip = Math.min(0.32, this.landDip + mob.landedSpeed * 0.016);
+      this.audio.playFootstep(this.stepWeight * 1.35);
+      this.dust(this.pos, Math.min(1.8, mob.landedSpeed * 0.12));
+      this.shake = Math.max(this.shake, Math.min(0.22, mob.landedSpeed * 0.014));
+    }
+    if (mob.seismicSlam) {
+      this.applySeismicSlam();
+    }
+
+    const driving = Math.abs(throttle) > 0.08 || (this.controls === 'arcade' && Math.abs(turn) > 0.08);
+    this.recovery.track(dt, this.pos, driving && !mob.airborne, c.radius, this.arenaR - c.radius - 1.8);
     // low hp alarm
     if (this.hp / c.maxHp < 0.3) {
       this.lowHpAlarm -= dt;
@@ -1482,6 +1723,89 @@ export class Game {
     }
   }
 
+  /** Plow through breachable cover ahead of a Siege-Ramming tank/IFV! */
+  private breachCoverAhead(vx: number, vz: number, radius: number) {
+    if (!this.mapApi?.structures) return;
+    const len = Math.hypot(vx, vz);
+    const dir =
+      len > 0.5 ? this.tmpA.set(vx / len, 0, vz / len) : fwd(this.hullYaw, this.tmpA);
+    const prow = this.tmpB.set(this.pos.x + dir.x * (radius + 1.6), this.pos.y + 1.2, this.pos.z + dir.z * (radius + 1.6));
+    const breachDmg = (this.vehicle === 'stryker' ? 120 : 185) * this.firepower;
+    for (const h of this.mapApi.structures.blast(prow, 5.2, breachDmg)) {
+      if (h.remaining === 0) {
+        this.dust(new THREE.Vector3(h.o.x, h.o.y0 + 1, h.o.z), 4);
+        this.shake = Math.max(this.shake, 0.24);
+        this.addFeed(`SIEGE RAM BREACHED ${h.name}`);
+      }
+    }
+  }
+
+  /** Crush & knock back hostiles caught in the path of a Tank / IFV Siege Ram! */
+  private applySiegeRamImpacts(hullRadius: number) {
+    const baseDmg = (this.vehicle === 'stryker' ? 74 : 98) * this.stats.cannonDmgMul;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || this.mobility.rammedEntities.has(enemy)) continue;
+      const dx = enemy.pos.x - this.pos.x;
+      const dz = enemy.pos.z - this.pos.z;
+      const dy = Math.abs(enemy.pos.y - this.pos.y);
+      const dist = Math.hypot(dx, dz);
+      if (dy > enemy.height + 2.5 || dist > hullRadius + enemy.radius + 1.65) continue;
+
+      this.mobility.rammedEntities.add(enemy);
+      const pushLen = Math.max(0.01, dist);
+      const nx = dx / pushLen;
+      const nz = dz / pushLen;
+      const knockback = enemy.boss ? 4.5 : 11.5;
+      enemy.pos.x += nx * knockback;
+      enemy.pos.z += nz * knockback;
+      this.collideCircle(enemy.pos, enemy.radius);
+      enemy.pos.y = heightAt(enemy.pos.x, enemy.pos.z);
+      enemy.stunTime = Math.max(enemy.stunTime, enemy.boss ? 0.55 : 1.45);
+
+      const impactPt = this.tmpC.set(
+        this.pos.x + nx * hullRadius,
+        this.pos.y + 1.5,
+        this.pos.z + nz * hullRadius,
+      );
+      this.sparks(impactPt, 1.5);
+      this.weaponFx?.shockwave?.(impactPt, 6.8, 0xff8c30, 0.34);
+      this.weaponFx?.muzzleRing?.(impactPt, this.tmpA.set(nx, 0, nz), 3.8, 0xffaa44, 0.26);
+      this.audio.playExplosion(0, false);
+      this.shake = Math.max(this.shake, 0.24);
+      this.damageEnemy(enemy, baseDmg);
+      this.addFeed(`SIEGE RAM — CRUSHED ${enemy.cfg.name.toUpperCase()}`);
+    }
+  }
+
+  /** Pyre / Heavy Atlas landing shockwave crushes nearby hostiles! */
+  private applySeismicSlam() {
+    const radius = 11.5;
+    const dmg = 42 * this.stats.cannonDmgMul;
+    this.weaponFx?.shockwave?.(this.pos, radius, 0xff6e24, 0.44);
+    this.weaponFx?.scorch?.(this.pos, 6.2, 0xff7428, 12.0, 1.25);
+    this.weaponFx?.empDome?.(
+      this.tmpA.set(this.pos.x, this.pos.y + 0.6, this.pos.z),
+      radius * 0.65,
+      0xff7428,
+      0.36,
+    );
+    this.dust(this.pos, 2.2);
+    this.audio.playExplosion(0, false);
+    this.shake = Math.max(this.shake, 0.22);
+    let hitCount = 0;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      const d = Math.hypot(enemy.pos.x - this.pos.x, enemy.pos.z - this.pos.z) - enemy.radius;
+      if (d < radius && Math.abs(enemy.pos.y - this.pos.y) < 5.5) {
+        const falloff = 1 - Math.max(0, d) / radius * 0.5;
+        this.damageEnemy(enemy, dmg * falloff);
+        enemy.stunTime = Math.max(enemy.stunTime, enemy.boss ? 0.35 : 0.95);
+        hitCount++;
+      }
+    }
+    if (hitCount > 0) this.addFeed(`SEISMIC SLAM — ${hitCount} STAGGERED`);
+  }
+
   unstick() {
     if(!this.alive || this.upgrading || this.paused)return;
     const point=this.recovery.destination(this.pos,this.cfg.radius,this.arenaR-this.cfg.radius-1.8);
@@ -1489,14 +1813,17 @@ export class Game {
     this.pos.set(point.x,heightAt(point.x,point.z),point.z);
     this.safeFooting.x=point.x;this.safeFooting.z=point.z;
     this.vel.set(0,0,0);this.speed=this.lean=0;
+    this.mobility?.reset();
     this.recovery.reset(point);
     this.setMessage('DRIVE RELEASED');
   }
 
   /** World-space velocity of the player's vehicle, used for enemy lead prediction. */
   private playerVelocity(out: THREE.Vector3) {
-    if (this.controls === 'arcade') return out.copy(this.vel);
-    return fwd(this.hullYaw, out).multiplyScalar(this.speed);
+    if (this.controls === 'arcade') return out.set(this.vel.x, this.mobility?.vy ?? 0, this.vel.z);
+    const v = fwd(this.hullYaw, out).multiplyScalar(this.speed);
+    v.y = this.mobility?.vy ?? 0;
+    return v;
   }
 
   private collideCircle(pos: THREE.Vector3, radius: number, flightFloor = -Infinity) {
@@ -1523,7 +1850,7 @@ export class Game {
     this.mgBurstPauseTimer = Math.max(0, this.mgBurstPauseTimer - dt * rate);
     this.secCd = Math.max(0, this.secCd - dt);
     this.beamCd = Math.max(0, this.beamCd - dt);
-    const priHeld = this.mouse.left || this.keys.has('Space') || this.padFire.primary;
+    const priHeld = this.mouse.left || this.keys.has('KeyF') || this.padFire.primary;
     const secHeld = this.mouse.right || this.keys.has('KeyC') || this.keys.has('ControlLeft') || this.keys.has('ControlRight') || this.padFire.secondary;
     if (priHeld && !this.mgOverheat && c.loadout.primary) {
       if (c.loadout.primary === 'scatter') {
@@ -1591,6 +1918,7 @@ export class Game {
         this.armRecoil[i] = 0;
         this.armRecoilVel[i] = 0;
       }
+      this.shoulderRecoil[i] = Math.max(0, this.shoulderRecoil[i] * Math.exp(-dt * 8.5) - dt * 0.15);
     }
     this.recoilPitch *= Math.exp(-dt * 8);
     const speedRatio = Math.max(-0.5, Math.min(1.2, this.speed / Math.max(1, this.cfg.maxSpeed)));
@@ -1649,12 +1977,46 @@ export class Game {
    * For point-blank targets where the target is closer than or at the muzzle plane,
    * flags pointBlank so the bullet spawns from the cockpit sightline and hits immediately.
    */
-  private getAimConvergence(range: number, muzzleWorldPos?: THREE.Vector3) {
+  /**
+   * Returns the active sightline ray, advancing past the 3rd-person chase boom
+   * in V mode so rear walls/pillars never obstruct LOS or steal forward weapon reach.
+   */
+  private getAimSightline() {
     this.camera.updateMatrixWorld();
-    const origin = this.camera.position.clone();
+    const camOrigin = this.camera.position.clone();
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    const camBackSkip =
+      this.thirdPerson && !this.zoom
+        ? Math.max(0, this.pos.clone().sub(camOrigin).dot(dir))
+        : 0;
+    const origin = camBackSkip > 0 ? camOrigin.clone().addScaledVector(dir, camBackSkip) : camOrigin;
+    return { origin, camOrigin, dir, camBackSkip };
+  }
+
+  /**
+   * Predictive FCS target point with lateral velocity lead and optional shell-drop compensation.
+   */
+  private leadAimPoint(e: Enemy, spawnOrigin: THREE.Vector3, projSpeed: number, shellGravity = 0): THREE.Vector3 {
+    const aimPt = this.enemyCenter(e);
+    const dist = spawnOrigin.distanceTo(aimPt);
+    const flightTime = clamp(dist / Math.max(45, projSpeed), 0, 0.85);
+    if (this.controls === 'arcade') {
+      const leadScale = (this.thirdPerson && !this.zoom ? 0.84 : 0.45) * clamp(this.aimAssist, 0, 1.35);
+      aimPt.x += (e.vx ?? 0) * flightTime * leadScale;
+      aimPt.z += (e.vz ?? 0) * flightTime * leadScale;
+      if (shellGravity > 0 && this.thirdPerson && !this.zoom) {
+        aimPt.y += 0.5 * shellGravity * flightTime * flightTime * 0.88;
+      }
+    }
+    return aimPt;
+  }
+
+  private getAimConvergence(range: number, muzzleWorldPos?: THREE.Vector3) {
+    const { origin, dir, camBackSkip } = this.getAimSightline();
     const coverDist = this.traceCover(origin, dir, range);
     const slope = sightSlope(this.camera.fov, this.canvas?.clientHeight ?? 720);
+    const isTpArcade = this.thirdPerson && !this.zoom && this.controls === 'arcade';
+    const fcsConeMul = isTpArcade ? 1.55 * Math.max(0.85, this.aimAssist) : 1;
 
     let bestEnemy: Enemy | null = null;
     let bestDist = Math.min(range, coverDist);
@@ -1665,15 +2027,26 @@ export class Game {
       const center = this.enemyCenter(e);
       const delta = center.clone().sub(origin);
       const along = delta.dot(dir);
-      if (along <= 0.1 || along > bestDist + e.radius) continue;
+      if (along <= 0.1 || along > range + e.radius) continue;
 
-      const perpDistSq = delta.lengthSq() - along * along;
-      const coneRadius = e.radius + Math.max(0.6, along * slope);
+      const perpDistSq = Math.max(0, delta.lengthSq() - along * along);
+      // True screen-space reticle radius uses camera-to-target depth (along + camBackSkip)!
+      const viewAlong = along + camBackSkip;
+      const coneRadius = e.radius + Math.max(isTpArcade ? 1.15 : 0.6, viewAlong * slope * fcsConeMul);
       if (perpDistSq > coneRadius * coneRadius) continue;
-      if (!this.hasLOS(origin, e.pos, 0, e.height * 0.5)) continue;
+      const losOk =
+        this.hasLOS(origin, e.pos, 0, e.height * 0.5) ||
+        (muzzleWorldPos ? this.hasLOS(muzzleWorldPos, e.pos, 0, e.height * 0.5) : false);
+      if (!losOk) continue;
+      // Don't lock through solid cover directly on the sightline unless enemy is in front of it
+      if (along > coverDist + e.radius * 1.5 && !this.hasLOS(muzzleWorldPos ?? origin, e.pos, 0, e.height * 0.5)) {
+        continue;
+      }
 
-      const perpDist = Math.sqrt(Math.max(0, perpDistSq));
-      const score = -perpDist * 3 - along * 0.02;
+      const perpDist = Math.sqrt(perpDistSq);
+      const normErr = perpDist / Math.max(1, coneRadius);
+      const lockBonus = e === this.fcsLockedEnemy ? 0.35 : 0;
+      const score = -normErr * 6 - along * 0.015 + lockBonus;
       if (score > bestScore) {
         bestScore = score;
         bestEnemy = e;
@@ -1696,7 +2069,7 @@ export class Game {
           const along = delta.dot(dir);
           if (along <= 0.1 || along > distance + 1.2) continue;
           const perpDistSq = delta.lengthSq() - along * along;
-          const coneRadius = 1.2 + Math.max(0.4, along * slope);
+          const coneRadius = 1.2 + Math.max(0.4, (along + camBackSkip) * slope * fcsConeMul);
           if (perpDistSq > coneRadius * coneRadius) continue;
           target = barrel.pos.clone().add(new THREE.Vector3(0, 0.6, 0));
           distance = along;
@@ -1713,16 +2086,15 @@ export class Game {
       }
     }
 
-    return { target, enemy: bestEnemy, distance, pointBlank, dir, origin };
+    return { target, enemy: bestEnemy, distance, pointBlank, dir, origin, camBackSkip };
   }
 
   /** Mark the visible point under the sight, in either control mode. */
   private orbitalTarget() {
-    this.camera.updateMatrixWorld();
-    const origin = this.camera.position.clone();
-    const direction = this.camera.getWorldDirection(new THREE.Vector3());
+    const { origin, dir: direction, camBackSkip } = this.getAimSightline();
     const coverDistance = this.traceCover(origin, direction, ORBITAL.range);
     const slope = sightSlope(this.camera.fov, this.canvas.clientHeight);
+    const coneMul = this.thirdPerson && !this.zoom && this.controls === 'arcade' ? 1.45 : 1;
     let nearest: Enemy | null = null;
     let nearestAlong = Infinity;
     for (const enemy of this.enemies) {
@@ -1732,7 +2104,7 @@ export class Game {
       if (along <= 0 || along > coverDistance + enemy.radius || along > ORBITAL.range || along >= nearestAlong) {
         continue;
       }
-      const tolerance = enemy.radius + along * slope;
+      const tolerance = enemy.radius + (along + camBackSkip) * slope * coneMul;
       if (relative.lengthSq() - along * along > tolerance * tolerance) continue;
       if (!this.hasLOS(origin, enemy.pos, 0, enemy.height * 0.5)) continue;
       nearest = enemy;
@@ -1763,11 +2135,12 @@ export class Game {
 
   private enemyCenter(e: Enemy) { return new THREE.Vector3(e.pos.x, e.pos.y + e.height * 0.5, e.pos.z); }
 
-  private assistTarget(from: THREE.Vector3, dir: THREE.Vector3, range = 240): Enemy | null {
+  private assistTarget(from: THREE.Vector3, dir: THREE.Vector3, range = 240, camBackSkip = 0): Enemy | null {
     if (this.controls !== 'arcade') return null;
     let best: Enemy | null = null;
     let bestScore = -Infinity;
     const slope = sightSlope(this.camera.fov, this.canvas?.clientHeight ?? 720);
+    const isTp = camBackSkip > 0 || (this.thirdPerson && !this.zoom);
     for (const e of this.enemies) {
       if (!e.alive) continue;
       const v = this.tmpA.set(e.pos.x - from.x, e.pos.y + e.height * 0.5 - from.y, e.pos.z - from.z);
@@ -1775,9 +2148,12 @@ export class Game {
       if (d - e.radius > range || d < 0.2) continue;
       const cos = v.divideScalar(d).dot(dir);
       const ang = Math.acos(clamp(cos, -1, 1));
-      const tol = Math.max((0.045 + e.radius * 0.01) * this.aimAssist, Math.atan(slope) + e.radius / Math.max(1, d));
+      const baseCone = isTp ? (0.095 + e.radius * 0.015) * this.aimAssist : (0.045 + e.radius * 0.01) * this.aimAssist;
+      const screenRingAng = Math.atan(slope * ((d + camBackSkip) / Math.max(1, d)) * (isTp ? 1.55 : 1)) + e.radius / Math.max(1, d);
+      const tol = Math.max(baseCone, screenRingAng);
       if (ang > tol || !this.hasLOS(from, e.pos, 0, e.height * 0.5)) continue;
-      const score = -ang * 3 - d * 0.004;
+      const lockBonus = e === this.fcsLockedEnemy ? 0.08 : 0;
+      const score = -ang * 3 - d * 0.004 + lockBonus;
       if (score > bestScore) {
         bestScore = score;
         best = e;
@@ -1793,6 +2169,7 @@ export class Game {
     let bestCrossDistance = Infinity;
     let bestDistance = Infinity;
     const aspect = this.camera.aspect || 1;
+    const maxScreenDistSq = this.thirdPerson && !this.zoom ? 0.55 : 1.35;
 
     for (const e of this.enemies) {
       if (!e.alive) continue;
@@ -1803,10 +2180,11 @@ export class Game {
       if (!this.hasLOS(from, e.pos, 0, e.height * 0.5)) continue;
 
       const projected = center.project(this.camera);
-      if (projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > 1.1 || Math.abs(projected.y) > 1.1) continue;
+      if (projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > 1.05 || Math.abs(projected.y) > 1.05) continue;
       // NDC x spans the whole viewport width while y spans its height. Weight
       // x by the aspect ratio so this is a true screen-space distance to center.
       const crossDistance = (projected.x * aspect) ** 2 + projected.y ** 2;
+      if (crossDistance > maxScreenDistSq) continue;
       if (crossDistance < bestCrossDistance || (crossDistance === bestCrossDistance && distance < bestDistance)) {
         best = e;
         bestCrossDistance = crossDistance;
@@ -1816,39 +2194,62 @@ export class Game {
     return best;
   }
 
-  /** Automatically moves aim crosshair elevation (pitch up/down) to track targeted enemies. */
+  /** Automatically moves aim crosshair elevation (and gentle 3rd-person FCS yaw magnetism) to track targeted enemies. */
   private updatePitchAssist(dt: number) {
-    if (!this.settings.pitchAssist || this.zoom || !this.alive || !this.enemies.length) return;
+    if (this.zoom || !this.alive || !this.enemies.length) {
+      this.fcsLockedEnemy = null;
+      return;
+    }
 
-    const camPos = this.camera.position;
+    const inThirdPerson = this.thirdPerson && !this.zoom;
     const forwardX = Math.sin(this.turretYaw);
     const forwardZ = Math.cos(this.turretYaw);
+
+    // In 3rd-person, evaluate distances and LOS from the player's chassis eye-point
+    // so pillars/hills behind the chase camera never break auto-aim!
+    const searchOrigin = inThirdPerson
+      ? this.tmpC.set(this.pos.x, this.pos.y + this.cfg.camHeight, this.pos.z)
+      : this.camera.position;
 
     let bestEnemy: Enemy | null = null;
     let bestScore = -Infinity;
 
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      const dx = e.pos.x - camPos.x;
-      const dz = e.pos.z - camPos.z;
+      const dx = e.pos.x - searchOrigin.x;
+      const dz = e.pos.z - searchOrigin.z;
       const distH = Math.hypot(dx, dz);
       if (distH < 1.5 || distH > 240) continue;
 
       const nx = dx / distH;
       const nz = dz / distH;
       const dotH = nx * forwardX + nz * forwardZ;
-      if (dotH < 0.4) continue;
+      if (dotH < (inThirdPerson ? 0.45 : 0.4)) continue;
 
-      if (!this.hasLOS(camPos, e.pos, 0, (e.height ?? 3) * 0.5)) continue;
+      if (!this.hasLOS(searchOrigin, e.pos, 0, (e.height ?? 3) * 0.5)) continue;
 
-      const score = dotH * 120 - distH * 0.35;
+      const stickyBonus = e === this.fcsLockedEnemy ? 16 : 0;
+      const score = dotH * (inThirdPerson ? 155 : 120) - distH * 0.3 + stickyBonus;
       if (score > bestScore) {
         bestScore = score;
         bestEnemy = e;
       }
     }
 
-    if (bestEnemy) {
+    this.fcsLockedEnemy =
+      inThirdPerson && bestEnemy
+        ? (() => {
+            const dx = bestEnemy.pos.x - searchOrigin.x;
+            const dz = bestEnemy.pos.z - searchOrigin.z;
+            const dH = Math.max(0.01, Math.hypot(dx, dz));
+            return (dx * forwardX + dz * forwardZ) / dH > 0.88 ? bestEnemy : null;
+          })()
+        : null;
+
+    if (!this.settings.pitchAssist || !bestEnemy) return;
+
+    if (!inThirdPerson) {
+      const camPos = this.camera.position;
       const dx = bestEnemy.pos.x - camPos.x;
       const dz = bestEnemy.pos.z - camPos.z;
       const distH = Math.hypot(dx, dz);
@@ -1856,8 +2257,50 @@ export class Game {
       const dy = targetY - camPos.y;
       const targetPitch = clamp(Math.atan2(dy, distH), -0.28, 0.38);
 
-      const trackSpeed = this.zoom ? 12.0 : 8.5;
+      const trackSpeed = 8.5;
       this.pitch += (targetPitch - this.pitch) * Math.min(1.0, dt * trackSpeed);
+      return;
+    }
+
+    // Exact closed-form 3rd-person camera pitch solver:
+    // Places the elevated chase-camera sightline ray dead-center on bestEnemy's chest at ANY range!
+    const dx = bestEnemy.pos.x - this.pos.x;
+    const dz = bestEnemy.pos.z - this.pos.z;
+    const forwardDist = Math.max(2.5, dx * forwardX + dz * forwardZ);
+    const targetY = bestEnemy.pos.y + (bestEnemy.height ?? 3) * 0.52;
+
+    const fullBoom = Math.hypot(TP_CAM_BACK, TP_CAM_UP);
+    const boomRatio = this.camDistSmooth > 0 ? clamp(this.camDistSmooth / fullBoom, 0.25, 1) : 1;
+    const B = TP_CAM_BACK * boomRatio;
+    const anchorY = this.pos.y + this.cfg.camHeight + TP_ANCHOR_UP;
+    const camTopY = anchorY + TP_CAM_UP * boomRatio;
+    const lookBaseY = this.pos.y + this.cfg.camHeight + TP_LOOK_UP;
+    const estCamX = this.pos.x - forwardX * B;
+    const estCamZ = this.pos.z - forwardZ * B;
+    const groundCamY = heightAt(estCamX, estCamZ) + 2.2;
+    const effectiveTopY = Math.max(camTopY, groundCamY);
+
+    const tanPitch =
+      (targetY - effectiveTopY + (effectiveTopY - lookBaseY) * ((forwardDist + B) / (TP_LOOK_FWD + B))) /
+      forwardDist;
+    const targetPitch = clamp(Math.atan(tanPitch), -0.32, 0.42);
+    this.pitch += (targetPitch - this.pitch) * Math.min(1.0, dt * 11.5);
+
+    // Smooth horizontal FCS magnetism in 3rd-person Arcade mode when target is inside the forward lock cone
+    if (this.controls === 'arcade' && this.aimAssist > 0) {
+      const distH = Math.hypot(dx, dz);
+      const dotH = (dx * forwardX + dz * forwardZ) / Math.max(0.01, distH);
+      const manualCooldown = this.time - this.lastManualLookTime;
+      const isFiring = this.mouse.left || this.mouse.right || this.padFire.primary || this.padFire.secondary;
+      if (dotH > 0.92 && (isFiring || manualCooldown > 0.08)) {
+        const desiredYaw = Math.atan2(dx, dz);
+        const yawErr = wrapAngle(desiredYaw - this.turretYaw);
+        const maxPullCone = (0.28 + bestEnemy.radius / Math.max(6, distH)) * Math.min(1.4, this.aimAssist);
+        if (Math.abs(yawErr) <= maxPullCone) {
+          const pullRate = (isFiring ? 3.8 : 1.75) * Math.min(1.4, this.aimAssist);
+          this.turretYaw += yawErr * Math.min(1.0, dt * pullRate);
+        }
+      }
     }
   }
 
@@ -1948,21 +2391,44 @@ export class Game {
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
     const convergence = this.getAimConvergence(c.secondaryRange, muzzle);
     const spawnOrigin = convergence.pointBlank
-      ? this.camera.position.clone().addScaledVector(dir, 0.4)
+      ? convergence.origin.clone().addScaledVector(dir, 0.4)
       : muzzle;
+    const assist =
+      convergence.enemy ??
+      this.assistTarget(convergence.origin, dir, c.secondaryRange, convergence.camBackSkip);
+    const aimPoint = assist
+      ? this.leadAimPoint(assist, spawnOrigin, c.shellSpeed, this.shellDrop)
+      : convergence.target;
     const spread = this.movementSpread(0.003, c.secondaryStability) * (convergence.pointBlank ? 0.15 : 1);
-    const vel = convergence.target.clone().sub(spawnOrigin).normalize();
+    const vel = aimPoint.clone().sub(spawnOrigin).normalize();
     vel.add(new THREE.Vector3(rand(-spread, spread), rand(-spread, spread), rand(-spread, spread))).normalize().multiplyScalar(c.shellSpeed);
-    const assist = convergence.enemy ?? this.assistTarget(this.camera.position, dir, c.secondaryRange);
+    const homingMul = this.thirdPerson && !this.zoom ? 3.2 : 2.2;
     this.spawnProjectile(
       'player', 'shell', spawnOrigin, vel,
       c.cannonDamage * this.stats.cannonDmgMul * (over ? 2 : 1),
       c.splash * this.stats.splashMul * (over ? 1.6 : 1),
-      this.shellDrop, 6, assist ? 2.2 * this.aimAssist : 0, assist,
+      this.shellDrop, 6, assist ? homingMul * this.aimAssist : 0, assist,
     );
     const shell = this.projectiles[this.projectiles.length - 1];
     shell.weapon = 'cannon';
     shell.rangeLeft = c.secondaryRange;
+    const forgeSec =
+      this.opts?.equipped?.secondary ??
+      (this.vehicle === 'gundam' ? 's_star_shield' : this.vehicle === 'type61' ? 's_twin_155' : undefined);
+    const shellMesh = shell.mesh as THREE.Mesh;
+    if (forgeSec === 's_star_shield') {
+      shellMesh.material = this.mats.hyperBazooka ?? this.mats.playerShell;
+      shellMesh.scale.set(1.55, 1.55, 1.9);
+      if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, vel, over ? 4.4 : 3.2, 0xff4ad8, 0.28);
+    } else if (forgeSec === 's_twin_155') {
+      shellMesh.scale.set(1.45, 1.45, 1.75);
+      if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, vel, over ? 4.8 : 3.6, 0xffb844, 0.3);
+    } else {
+      shellMesh.scale.set(1.2, 1.2, 1.45);
+      if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, vel, over ? 3.8 : 2.7, over ? 0xff7830 : 0xffcc66, 0.24);
+    }
+    if (forgeSec !== 's_star_shield') this.ejectCasing(muzzle, dir, 1.7);
+    shellMesh.lookAt(this.tmpA.copy(spawnOrigin).add(vel));
     this.armRecoil[1] = 1;
     (this.armRecoilVel ??= [0, 0])[1] = -14;
     this.recoilPitch += 0.015;
@@ -1980,32 +2446,119 @@ export class Game {
 
   }
 
+  private ejectCasing(muzzle: THREE.Vector3, direction: THREE.Vector3, scale: number) {
+    const velocity = new THREE.Vector3(-direction.z * 5, 5.5, direction.x * 5);
+    this.weaponFx.ejectCasing(muzzle, velocity, scale, 1.65, heightAt(muzzle.x, muzzle.z));
+  }
+
   /** Rapid-fire primaries: autocannons (warden) and coil repeater (glacier). */
   private firePrimaryBullets() {
     const c = this.cfg;
     const coil = c.loadout.primary === 'coil';
+    const forgePri =
+      this.opts?.equipped?.primary ??
+      (this.vehicle === 'gundam'
+        ? 'p_beam_rifle'
+        : this.vehicle === 'stryker'
+          ? 'p_bushmaster'
+          : this.vehicle === 'type61'
+            ? 'p_coax_vulcan'
+            : undefined);
+    const isBeamRifle = forgePri === 'p_beam_rifle';
+    const isPrismCoil = forgePri === 'p_coil_rail';
+    const isBushmaster = forgePri === 'p_bushmaster';
+    const isVulcan = forgePri === 'p_coax_vulcan' || forgePri === 'p_gatling';
+
     this.primaryShots++;
     this.camera.updateMatrixWorld();
     const muzzle = this.camera.localToWorld(this.muzzleLocal('primary').clone());
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
     const convergence = this.getAimConvergence(c.primaryRange, muzzle);
     const spawnOrigin = convergence.pointBlank
-      ? this.camera.position.clone().addScaledVector(dir, 0.4)
+      ? convergence.origin.clone().addScaledVector(dir, 0.4)
       : muzzle;
-    const vel = convergence.target.clone().sub(spawnOrigin).normalize();
+    const bulletSpeed = coil ? 340 : 270;
+    const assist =
+      convergence.enemy ??
+      this.assistTarget(convergence.origin, dir, c.primaryRange, convergence.camBackSkip);
+    const aimPoint = assist ? this.leadAimPoint(assist, spawnOrigin, bulletSpeed) : convergence.target;
+    const vel = aimPoint.clone().sub(spawnOrigin).normalize();
     const spread = this.movementSpread(coil ? 0.003 : 0.009, c.primaryStability) * (convergence.pointBlank ? 0.15 : 1);
-    vel.add(new THREE.Vector3(rand(-spread, spread), rand(-spread, spread), rand(-spread, spread))).normalize().multiplyScalar(coil ? 340 : 270);
-    const assist = convergence.enemy ?? this.assistTarget(this.camera.position, dir, c.primaryRange);
-    this.spawnProjectile('player', 'bullet', spawnOrigin, vel, c.mgDamage * this.stats.mgDmgMul, 0, 0, 3, assist ? 2.5 * this.aimAssist : 0, assist);
+    vel.add(new THREE.Vector3(rand(-spread, spread), rand(-spread, spread), rand(-spread, spread))).normalize().multiplyScalar(bulletSpeed);
+    const homingMul = this.thirdPerson && !this.zoom ? 3.8 : 2.5;
+    this.spawnProjectile('player', 'bullet', spawnOrigin, vel, c.mgDamage * this.stats.mgDmgMul, 0, 0, 3, assist ? homingMul * this.aimAssist : 0, assist);
     const shot = this.projectiles[this.projectiles.length - 1];
     shot.rangeLeft = c.primaryRange;
     if (c.loadout.primary) shot.weapon = c.loadout.primary;
     shot.charged = !coil && this.evolved('autocannon') && this.primaryShots % 6 === 0;
-    (shot.mesh as THREE.Mesh).material = coil || shot.charged ? this.mats.playerRocket : this.mats.bullet;
-    if (coil) (shot.mesh as THREE.Mesh).scale.set(0.7, 0.7, 1.8);
+    const shotMesh = shot.mesh as THREE.Mesh;
+
+    const shotDir = this.tmpD.copy(vel).normalize();
+    const beamSpan = Math.min(c.primaryRange, Math.max(16, spawnOrigin.distanceTo(aimPoint)));
+    const beamEnd = spawnOrigin.clone().addScaledVector(shotDir, beamSpan);
+
+    if (isBeamRifle) {
+      if (this.geo.laserSpear) shotMesh.geometry = this.geo.laserSpear;
+      shotMesh.material = this.mats.megaBeam ?? this.mats.playerRocket;
+      shotMesh.scale.set(1.25, 1.25, 1.4);
+      this.weaponFx?.laserLance?.(spawnOrigin, beamEnd, {
+        color: 0xff38b8,
+        coreColor: 0xfff2ff,
+        width: 0.28,
+        duration: 0.22,
+        style: 'laser',
+        machRings: this.vehicle === 'gundam' ? 0 : 2,
+      });
+    } else if (isPrismCoil) {
+      if (this.geo.laserSpear) shotMesh.geometry = this.geo.laserSpear;
+      shotMesh.material = this.mats.prismLaser ?? this.mats.playerRocket;
+      shotMesh.scale.set(1.05, 1.05, 1.25);
+      this.weaponFx?.laserLance?.(spawnOrigin, beamEnd, {
+        color: 0xb65cff,
+        coreColor: 0xf7ecff,
+        width: 0.22,
+        duration: 0.18,
+        style: 'pulse',
+        machRings: this.vehicle === 'gundam' ? 0 : 1,
+      });
+    } else if (coil) {
+      if (this.geo.laserSpear) shotMesh.geometry = this.geo.laserSpear;
+      shotMesh.material = this.mats.coilLaser ?? this.mats.playerRocket;
+      shotMesh.scale.set(0.95, 0.95, 1.15);
+      this.weaponFx?.laserLance?.(spawnOrigin, beamEnd, {
+        color: 0x4ef0ff,
+        coreColor: 0xeeffff,
+        width: 0.19,
+        duration: 0.16,
+        style: 'pulse',
+        machRings: this.vehicle !== 'gundam' && this.primaryShots % 2 === 0 ? 1 : 0,
+      });
+    } else if (isBushmaster) {
+      shotMesh.material = shot.charged
+        ? this.mats.playerRocket
+        : (this.mats.bushmaster ?? this.mats.bullet);
+      shotMesh.scale.set(1.05, 1.05, 1.3);
+      if (this.primaryShots % 2 === 0) {
+        if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, shotDir, 1.35, 0x58ffb4, 0.14);
+      }
+    } else {
+      shotMesh.material = shot.charged
+        ? this.mats.playerRocket
+        : isVulcan
+          ? (this.mats.vulcan ?? this.mats.bullet)
+          : this.mats.bullet;
+      shotMesh.scale.set(shot.charged ? 1.35 : 0.95, shot.charged ? 1.35 : 0.95, shot.charged ? 1.55 : 1.12);
+      if (shot.charged) {
+        if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, shotDir, 1.9, 0x7bf0ff, 0.18);
+      }
+    }
+
+    if (!coil && !isBeamRifle && !isPrismCoil) {
+      this.ejectCasing(muzzle, dir, isBushmaster ? 1.1 : 0.65);
+    }
     this.muzzleLight.position.copy(this.muzzleLocal('primary'));
-    this.muzzleLight.intensity = coil ? 100 : 75;
-    this.muzzleFlash(muzzle, dir, 0.3);
+    this.muzzleLight.intensity = isBeamRifle ? 180 : coil ? 120 : 80;
+    this.muzzleFlash(muzzle, dir, isBeamRifle ? 0.55 : 0.3);
     this.armRecoil[0] = coil ? .45 : .7;
     (this.armRecoilVel ??= [0, 0])[0] = coil ? -7 : -10;
     this.recoilPitch += 0.001;
@@ -2025,9 +2578,15 @@ export class Game {
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
     const convergence = this.getAimConvergence(c.primaryRange, muzzle);
     const spawnOrigin = convergence.pointBlank
-      ? this.camera.position.clone().addScaledVector(dir, 0.4)
+      ? convergence.origin.clone().addScaledVector(dir, 0.4)
       : muzzle;
-    const center = convergence.target.clone().sub(spawnOrigin).normalize();
+    const assist =
+      convergence.enemy ??
+      this.assistTarget(convergence.origin, dir, c.primaryRange, convergence.camBackSkip);
+    const aimPoint = assist
+      ? this.leadAimPoint(assist, spawnOrigin, c.scatterSpeed, this.shellDrop)
+      : convergence.target;
+    const center = aimPoint.clone().sub(spawnOrigin).normalize();
     const spread = this.movementSpread(c.scatterSpread, c.primaryStability);
     for (let i = 0; i < 6; i++) {
       const v = center.clone();
@@ -2043,7 +2602,12 @@ export class Game {
       const pellet = this.projectiles[this.projectiles.length - 1];
       pellet.weapon = 'scatter';
       pellet.rangeLeft = c.primaryRange;
+      const pelletMesh = pellet.mesh as THREE.Mesh;
+      pelletMesh.material = this.mats.scatterDart ?? this.mats.playerShell;
+      pelletMesh.scale.set(0.82, 0.82, 1.65);
+      pelletMesh.lookAt(this.tmpA.copy(spawnOrigin).add(v));
     }
+    this.ejectCasing(muzzle, dir, 1.2);
     this.armRecoil[0] = 1;
     (this.armRecoilVel ??= [0, 0])[0] = -16;
     this.recoilPitch += 0.035;
@@ -2051,7 +2615,16 @@ export class Game {
     this.muzzleLight.position.copy(this.muzzleLocal('primary'));
     this.muzzleLight.intensity = over ? 720 : 500;
     this.muzzleFlash(muzzle, dir, over ? 1.7 : 1.2);
-    this.weaponFx?.shockwave?.(this.pos, over ? 7.5 : 5.0, 0xffa544, 0.32);
+    if (this.vehicle !== 'gundam') this.weaponFx?.shockwave?.(this.pos, over ? 7.5 : 5.0, 0xffa544, 0.32);
+    this.weaponFx?.scatterWave?.(
+      spawnOrigin,
+      center,
+      over ? 0xff4898 : 0xff7622,
+      over ? 9.5 : 7.2,
+      c.scatterSpeed * 0.85,
+      0.26,
+    );
+    if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, center, over ? 3.4 : 2.5, 0xff9238, 0.22);
     this.dust(this.pos, over ? 1.2 : 0.7);
     this.audio.playScatter();
     if (over) {
@@ -2093,16 +2666,23 @@ export class Game {
     const c = this.cfg;
     this.camera.updateMatrixWorld();
     const muzzle = this.camera.localToWorld(this.muzzleLocal('secondary').clone());
-    const origin = this.camera.position.clone();
-    const direction = this.camera.getWorldDirection(new THREE.Vector3());
+    const { origin, dir: baseDir, camBackSkip } = this.getAimSightline();
     const range = discrete ? 95 : c.secondaryRange + (flame ? (this.stats.flameDmgMul - 1) * 5 : 0);
+    const direction = baseDir.clone();
+    if (this.thirdPerson && !this.zoom && this.controls === 'arcade') {
+      const beamAssist = this.assistTarget(origin, direction, range, camBackSkip);
+      if (beamAssist) {
+        direction.copy(this.enemyCenter(beamAssist)).sub(origin).normalize();
+      }
+    }
     const coverDistance = this.traceCover(origin, direction, range);
+    const isTpArcade = this.thirdPerson && !this.zoom && this.controls === 'arcade';
     const hits = this.enemies.filter((enemy) => {
       if (!enemy.alive) return false;
       const delta = this.enemyCenter(enemy).sub(origin);
       const along = delta.dot(direction);
       if (along < 0 || along > coverDistance + enemy.radius) return false;
-      const tolerance = enemy.radius + along * (flame ? 0.16 : 0.018);
+      const tolerance = enemy.radius + along * (flame ? (isTpArcade ? 0.2 : 0.16) : (isTpArcade ? 0.042 : 0.018));
       if (delta.lengthSq() - along * along > tolerance * tolerance) return false;
       return this.hasLOS(origin, enemy.pos, 0, enemy.height * 0.5);
     }).sort((a, b) => origin.distanceToSquared(a.pos) - origin.distanceToSquared(b.pos));
@@ -2131,7 +2711,15 @@ export class Game {
     }
     const visualRange = Math.min(range, coverDistance);
     if (flame) {
-      // Fast-moving particles extend the visible flame to its actual damage range.
+      // Pressurized plasma-napalm torch core + volumetric billowing fire stream
+      const flameCoreEnd = origin.clone().addScaledVector(direction, Math.min(visualRange, 28));
+      this.weaponFx?.laserLance?.(muzzle, flameCoreEnd, {
+        color: 0xff5412,
+        coreColor: 0xffe8a0,
+        width: 0.25,
+        duration: 0.1,
+        style: 'pulse',
+      });
       for (let i = 0; i < 10; i++) {
         const progress = Math.random();
         const point = muzzle.clone().lerp(origin.clone().addScaledVector(direction, visualRange), progress);
@@ -2146,6 +2734,7 @@ export class Game {
       this.audio.playFlame();
     } else {
       this.weaponFx.beam(muzzle, beamEnd, 0x8de3ff, discrete ? 0.085 : 0.045, discrete ? 0.24 : 0.14);
+      if (discrete) this.weaponFx?.empDome?.(beamEnd, 4.2, 0x8beeff, 0.34);
       this.elementBurst(beamEnd, 'ice', discrete ? 14 : 5);
       this.audio.playCryo();
     }
@@ -2229,7 +2818,7 @@ export class Game {
     mine.group.traverse((object) => {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh) return;
-      mesh.geometry.dispose();
+      if (!mesh.geometry.userData?.shared) mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
     });
     const index = this.mines.indexOf(mine);
@@ -2285,18 +2874,25 @@ export class Game {
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
     const convergence = this.getAimConvergence(c.secondaryRange, muzzle);
     const spawnOrigin = convergence.pointBlank
-      ? this.camera.position.clone().addScaledVector(dir, 0.4)
+      ? convergence.origin.clone().addScaledVector(dir, 0.4)
       : muzzle;
+    const assist =
+      convergence.enemy ??
+      this.assistTarget(convergence.origin, dir, c.secondaryRange, convergence.camBackSkip);
+    const aimPoint = assist ? this.leadAimPoint(assist, spawnOrigin, 230) : convergence.target;
     const spread = this.movementSpread(0.004, c.secondaryStability) * (convergence.pointBlank ? 0.15 : 1);
-    const vel = convergence.target.clone().sub(spawnOrigin).normalize();
+    const vel = aimPoint.clone().sub(spawnOrigin).normalize();
     vel.add(new THREE.Vector3(rand(-spread, spread), rand(-spread, spread), rand(-spread, spread))).normalize().multiplyScalar(230);
-    const assist = convergence.enemy ?? this.assistTarget(this.camera.position, dir, c.secondaryRange);
-    this.spawnProjectile('player', 'bullet', spawnOrigin, vel, c.empDamage, 0, 0, 3, assist ? 2.2 * this.aimAssist : 0, assist);
+    const homingMul = this.thirdPerson && !this.zoom ? 3.4 : 2.2;
+    this.spawnProjectile('player', 'bullet', spawnOrigin, vel, c.empDamage, 0, 0, 3, assist ? homingMul * this.aimAssist : 0, assist);
     const pulse = this.projectiles[this.projectiles.length - 1];
     pulse.weapon = 'emp';
     pulse.rangeLeft = c.secondaryRange;
-    (pulse.mesh as THREE.Mesh).material = this.mats.playerRocket;
-    pulse.mesh.scale.set(1.5, 1.5, 1.5);
+    const pulseMesh = pulse.mesh as THREE.Mesh;
+    if (this.geo.empOrb) pulseMesh.geometry = this.geo.empOrb;
+    pulseMesh.material = this.mats.empOrb ?? this.mats.playerRocket;
+    pulseMesh.scale.set(1.35, 1.35, 1.35);
+    if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(spawnOrigin, vel, 2.2, 0x58f6ff, 0.22);
     this.secCd = c.empReload * this.stats.reloadMul;
     this.secCdMax = this.secCd;
     this.armRecoil[1] = 0.55;
@@ -2314,9 +2910,12 @@ export class Game {
     const direction = this.camera.getWorldDirection(new THREE.Vector3());
     const convergence = this.getAimConvergence(this.cfg.secondaryRange, muzzle);
     const spawnOrigin = convergence.pointBlank
-      ? this.camera.position.clone().addScaledVector(direction, 0.4)
+      ? convergence.origin.clone().addScaledVector(direction, 0.4)
       : muzzle;
-    const target = convergence.target.clone();
+    const assist =
+      convergence.enemy ??
+      this.assistTarget(convergence.origin, direction, this.cfg.secondaryRange, convergence.camBackSkip);
+    const target = assist ? assist.pos.clone() : convergence.target.clone();
     target.y = heightAt(target.x, target.z);
     const flight = 0.8;
     const gravity = 18;
@@ -2360,6 +2959,7 @@ export class Game {
     burst.userData.radius = radius;
     this.scene.add(burst);
     this.pulses.push({ mesh: burst, age: 0 });
+    this.weaponFx?.empDome?.(pos, radius * 0.92, 0x8beeff, 0.5);
     this.elementBurst(pos, 'ice', 24);
     this.flashLight(pos, 110);
     this.audio.playNova();
@@ -2506,6 +3106,8 @@ export class Game {
     if (!this.ordnance.count[rack]) { this.addFeed(`${rack} EMPTY — REARM CRATE OR NEXT STAGE`); return; }
     if (!this.spendPower(id)) return;
     this.ordnance.count[rack]--;
+    if (id === this.cfg.loadout.abilityQ) (this.shoulderRecoil ??= [0, 0])[0] = 1;
+    else if (id === this.cfg.loadout.abilityE) (this.shoulderRecoil ??= [0, 0])[1] = 1;
     const s = this.stats;
     if (id === 'missiles') {
       this.missileQueue = s.missileCount;
@@ -2520,16 +3122,16 @@ export class Game {
       this.deployTurret();
     } else if (id === 'mortar') {
       // mark the point the player is aiming at (ground hit, or max range)
-      const dir = this.camera.getWorldDirection(new THREE.Vector3());
+      const { origin, dir, camBackSkip } = this.getAimSightline();
       let t = 220;
-      if (dir.y < -0.002) t = Math.min(t, this.traceCover(this.camera.position, dir, 180));
-      const target = this.camera.position.clone().addScaledVector(dir, t);
+      if (dir.y < -0.002) t = Math.min(t, this.traceCover(origin, dir, 180));
+      const target = origin.clone().addScaledVector(dir, t);
       target.y = heightAt(target.x, target.z);
       const d = Math.hypot(target.x, target.z);
       if (d > this.arenaR - 6) { target.x *= (this.arenaR - 6) / d; target.z *= (this.arenaR - 6) / d; }
       target.y = heightAt(target.x, target.z);
       // snap onto a locked enemy if there is one under the crosshair
-      const assist = this.assistTarget(this.camera.position, dir);
+      const assist = this.assistTarget(origin, dir, 220, camBackSkip);
       if (assist) target.set(assist.pos.x, assist.pos.y, assist.pos.z);
       const marker = this.makeStrikeMarker();
       marker.position.copy(target);
@@ -2592,6 +3194,7 @@ export class Game {
     const radius = 16;
     const center = new THREE.Vector3(this.pos.x, this.pos.y + 1.2, this.pos.z);
     this.explosion(center, 1.4);
+    this.weaponFx?.empDome?.(center, radius * 0.9, 0xff6820, 0.52);
     for (let i = 0; i < 14; i++) {
       const th = rand(0, TWO_PI);
       this.fire.emit({
@@ -2645,6 +3248,7 @@ export class Game {
     ring.userData.radius = radius;
     this.scene.add(ring);
     this.pulses.push({ mesh: ring, age: 0 });
+    this.weaponFx?.empDome?.(new THREE.Vector3(this.pos.x, this.pos.y + 1.1, this.pos.z), radius * 0.92, 0x8beeff, 0.58);
     this.audio.playNova();
     this.makeNoise(80);
     this.addFeed(`STASIS NOVA: ${affected} HOSTILES FROZEN`);
@@ -2777,9 +3381,9 @@ export class Game {
   private fireRail() {
     this.camera.updateMatrixWorld();
     const muzzle = this.camera.localToWorld(this.muzzleLocal('utility').clone());
-    const origin = this.camera.position.clone();
-    const dir = this.camera.getWorldDirection(new THREE.Vector3());
-    const assist = this.assistTarget(origin, dir);
+    const { origin, dir: baseDir, camBackSkip } = this.getAimSightline();
+    const dir = baseDir.clone();
+    const assist = this.assistTarget(origin, dir, 260, camBackSkip);
     if (assist) dir.copy(this.enemyCenter(assist)).sub(origin).normalize();
     const limit = this.traceCover(origin, dir, 260);
     let closest: Enemy | null = null;
@@ -2806,6 +3410,8 @@ export class Game {
     const endpoint = origin.clone().addScaledVector(dir, distance);
     const damage = 115 * this.stats.railDmgMul;
     this.weaponFx.beam(muzzle, endpoint, 0x63dfff, 0.105, 0.46, true);
+    if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(muzzle, dir, 4.2, 0x7ef2ff, 0.34);
+    this.weaponFx?.empDome?.(endpoint, 5.2, 0x63dfff, 0.38);
     this.elementBurst(endpoint, 'electric', 24);
     this.flashLight(endpoint, 120);
     if (barrel) this.damageBarrel(barrel, damage);
@@ -3015,11 +3621,13 @@ export class Game {
       }
     }
     this.shieldFlash = Math.max(0, this.shieldFlash - dt);
-    this.shieldMesh.visible = this.shieldFlash > 0;
+    this.shieldMesh.visible = this.alive && (this.shieldFlash > 0 || this.buffT.aegis > 0);
     if (this.shieldMesh.visible) {
-      (this.shieldMesh.material as THREE.MeshBasicMaterial).opacity = this.shieldFlash * 0.6;
+      const uniforms = this.shieldMesh.material.uniforms;
+      uniforms.uTime.value = this.time;
+      uniforms.uOpacity.value = Math.max(this.shieldFlash * 1.2, this.buffT.aegis > 0 ? 0.38 : 0);
+      uniforms.uHitProgress.value = Math.max(0, 1 - this.shieldFlash / 0.5);
       this.shieldMesh.position.set(this.pos.x, this.pos.y + 1.6, this.pos.z);
-      this.shieldMesh.rotation.y += dt * 0.4;
     }
     for (let i = this.pulses.length - 1; i >= 0; i--) {
       const pulse = this.pulses[i];
@@ -3062,16 +3670,29 @@ export class Game {
   private fireMissile() {
     this.camera.updateMatrixWorld();
     const side = this.missileQueue % 2 === 0 ? 1 : -1;
-    const local = this.tmpD.set(side * 2.0, -0.6, -2.2);
-    const muzzle = this.camera.localToWorld(local.clone());
-    const dir = this.camera.getWorldDirection(new THREE.Vector3());
-    const assist = this.closestEnemyToAimCross(muzzle, dir);
+    let muzzle: THREE.Vector3;
+    if (this.thirdPerson && !this.zoom && this.playerMech) {
+      this.playerMech.updateMatrixWorld(true);
+      const podMuzzle =
+        side > 0
+          ? this.playerMechRig?.shoulderQ?.muzzle ?? this.mechMuzzleUtility
+          : this.playerMechRig?.shoulderE?.muzzle ?? this.mechMuzzleUtility;
+      muzzle = podMuzzle.getWorldPosition(new THREE.Vector3());
+    } else {
+      const local = this.tmpD.set(side * 2.0, -0.6, -2.2);
+      muzzle = this.camera.localToWorld(local.clone());
+    }
+    const { origin, dir, camBackSkip } = this.getAimSightline();
+    const assist =
+      this.assistTarget(origin, dir, 240, camBackSkip) ?? this.closestEnemyToAimCross(origin, dir);
     // launch outward/upward, then the homing steers it in
     const vel = dir.clone().addScaledVector(rightOf(this.turretYaw, this.tmpC), side * 0.45).add(new THREE.Vector3(0, 0.35, 0)).normalize().multiplyScalar(70);
     const dmg = 23 * this.stats.missileDmgMul;
-    this.spawnProjectile('player', 'rocket', muzzle, vel, dmg, 6 * this.stats.splashMul * (1 + this.stats.surge * 0.4), 0, 6, assist ? 4.5 * this.aimAssist : 0, assist);
+    const homingMul = this.thirdPerson && !this.zoom ? 5.6 : 4.5;
+    this.spawnProjectile('player', 'rocket', muzzle, vel, dmg, 6 * this.stats.splashMul * (1 + this.stats.surge * 0.4), 0, 6, assist ? homingMul * this.aimAssist : 0, assist);
     const last = this.projectiles[this.projectiles.length - 1];
     (last.mesh as THREE.Mesh).material = this.mats.playerRocket;
+    if (this.vehicle !== 'gundam') this.weaponFx?.muzzleRing?.(muzzle, vel, 1.65, 0x8ae8ff, 0.2);
     this.muzzleFlash(muzzle, dir, 0.5);
     this.audio.playMissile(side * 0.22);
     this.makeNoise(90);
@@ -3127,6 +3748,7 @@ export class Game {
     const damage = (central ? ORBITAL.coreDamage : ORBITAL.followupDamage) * strike.damageMul;
     const sky = point.clone().add(new THREE.Vector3(0, 180, 0));
     this.weaponFx.beam(sky, point, 0x72ddff, central ? 0.9 : 0.48, central ? 0.55 : 0.38);
+    this.weaponFx?.empDome?.(point, central ? radius * 0.85 : radius * 0.72, 0x72ddff, central ? 0.62 : 0.42);
     this.explosion(point, central ? 1.5 : 0.85);
     this.elementBurst(point, 'electric', central ? 25 : 12);
     this.flashLight(point, central ? 230 : 110);
@@ -3378,7 +4000,7 @@ export class Game {
       if (o instanceof THREE.Sprite) { o.material.map?.dispose();o.material.dispose();return; }
       const m = o as THREE.Mesh;
       if (m.isMesh) {
-        m.geometry.dispose();
+        if (!m.geometry.userData?.shared) m.geometry.dispose();
         (m.material as THREE.Material).dispose();
       }
     });
@@ -3462,27 +4084,44 @@ export class Game {
   // Wrecks & craters (battlefield persistence)
   // -------------------------------------------------------------------------
   private leaveWreck(e: Enemy) {
-    const wreckMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 1, metalness: 0.2 });
+    const wreckMat = createMoltenWreckMaterial();
+    const oldMaterials = new Set<THREE.Material>();
     e.group.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) m.material = wreckMat;
+      if (m.isMesh) {
+        for (const material of Array.isArray(m.material) ? m.material : [m.material]) oldMaterials.add(material);
+        m.material = wreckMat;
+      }
     });
+    oldMaterials.forEach((material) => material.dispose());
     e.group.rotation.x += rand(-0.18, 0.18);
     e.group.rotation.z += rand(-0.22, 0.22);
     e.group.position.y -= e.kind === 'heavy' ? 0.6 : 0.35;
     if (e.torso) e.torso.rotation.x = rand(0.3, 0.7);
     if(e.kind==='skimmer') e.group.position.y=heightAt(e.pos.x,e.pos.z);
-    this.wrecks.push({ group: e.group, pos: e.pos.clone(), life: 28, smokeTimer: 0 });
+    this.wrecks.push({ group: e.group, pos: e.pos.clone(), life: 28, smokeTimer: 0, material: wreckMat });
     if (this.wrecks.length > 14) {
       const old = this.wrecks.shift()!;
-      this.scene.remove(old.group);
+      this.disposeWreck(old);
     }
+  }
+
+  private disposeWreck(w: Wreck) {
+    this.scene.remove(w.group);
+    const geometries = new Set<THREE.BufferGeometry>();
+    w.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && !mesh.geometry.userData?.shared) geometries.add(mesh.geometry);
+    });
+    geometries.forEach((geometry) => geometry.dispose());
+    w.material.dispose();
   }
 
   private updateWrecks(dt: number) {
     for (let i = this.wrecks.length - 1; i >= 0; i--) {
       const w = this.wrecks[i];
       w.life -= dt;
+      w.material.userData.uWreckHeat.value = Math.max(0, (w.life - 5) / 23);
       w.smokeTimer -= dt;
       if (w.life > 10 && w.smokeTimer <= 0 && w.pos.distanceTo(this.pos) < 160) {
         w.smokeTimer = 0.22;
@@ -3499,7 +4138,7 @@ export class Game {
         }
       }
       if (w.life <= 0) {
-        this.scene.remove(w.group);
+        this.disposeWreck(w);
         this.wrecks.splice(i, 1);
       } else if (w.life < 3) {
         w.group.position.y -= dt * 0.8; // sink into the sand
@@ -3535,7 +4174,8 @@ export class Game {
   private damagePlayer(dmgIn: number, from: THREE.Vector3) {
     if (!this.alive || this.buffT.aegis > 0) return;
     this.lastEnemyCombatTime = this.time;
-    let dmg = dmgIn * (1 - this.stats.armor);
+    const ramArmorMul = (this.mobility?.ramTimer ?? 0) > 0 ? 0.45 : 1;
+    let dmg = dmgIn * (1 - this.stats.armor) * ramArmorMul;
     if (this.stats.reactive > 0 && this.time - this.reactiveCd > 4) {
       this.reactiveCd = this.time;
       const radius = 13;
@@ -3555,6 +4195,8 @@ export class Game {
       this.shieldHp -= absorbed;
       dmg -= absorbed;
       this.shieldFlash = 0.5;
+      (this.shieldMesh.material.uniforms.uHitDir.value as THREE.Vector3)
+        .set(from.x - this.pos.x, from.y - (this.pos.y + 1.6), from.z - this.pos.z).normalize();
       this.audio.playShieldHit();
       this.shake = Math.max(this.shake, 0.05);
       if (this.shieldHp <= 0) this.dropShield();
@@ -3611,7 +4253,7 @@ export class Game {
     else if (kind === 'bullet') mesh = new THREE.Mesh(this.geo.bullet, owner === 'player' ? this.mats.bullet : this.mats.enemyBullet);
     else mesh = new THREE.Mesh(this.geo.rocket, this.mats.rocket);
     mesh.position.copy(pos);
-    if (kind !== 'shell') mesh.lookAt(this.tmpA.copy(pos).add(vel));
+    mesh.lookAt(this.tmpA.copy(pos).add(vel));
     this.scene.add(mesh);
     this.projectiles.push({ mesh, pos: pos.clone(), prev: pos.clone(), vel: vel.clone(), owner, kind, damage, splash, gravity, life, homing, trail: 0, homingTarget, origin: pos.clone(), whizzed: false, burnPool });
   }
@@ -3684,23 +4326,66 @@ export class Game {
         }
       }
       p.mesh.position.copy(p.pos);
-      if (p.kind !== 'shell') p.mesh.lookAt(this.tmpA.copy(p.pos).add(p.vel));
+      if (p.owner === 'player' && p.kind === 'rocket' && p.weapon !== 'cryoball') {
+        // Anime Macross/Itano corkscrew visual weave around the true flight path
+        const phase = p.life * 22 + i * 1.7;
+        const weaveR = Math.min(0.42, (6 - p.life) * 0.28);
+        const vDir = this.tmpA.copy(p.vel).normalize();
+        const side = this.tmpB.set(-vDir.z, 0, vDir.x);
+        if (side.lengthSq() > 1e-5) side.normalize();
+        else side.set(1, 0, 0);
+        const upAxis = this.tmpC.crossVectors(side, vDir).normalize();
+        p.mesh.position
+          .addScaledVector(side, Math.cos(phase) * weaveR)
+          .addScaledVector(upAxis, Math.sin(phase) * weaveR);
+      }
+      p.mesh.lookAt(this.tmpA.copy(p.mesh.position).add(p.vel));
 
-      if (p.kind !== 'bullet') {
+      if (p.kind !== 'bullet' || p.weapon === 'emp') {
         p.trail -= dt;
         if (p.trail <= 0) {
-          p.trail = p.kind === 'rocket' ? 0.012 : 0.025;
-          this.smoke.emit({
-            x: p.pos.x, y: p.pos.y, z: p.pos.z,
-            vx: rand(-0.6, 0.6), vy: rand(0.2, 1.2), vz: rand(-0.6, 0.6),
-            life: rand(0.5, 1.0), size0: p.kind === 'rocket' ? 0.9 : 0.6, size1: p.kind === 'rocket' ? 2.8 : 1.8,
-            c0: [0.5, 0.48, 0.45], c1: [0.25, 0.25, 0.25], grav: -0.5, drag: 1.5, alpha: 0.45,
-          });
-          if (p.kind === 'rocket') {
+          if (p.weapon === 'emp') {
+            p.trail = 0.018;
             this.fire.emit({
-              x: p.pos.x, y: p.pos.y, z: p.pos.z, vx: -p.vel.x * 0.1, vy: -p.vel.y * 0.1, vz: -p.vel.z * 0.1,
-              life: 0.15, size0: 1.2, size1: 0.2, c0: [1, 0.8, 0.4], c1: [1, 0.3, 0.05], grav: 0, drag: 0, alpha: 1,
+              x: p.pos.x, y: p.pos.y, z: p.pos.z,
+              vx: rand(-1.8, 1.8), vy: rand(-1.8, 1.8), vz: rand(-1.8, 1.8),
+              life: 0.16, size0: 0.75, size1: 0.1,
+              c0: [0.55, 0.98, 1.0], c1: [0.15, 0.55, 1.0], grav: 0, drag: 1, alpha: 0.9,
             });
+          } else if (p.weapon === 'scatter') {
+            p.trail = 0.02;
+            this.fire.emit({
+              x: p.pos.x, y: p.pos.y, z: p.pos.z,
+              vx: rand(-0.8, 0.8), vy: rand(-0.4, 0.8), vz: rand(-0.8, 0.8),
+              life: 0.18, size0: 0.65, size1: 0.08,
+              c0: [1, 0.72, 0.22], c1: [1, 0.22, 0.04], grav: 0, drag: 1, alpha: 0.88,
+            });
+          } else {
+            p.trail = p.kind === 'rocket' ? 0.012 : 0.022;
+            this.smoke.emit({
+              x: p.mesh.position.x, y: p.mesh.position.y, z: p.mesh.position.z,
+              vx: rand(-0.6, 0.6), vy: rand(0.2, 1.2), vz: rand(-0.6, 0.6),
+              life: rand(0.45, 0.95), size0: p.kind === 'rocket' ? 0.85 : 0.55, size1: p.kind === 'rocket' ? 2.6 : 1.7,
+              c0: [0.5, 0.48, 0.45], c1: [0.25, 0.25, 0.25], grav: -0.5, drag: 1.5, alpha: 0.42,
+            });
+            if (p.kind === 'rocket') {
+              const isPlayerMissile = p.owner === 'player';
+              this.fire.emit({
+                x: p.mesh.position.x, y: p.mesh.position.y, z: p.mesh.position.z,
+                vx: -p.vel.x * 0.08, vy: -p.vel.y * 0.08, vz: -p.vel.z * 0.08,
+                life: 0.16, size0: 1.25, size1: 0.18,
+                c0: isPlayerMissile ? [0.75, 0.96, 1.0] : [1, 0.8, 0.4],
+                c1: isPlayerMissile ? [0.2, 0.58, 1.0] : [1, 0.3, 0.05],
+                grav: 0, drag: 0, alpha: 1,
+              });
+            } else if (p.weapon === 'cannon') {
+              this.fire.emit({
+                x: p.pos.x, y: p.pos.y, z: p.pos.z,
+                vx: -p.vel.x * 0.04, vy: -p.vel.y * 0.04, vz: -p.vel.z * 0.04,
+                life: 0.14, size0: 0.95, size1: 0.15,
+                c0: [1, 0.88, 0.48], c1: [1, 0.35, 0.08], grav: 0, drag: 0, alpha: 0.92,
+              });
+            }
           }
         }
       }
@@ -3812,6 +4497,9 @@ export class Game {
     if (directEnemy && p.weapon === 'scatter' && this.evolved('scatter')) {
       directEnemy.burnTime = 3;
       directEnemy.burnDps = 8;
+    }
+    if (p.weapon === 'emp') {
+      this.weaponFx?.empDome?.(pos, 7.2, 0x58f6ff, 0.42);
     }
     if (directEnemy && p.weapon === 'emp') {
       if (this.disruptEnemy(directEnemy)) {
@@ -3943,46 +4631,20 @@ export class Game {
       z = Math.cos(a) * 150;
     }
     const palette = boss ? BOSS_PALETTE : PALETTES[kind];
-    const built: TankMesh | SapperMesh | MechMesh = kind === 'skimmer' ? createSkimmerMesh(palette) : kind === 'sapper' ? createSapperMesh(palette) : kind === 'tank' || kind === 'bastion' || kind === 'sniper' ? createTankMesh(palette) : createMechMesh(palette, kind === 'heavy');
+    const built = createEnemyMesh(kind, { boss, elite, palette });
     // capture structural parts up front — later narrowing branches would otherwise poison these types
     const turretOf = 'turret' in built ? built.turret : null;
     const torsoOf = 'torso' in built ? built.torso : null;
+    if (torsoOf) torsoOf.userData.baseY = torsoOf.position.y;
     const legsOf: THREE.Object3D[] = 'legs' in built ? (built as MechMesh).legs : [];
     let laser: THREE.Line | null = null;
-    if (kind === 'sniper' && 'turret' in built) {
-      // long barrel + sensor mast
-      const longBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 8.5, 10), new THREE.MeshStandardMaterial({ color: 0x1b2328, roughness: 0.8, metalness: 0.3 }));
-      longBarrel.rotation.x = Math.PI / 2;
-      longBarrel.position.set(0, 0.5, 6.2);
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.6, 6), longBarrel.material);
-      mast.position.set(-1.1, 2.2, -1.2);
-      const mastEye = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), new THREE.MeshStandardMaterial({ color: 0x3dff7a, emissive: 0x3dff7a, emissiveIntensity: 3 }));
-      mastEye.position.set(-1.1, 3.5, -1.2);
-      built.turret.add(longBarrel, mast, mastEye);
+    if (kind === 'sniper') {
       const lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]);
       laser = new THREE.Line(lg, this.mats.laser);
       laser.visible = false;
       laser.frustumCulled = false;
       this.scene.add(laser);
     }
-    if (kind === 'jackal' && 'torso' in built) {
-      const container = new THREE.Mesh(new THREE.BoxGeometry(3.3, 2.2, 1.5), new THREE.MeshStandardMaterial({color:0xf0a534, metalness:0.55, roughness:0.5}));
-      container.position.set(0,1.4,-1.6);
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(2.9,0.27,1.55), new THREE.MeshBasicMaterial({color:0xffe565}));
-      lamp.position.y = 0.74; container.add(lamp); built.torso.add(container);
-    }
-    if (kind === 'bastion' && 'turret' in built) {
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.6, 0.7), built.flashMats[0]);
-      plate.rotation.x = -0.22;
-      plate.position.set(0, 1.8, 3.45);
-      built.group.add(plate);
-    } else if (kind === 'mender' && 'torso' in built) {
-      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.16, 6, 16), new THREE.MeshBasicMaterial({color: 0x67ffca}));
-      coil.position.set(0, 2.8, -0.65);
-      built.torso.add(coil);
-    }
-    if (boss) built.group.scale.setScalar(1.35);
-    else if (elite) built.group.scale.setScalar(1.18);
     const { bar, fg } = createBar();
     if (kind === 'heavy') bar.scale.setScalar(boss ? 2.4 : 1.6);
     const yaw = Math.atan2(this.pos.x - x, this.pos.z - z);
@@ -4096,6 +4758,22 @@ export class Game {
       speed = 95;
       gravity = SHELL_GRAVITY * 0.8;
       spread = 0.028;
+    } else if (e.kind === 'mammoth') {
+      muzzle.addScaledVector(f, 6.2).addScaledVector(r, e.side * 0.44);
+      muzzle.y += 2.35;
+      speed = 108;
+      gravity = SHELL_GRAVITY * 0.7;
+      spread = 0.026;
+    } else if (e.kind === 'apc') {
+      muzzle.addScaledVector(f, 3.8);
+      muzzle.y += 2.38;
+      speed = 185;
+      spread = 0.038;
+    } else if (e.kind === 'mlrs') {
+      muzzle.addScaledVector(f, 0.4).addScaledVector(r, e.side * 0.55);
+      muzzle.y += 2.75;
+      speed = 58;
+      spread = 0.065;
     } else if (e.kind === 'sniper') {
       muzzle.addScaledVector(f, 10.2);
       muzzle.y += 2.35;
@@ -4103,6 +4781,17 @@ export class Game {
       spread = 0.006;
     } else if (e.kind === 'skimmer') {
       muzzle.addScaledVector(f,2); muzzle.y += 0.8; speed=145; spread=0.064;
+    } else if (e.kind === 'zaku') {
+      muzzle.addScaledVector(f, 4.1).addScaledVector(r, -1.35);
+      muzzle.y += 3.95;
+      speed = 180;
+      spread = 0.04;
+    } else if (e.kind === 'dom') {
+      muzzle.addScaledVector(f, 4.4).addScaledVector(r, -1.65);
+      muzzle.y += 4.15;
+      speed = 105;
+      gravity = SHELL_GRAVITY * 0.55;
+      spread = 0.026;
     } else if (e.kind === 'mech' || e.kind === 'mender' || e.kind === 'jackal') {
       muzzle.addScaledVector(f, 3.9).addScaledVector(r, e.side * 1.8);
       muzzle.y += 3.75;
@@ -4133,16 +4822,59 @@ export class Game {
     dir.z += rand(-spread, spread);
     dir.normalize().multiplyScalar(speed);
     const dm = e.dmgMul * this.enemyDmgMul;
-    if (e.kind === 'tank' || e.kind === 'bastion') this.spawnProjectile('enemy', 'shell', muzzle, dir, 17 * dm, 5, gravity, 6, 0);
-    else if (e.kind === 'sniper') {
+    const normDir = this.tmpA.copy(dir).normalize();
+    if (e.kind === 'tank' || e.kind === 'bastion' || e.kind === 'mammoth') {
+      this.spawnProjectile('enemy', 'shell', muzzle, dir, 17 * dm, 5, gravity, 6, 0);
+      this.weaponFx?.muzzleRing?.(muzzle, normDir, 2.4, 0xff6834, 0.22);
+    } else if (e.kind === 'dom') {
+      this.spawnProjectile('enemy', 'shell', muzzle, dir, 21 * dm, 6, gravity, 6.2, 0);
+      const m = this.projectiles[this.projectiles.length - 1].mesh as THREE.Mesh;
+      m.material = this.mats.enemyPlasmaPink ?? this.mats.enemyShell;
+      m.scale.set(1.3, 1.3, 1.6);
+      this.weaponFx?.muzzleRing?.(muzzle, normDir, 2.6, 0xff3ca8, 0.24);
+    } else if (e.kind === 'sniper') {
       this.spawnProjectile('enemy', 'shell', muzzle, dir, 34 * dm, 2.5, 0, 3, 0);
       const m = this.projectiles[this.projectiles.length - 1].mesh as THREE.Mesh;
+      if (this.geo.laserSpear) m.geometry = this.geo.laserSpear;
       m.material = this.mats.sniperShell;
-      m.scale.set(0.7, 0.7, 2.5);
-    } else if (e.kind === 'mech' || e.kind === 'mender' || e.kind === 'jackal' || e.kind === 'skimmer') this.spawnProjectile('enemy', 'bullet', muzzle, dir, 3.5 * dm, 0, 0, 1.6, 0);
-    else this.spawnProjectile('enemy', 'rocket', muzzle, dir, 22 * dm, 9, 0, 5.5, blind ? 0 : 0.85);
-    this.muzzleFlash(muzzle, this.tmpA.copy(dir).normalize(), e.kind === 'mech' ? 0.3 : 0.8);
-    this.audio.playEnemyShot(e.kind === 'mender' || e.kind === 'jackal' || e.kind === 'skimmer' || e.kind === 'sapper' ? 'mech' : e.kind === 'bastion' ? 'tank' : e.kind, muzzle.distanceTo(this.pos), this.panFor(muzzle.x, muzzle.z));
+      m.scale.set(1.1, 1.1, 1.35);
+      const laserEnd = muzzle.clone().addScaledVector(normDir, Math.min(220, dist + 14));
+      this.weaponFx?.laserLance?.(muzzle, laserEnd, {
+        color: 0x3dff82,
+        coreColor: 0xeafff4,
+        width: 0.22,
+        duration: 0.26,
+        style: 'laser',
+        machRings: 2,
+      });
+    } else if (e.kind === 'zaku') {
+      this.spawnProjectile('enemy', 'bullet', muzzle, dir, 4.2 * dm, 0, 0, 1.8, 0);
+      const m = this.projectiles[this.projectiles.length - 1].mesh as THREE.Mesh;
+      m.material = this.mats.enemyPlasmaPink ?? this.mats.enemyBullet;
+      m.scale.set(1.15, 1.15, 1.2);
+    } else if (e.kind === 'apc' || e.kind === 'skimmer') {
+      this.spawnProjectile('enemy', 'bullet', muzzle, dir, e.kind === 'apc' ? 4.2 * dm : 3.5 * dm, 0, 0, 1.8, 0);
+      const m = this.projectiles[this.projectiles.length - 1].mesh as THREE.Mesh;
+      m.material = this.mats.enemyPlasmaCyan ?? this.mats.enemyBullet;
+      m.scale.set(1.05, 1.05, 1.15);
+    } else if (e.kind === 'mech' || e.kind === 'mender' || e.kind === 'jackal') {
+      this.spawnProjectile('enemy', 'bullet', muzzle, dir, 3.5 * dm, 0, 0, 1.6, 0);
+    } else {
+      this.spawnProjectile('enemy', 'rocket', muzzle, dir, 22 * dm, 9, 0, 5.5, blind ? 0 : 0.85);
+      this.weaponFx?.muzzleRing?.(muzzle, normDir, 1.8, 0xff8c38, 0.2);
+    }
+    this.muzzleFlash(muzzle, normDir, e.kind === 'mech' || e.kind === 'zaku' || e.kind === 'apc' ? 0.35 : 0.8);
+    this.audio.playEnemyShot(
+      e.kind === 'mender' || e.kind === 'jackal' || e.kind === 'skimmer' || e.kind === 'sapper' || e.kind === 'zaku' || e.kind === 'apc'
+        ? 'mech'
+        : e.kind === 'bastion' || e.kind === 'dom' || e.kind === 'mammoth'
+          ? 'tank'
+          : e.kind === 'mlrs'
+            ? 'heavy'
+            : e.kind,
+      muzzle.distanceTo(this.pos),
+      this.panFor(muzzle.x, muzzle.z),
+    );
   }
 
   private updateEnemies(dt: number) {
@@ -4353,6 +5085,8 @@ export class Game {
       const facing = Math.abs(wrapAngle(desiredYaw - e.yaw));
       const canMove = moveSpeed > 0 && (facing < 0.7 || e.kind !== 'tank');
       e.moving = canMove;
+      const prevEx = e.pos.x;
+      const prevEz = e.pos.z;
       if (canMove) {
         fwd(e.yaw, f);
         e.pos.addScaledVector(f, moveSpeed * dt);
@@ -4361,6 +5095,10 @@ export class Game {
       const hover = e.kind === 'skimmer' ? 7 + 1.4*Math.sin(e.walkPhase*0.17+this.time*2) : 0;
       this.collideCircle(e.pos,e.radius,hover ? heightAt(e.pos.x,e.pos.z)+hover : -Infinity);
       e.pos.y = heightAt(e.pos.x,e.pos.z)+hover;
+      if (dt > 1e-4) {
+        e.vx = (e.pos.x - prevEx) / dt;
+        e.vz = (e.pos.z - prevEz) / dt;
+      }
       // stuck on geometry? take a short random detour
       e.stuckT += dt;
       if (e.stuckT > 1.6) {
@@ -4458,12 +5196,33 @@ export class Game {
       if (e.turret) e.turret.rotation.y = rel;
       if (e.torso) {
         e.torso.rotation.y = rel;
-        e.torso.position.y = (e.kind === 'heavy' ? 2.95 * 1.75 : e.kind === 'sapper' ? 0.08 : 2.95) + Math.abs(Math.sin(e.walkPhase)) * (e.moving ? (e.kind === 'sapper' ? 0.06 : 0.18) : 0);
+        const baseY = typeof e.torso.userData.baseY === 'number'
+          ? e.torso.userData.baseY
+          : (e.kind === 'heavy' ? 2.94 * 1.72 : e.kind === 'sapper' ? 0.04 : e.kind === 'zaku' ? 3.36 : e.kind === 'dom' ? 3.05 * 1.15 : 2.94);
+        e.torso.position.y = baseY + Math.abs(Math.sin(e.walkPhase)) * (e.moving ? (e.kind === 'sapper' ? 0.05 : e.kind === 'dom' ? 0.08 : 0.18) : 0);
       }
       if (e.legs.length) {
-        const amp = e.moving ? 0.55 : 0.08;
-        e.legs[0].rotation.x = Math.sin(e.walkPhase) * amp;
-        e.legs[1].rotation.x = -Math.sin(e.walkPhase) * amp;
+        const isHoverSuit = e.kind === 'dom';
+        const amp = e.moving ? (isHoverSuit ? 0.1 : 0.5) : 0.03;
+        e.legs.forEach((leg, li) => {
+          if (typeof leg.userData.restHipX !== 'number') {
+            leg.userData.restHipX = leg.rotation.x || -0.06;
+          }
+          const restHipX = leg.userData.restHipX as number;
+          const ph = e.walkPhase + (li ? Math.PI : 0);
+          const sVal = Math.sin(ph);
+          const lift = Math.max(0, Math.cos(ph)) * (e.moving && !isHoverSuit ? 1 : 0);
+          leg.rotation.x = restHipX - sVal * amp;
+          const knee = leg.userData.knee as THREE.Object3D | undefined;
+          const ankle = leg.userData.ankle as THREE.Object3D | undefined;
+          if (knee) {
+            if (typeof knee.userData.restKneeX !== 'number') {
+              knee.userData.restKneeX = knee.rotation.x || 0.12;
+            }
+            knee.rotation.x = (knee.userData.restKneeX as number) + lift * 0.52;
+          }
+          if (ankle) ankle.rotation.x = -(leg.rotation.x + (knee?.rotation.x ?? 0)) + lift * 0.14;
+        });
       }
       if (e.stunTime > 0) {
         for (const m of e.flashMats) { m.emissive.setHex(0x4ce7ff); m.emissiveIntensity = 0.65 + Math.sin(this.time * 14) * 0.3; }
@@ -4602,7 +5361,7 @@ export class Game {
     e.bar.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
-        m.geometry.dispose();
+        if (!m.geometry.userData?.shared) m.geometry.dispose();
         (m.material as THREE.Material).dispose();
       }
     });
@@ -4807,18 +5566,25 @@ export class Game {
     if (tag === 'armor') count = Math.max(3, Math.round(base * 0.75));
     const pickKind = (): EnemyKind => {
       const r = Math.random();
-      const heavyP = this.wave >= 3 ? 0.1 + this.wave * 0.02 : 0;
+      const heavyP = this.wave >= 3 ? 0.12 + this.wave * 0.02 : 0;
       const sniperP = this.wave >= 2 ? 0.1 + this.wave * 0.012 : 0;
       if (tag === 'standard' && r > 0.84) return this.wave > 1 && r > 0.92 ? 'mender' : 'bastion';
-      if (tag === 'standard' && r >= 0.64 && r <= 0.84) return 'skimmer';
-      if (tag === 'swarm') return r < 0.46 ? 'skimmer' : r < 0.76 ? 'mech' : r < 0.88 ? 'tank' : 'sapper';
-      if (tag === 'armor') return r < 0.35 ? 'tank' : r < 0.6 ? 'heavy' : r < 0.9 ? 'bastion' : 'sniper';
-      if (tag === 'snipers') return r < 0.45 ? 'sniper' : r < 0.75 ? 'mech' : 'tank';
-      if (r < heavyP) return 'heavy';
-      if (r < heavyP + sniperP) return 'sniper';
+      if (tag === 'standard' && r >= 0.62 && r <= 0.84) return r < 0.7 ? 'skimmer' : r < 0.77 ? 'apc' : 'zaku';
+      if (tag === 'swarm') return r < 0.38 ? 'skimmer' : r < 0.56 ? 'apc' : r < 0.72 ? 'zaku' : r < 0.86 ? 'mech' : 'sapper';
+      if (tag === 'armor') return r < 0.24 ? 'tank' : r < 0.46 ? 'mammoth' : r < 0.64 ? 'bastion' : r < 0.8 ? 'dom' : r < 0.92 ? 'mlrs' : 'heavy';
+      if (tag === 'snipers') return r < 0.42 ? 'sniper' : r < 0.62 ? 'mlrs' : r < 0.82 ? 'zaku' : 'apc';
+      if (r < heavyP) {
+        const hr = Math.random();
+        return hr < 0.34 ? 'mammoth' : hr < 0.64 ? 'dom' : hr < 0.82 ? 'mlrs' : 'heavy';
+      }
+      if (r < heavyP + sniperP) return Math.random() < 0.35 ? 'mlrs' : 'sniper';
       const tail = Math.random();
-      if (this.wave >= 2 && tail < 0.09) return 'sapper';
-      return tail < 0.6 ? 'mech' : 'tank';
+      if (this.wave >= 2 && tail < 0.08) return 'sapper';
+      if (this.wave >= 2 && tail < 0.18) return 'dom';
+      if (tail < 0.36) return 'mech';
+      if (tail < 0.56) return 'zaku';
+      if (tail < 0.74) return 'apc';
+      return tail < 0.88 ? 'tank' : 'mammoth';
     };
     for (let i = 0; i < count; i++) {
       const kind = tag === 'salvage' && i === 0 ? 'jackal' : tag === 'convoy' ? (i === 0 ? 'mender' : i % 2 ? 'bastion' : 'tank') : pickKind();
@@ -4935,8 +5701,17 @@ export class Game {
         c0: [1, 0.95, 0.6], c1: [1, 0.4, 0.1], grav: 14, drag: 0.4, alpha: 1,
       });
     }
-    // ground dust ring
+    // ground dust ring + persistent molten blast crater decal
     const groundAt = heightAt(pos.x, pos.z);
+    if (pos.y < groundAt + 2.8) {
+      this.weaponFx?.scorch?.(
+        this.tmpD.set(pos.x, groundAt, pos.z),
+        clamp(2.6 * scale, 1.8, 7.6),
+        0xff6e24,
+        9.0 + scale * 2.5,
+        Math.min(1.25, 0.72 + scale * 0.35),
+      );
+    }
     if (pos.y < groundAt + 2) {
       for (let i = 0; i < 10 * scale; i++) {
         const th = rand(0, TWO_PI);
@@ -5001,10 +5776,196 @@ export class Game {
     }
   }
 
+  /** Emit heavy footstep dust rings on dry terrain or arcing spray droplets in shallow water. */
+  private emitFootstepFx(step: number, speedRatio: number) {
+    const side = step % 2 === 0 ? 1 : -1;
+    const r = rightOf(this.hullYaw, this.tmpB);
+    const fx = this.pos.x + r.x * side * 1.15;
+    const fz = this.pos.z + r.z * side * 1.15;
+    const fy = Math.max(0.15, heightAt(fx, fz) + 0.15);
+    const weight = clamp(this.stepWeight * (0.65 + speedRatio * 0.55), 0.55, 1.85);
+
+    if (inWater(fx, fz)) {
+      const drops = Math.floor(8 * weight) + 4;
+      for (let i = 0; i < drops; i++) {
+        const th = rand(0, TWO_PI);
+        const sp = rand(2.2, 6.8) * weight;
+        this.fire.emit({
+          x: fx, y: fy + 0.12, z: fz,
+          vx: Math.cos(th) * sp, vy: rand(3.5, 7.8) * weight, vz: Math.sin(th) * sp,
+          life: rand(0.28, 0.55), size0: 0.34 * weight, size1: 0.08,
+          c0: [0.76, 0.96, 1.0], c1: [0.28, 0.68, 0.88], grav: 15, drag: 1.2, alpha: 0.85,
+        });
+      }
+      for (let i = 0; i < 4; i++) {
+        const th = rand(0, TWO_PI);
+        this.smoke.emit({
+          x: fx, y: fy + 0.2, z: fz,
+          vx: Math.cos(th) * rand(1.2, 3.2), vy: rand(1.2, 2.6), vz: Math.sin(th) * rand(1.2, 3.2),
+          life: rand(0.45, 0.85), size0: 0.7 * weight, size1: 2.3 * weight,
+          c0: [0.74, 0.9, 0.96], c1: [0.46, 0.68, 0.78], grav: 0, drag: 2.8, alpha: 0.36,
+        });
+      }
+      return;
+    }
+
+    const puffs = Math.floor(5 * weight) + 3;
+    for (let i = 0; i < puffs; i++) {
+      const th = rand(0, TWO_PI);
+      const sp = rand(1.5, 4.4) * weight;
+      this.smoke.emit({
+        x: fx, y: fy, z: fz,
+        vx: Math.cos(th) * sp, vy: rand(0.7, 2.2), vz: Math.sin(th) * sp,
+        life: rand(0.45, 0.95), size0: 0.55 * weight, size1: 2.2 * weight,
+        c0: [0.66, 0.59, 0.46], c1: [0.46, 0.41, 0.33], grav: 0, drag: 2.8, alpha: 0.42,
+      });
+    }
+    if (weight > 1.05) {
+      for (let i = 0; i < 3; i++) {
+        const th = rand(0, TWO_PI);
+        this.fire.emit({
+          x: fx, y: fy + 0.08, z: fz,
+          vx: Math.cos(th) * rand(2, 5.5), vy: rand(2.2, 4.8), vz: Math.sin(th) * rand(2, 5.5),
+          life: rand(0.16, 0.32), size0: 0.18, size1: 0.04,
+          c0: [1.0, 0.86, 0.56], c1: [0.85, 0.45, 0.14], grav: 14, drag: 1.1, alpha: 0.85,
+        });
+      }
+    }
+  }
+
   private updateEffects(dt: number) {
     this.floaters.update(dt);
     this.weaponFx.update(dt);
+    const mob = this.mobilityState;
+    const hotThrust = !!(mob?.ramActive || this.buffT.overdrive > 0 || (mob?.thrusting && this.mobility.mode !== 'vernier_flight'));
+    const coolThrust = !!(mob?.thrusting || this.buffT.aegis > 0);
+    // Keep the light in the scene even when idle: toggling visibility changes
+    // Three.js's light count and forces shader variants to compile mid-combat.
+    if (this.alive && (hotThrust || coolThrust)) {
+      this.thrusterLight.color.setHex(hotThrust ? 0xff7824 : 0x4ce8ff);
+      const ground = heightAt(this.pos.x, this.pos.z);
+      this.thrusterLight.position.set(this.pos.x, Math.max(ground + 0.8, this.pos.y + 0.6), this.pos.z);
+      this.thrusterLight.intensity = 70 * Math.max(0.2, 1 - (this.pos.y - ground) / 35);
+    } else {
+      this.thrusterLight.intensity = 0;
+    }
     this.ambientDust?.update(dt, this.pos);
+    this.weather?.update(dt, this.pos);
+
+    // Live battle-damage smoke/sparks on crippled hostiles (<45% HP), wounded player chassis (<55% HP), & hot barrels
+    this.damageFxTimer -= dt;
+    if (this.damageFxTimer <= 0) {
+      this.damageFxTimer = 0.09;
+      const hpRatio = this.hp / Math.max(1, this.maxHp);
+      if (this.alive && hpRatio < 0.55) {
+        const sev = 1 - hpRatio / 0.55;
+        this.smoke.emit({
+          x: this.pos.x + rand(-0.75, 0.75),
+          y: this.pos.y + this.cfg.camHeight * 0.85,
+          z: this.pos.z + rand(-0.75, 0.75),
+          vx: rand(-0.6, 0.6) + 1.2,
+          vy: rand(2.2, 4.2),
+          vz: rand(-0.6, 0.6),
+          life: rand(0.9, 1.7),
+          size0: 0.45 + sev * 0.4,
+          size1: 2.2 + sev * 1.6,
+          c0: [0.16, 0.15, 0.15],
+          c1: [0.08, 0.08, 0.09],
+          grav: -0.4,
+          drag: 1.1,
+          alpha: 0.36 + sev * 0.24,
+        });
+        if (Math.random() < 0.35 + sev * 0.45) {
+          this.fire.emit({
+            x: this.pos.x + rand(-0.9, 0.9),
+            y: this.pos.y + this.cfg.camHeight * 0.82,
+            z: this.pos.z + rand(-0.9, 0.9),
+            vx: rand(-5.5, 5.5),
+            vy: rand(1.5, 5.5),
+            vz: rand(-5.5, 5.5),
+            life: rand(0.14, 0.28),
+            size0: 0.24,
+            size1: 0.04,
+            c0: [1.0, 0.92, 0.55],
+            c1: [1.0, 0.38, 0.08],
+            grav: 13,
+            drag: 0.8,
+            alpha: 0.95,
+          });
+        }
+      }
+
+      // Barrel heat-venting smoke wisps when primary or secondary runs red-hot
+      const hotBarrel = Math.max(
+        this.mgOverheat ? 1.1 : this.mgHeat,
+        this.secOverheat ? 1.1 : this.secHeat,
+      );
+      if (this.alive && hotBarrel > 0.68 && this.playerMechRig) {
+        const muz = (this.mgHeat >= this.secHeat
+          ? this.playerMechRig.primaryArm.muzzle
+          : this.playerMechRig.secondaryArm.muzzle
+        ).getWorldPosition(this.tmpD);
+        this.smoke.emit({
+          x: muz.x + rand(-0.1, 0.1),
+          y: muz.y + 0.08,
+          z: muz.z + rand(-0.1, 0.1),
+          vx: rand(-0.4, 0.4),
+          vy: rand(1.4, 2.8),
+          vz: rand(-0.4, 0.4),
+          life: rand(0.45, 0.85),
+          size0: 0.18,
+          size1: 0.95,
+          c0: [0.78, 0.72, 0.68],
+          c1: [0.35, 0.34, 0.36],
+          grav: -0.6,
+          drag: 1.8,
+          alpha: 0.28 * hotBarrel,
+        });
+      }
+
+      // Wounded hostiles (<45% HP) trail black engine smoke + electrical sparks across the battlefield
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const er = e.hp / Math.max(1, e.maxHp);
+        if (er >= 0.45) continue;
+        if (Math.abs(e.pos.x - this.pos.x) > 150 || Math.abs(e.pos.z - this.pos.z) > 150) continue;
+        const sev = 1 - er / 0.45;
+        this.smoke.emit({
+          x: e.pos.x + rand(-0.5, 0.5),
+          y: e.pos.y + e.height * 0.72,
+          z: e.pos.z + rand(-0.5, 0.5),
+          vx: rand(-0.5, 0.5) + 1.1,
+          vy: rand(2.0, 4.0),
+          vz: rand(-0.5, 0.5),
+          life: rand(0.9, 1.6),
+          size0: 0.5 + sev * 0.55,
+          size1: 2.6 + sev * 1.8,
+          c0: [0.15, 0.14, 0.14],
+          c1: [0.07, 0.07, 0.08],
+          grav: -0.35,
+          drag: 1.0,
+          alpha: 0.42 + sev * 0.25,
+        });
+        if (er < 0.25 || Math.random() < 0.35) {
+          this.fire.emit({
+            x: e.pos.x + rand(-0.6, 0.6),
+            y: e.pos.y + e.height * 0.68,
+            z: e.pos.z + rand(-0.6, 0.6),
+            vx: rand(-4.2, 4.2),
+            vy: rand(1.6, 4.8),
+            vz: rand(-4.2, 4.2),
+            life: rand(0.16, 0.34),
+            size0: er < 0.22 ? 0.55 : 0.22,
+            size1: 0.06,
+            c0: [1.0, 0.86, 0.45],
+            c1: [1.0, 0.3, 0.05],
+            grav: er < 0.22 ? -1.5 : 12,
+            drag: 1.1,
+            alpha: 0.9,
+          });
+        }
+      }
+    }
     if (this.waterTexture) {
       this.waterTexture.offset.x += dt * 0.007;
       this.waterTexture.offset.y += dt * 0.002;
@@ -5079,27 +6040,29 @@ export class Game {
   private updateCamera(dt: number) {
     const c = this.cfg;
     const sf = Math.min(1, Math.abs(this.speed) / c.maxSpeed);
+    const mob = this.mobilityState;
+    const isSmoothFlight = Boolean(mob?.hoverGlide || mob?.airborne);
 
-    // Coupled stride harmonics (Saltline bobX, bobY & stride thump):
-    // 1. bobY: downward chassis compression on foot strikes (double harmonic)
+    // Coupled stride harmonics (Saltline bobX, bobY & stride thump) — suppressed during vernier glide & flight!
+    const strideScale = isSmoothFlight ? 0 : 1;
     const stepThump = Math.sin(this.walkPhase * 2);
-    const bobY = (stepThump * 0.055 - Math.abs(stepThump) * 0.04) * sf;
-    // 2. bobX: lateral chassis weight transfer
-    const bobX = Math.cos(this.walkPhase) * 0.035 * sf;
+    const bobY = (stepThump * 0.055 - Math.abs(stepThump) * 0.04) * sf * strideScale;
+    const bobX = Math.cos(this.walkPhase) * 0.035 * sf * strideScale;
 
     // Deceleration & braking compression dip (Saltline landDip):
     const accel = (this.speed - this.prevSpeed) / Math.max(0.001, dt);
     this.prevSpeed = this.speed;
-    if (accel < -2.0) {
+    if (accel < -2.0 && !isSmoothFlight) {
       this.landDip = Math.min(0.24, this.landDip + Math.abs(accel) * 0.0035);
     }
     this.landDip *= Math.exp(-dt * 5.0);
 
     // Lean into lateral movement with strafe banking (Saltline rollStrafe)
-    let roll = Math.sin(this.walkPhase) * 0.012 * sf;
-    roll -= this.lean * 0.075;
-    // follow the slope: pitch/roll the view with the terrain under the vehicle
+    let roll = Math.sin(this.walkPhase) * 0.012 * sf * strideScale;
+    roll -= this.lean * (isSmoothFlight ? 0.095 : 0.075);
+    // follow the slope: pitch/roll the view with the terrain under the vehicle (attenuated in air)
     {
+      const slopeWeight = mob?.airborne ? 0 : mob?.hoverGlide ? 0.35 : 1;
       const fx = Math.sin(this.hullYaw);
       const fz = Math.cos(this.hullYaw);
       const L = 3;
@@ -5107,8 +6070,8 @@ export class Game {
       const hb = heightAt(this.pos.x - fx * L, this.pos.z - fz * L);
       const hr = heightAt(this.pos.x - fz * L, this.pos.z + fx * L);
       const hl = heightAt(this.pos.x + fz * L, this.pos.z - fx * L);
-      const hullPitch = Math.atan2(hf - hb, 2 * L);
-      const hullRoll = Math.atan2(hr - hl, 2 * L);
+      const hullPitch = Math.atan2(hf - hb, 2 * L) * slopeWeight;
+      const hullRoll = Math.atan2(hr - hl, 2 * L) * slopeWeight;
       // project hull tilt into the view direction
       const rel = this.turretYaw - this.hullYaw;
       const tp = hullPitch * Math.cos(rel) + hullRoll * Math.sin(rel);
@@ -5156,15 +6119,176 @@ export class Game {
       this.playerMech.rotation.y = this.hullYaw;
       this.playerMech.rotation.x = this.tiltPitch * 0.5;
       this.playerMech.rotation.z = this.tiltRoll * 0.5;
-      const back = 11.5;
-      const up = 3.6;
-      const shoulder = 2.2;
-      const camX = this.camera.position.x - dir.x * back + right.x * shoulder;
-      const camZ = this.camera.position.z - dir.z * back + right.z * shoulder;
-      const groundY = heightAt(camX, camZ) + 1.2;
-      const camPosY = Math.max(groundY, this.camera.position.y - dir.y * back + up);
+
+      const moveSpeed =
+        this.controls === 'arcade' ? Math.hypot(this.vel.x, this.vel.z) : Math.abs(this.speed);
+      const targetMove = Math.min(1.15, moveSpeed / Math.max(1, c.maxSpeed));
+      this.mechMoveBlend += (targetMove - this.mechMoveBlend) * Math.min(1, dt * 10);
+
+      if (this.playerMechRig) {
+        const boostLevel = this.buffT.overdrive > 0 ? 1 : this.buffT.haste > 0 ? 0.82 : targetMove * 0.45;
+        let rigAimYaw = wrapAngle(this.turretYaw - this.hullYaw);
+        let rigAimPitch = this.pitch + this.recoilPitch;
+        if (this.fcsLockedEnemy?.alive) {
+          const lx = this.fcsLockedEnemy.pos.x - this.pos.x;
+          const lz = this.fcsLockedEnemy.pos.z - this.pos.z;
+          const ly = this.fcsLockedEnemy.pos.y + this.fcsLockedEnemy.height * 0.52 - (this.pos.y + c.camHeight * 0.82);
+          const lDistH = Math.max(1.5, Math.hypot(lx, lz));
+          rigAimYaw = wrapAngle(Math.atan2(lx, lz) - this.hullYaw);
+          rigAimPitch = clamp(Math.atan2(ly, lDistH), -0.45, 0.52) + this.recoilPitch;
+        }
+        const priThermal = this.mgOverheat ? 1.15 : Math.max(this.mgHeat, this.armRecoil[0] * 0.45);
+        const secThermal = this.secOverheat ? 1.15 : Math.max(this.secHeat, this.armRecoil[1] * 0.55);
+        const hullDmg = clamp(1 - this.hp / Math.max(1, this.maxHp), 0, 1);
+        animateMechRig(this.playerMechRig, {
+          time: this.time,
+          moveAmount: this.alive ? this.mechMoveBlend : 0,
+          walkPhase: this.walkPhase,
+          strafe: this.lean,
+          aimYawRel: rigAimYaw,
+          aimPitch: rigAimPitch,
+          primaryRecoil: this.armRecoil[0],
+          secondaryRecoil: this.armRecoil[1],
+          shoulderRecoilQ: this.shoulderRecoil[0],
+          shoulderRecoilE: this.shoulderRecoil[1],
+          dt,
+          boost: boostLevel,
+          hoverGlide: mob?.hoverGlide ?? false,
+          airborne: mob?.airborne ? 1 : 0,
+          verticalVel: mob?.vy ?? 0,
+          siegeRam: mob?.ramActive ? 1 : 0,
+          primaryHeat: priThermal,
+          secondaryHeat: secThermal,
+          hullDamage: hullDmg,
+        });
+
+        // Dorsal vernier / jump-jet / Siege Ram afterburner exhaust plumes
+        const wantPlumes =
+          this.alive &&
+          (boostLevel > 0.32 ||
+            targetMove > 0.6 ||
+            Boolean(mob?.hoverGlide || mob?.airborne || mob?.ramActive));
+        if (wantPlumes) {
+          this.thrusterFxTimer -= dt;
+          if (this.thrusterFxTimer <= 0) {
+            const isRam = Boolean(mob?.ramActive);
+            const isAir = Boolean(mob?.airborne);
+            const isVernier = Boolean(mob?.hoverGlide || (isAir && this.mobility?.mode === 'vernier_flight'));
+            const isOverdrive = this.buffT.overdrive > 0;
+            this.thrusterFxTimer = isRam || isAir || isOverdrive ? 0.024 : 0.044;
+            const hf = fwd(this.hullYaw, this.tmpD);
+            const hr = rightOf(this.hullYaw, this.tmpB);
+            const isLowHull = this.vehicle === 'type61' || this.vehicle === 'stryker';
+            const backOffset = isLowHull ? 2.45 : 1.32;
+            const heightOffset = isLowHull ? 1.25 : 3.45;
+            for (const nozzleSide of [-0.58, 0.58]) {
+              const nx = this.pos.x - hf.x * backOffset + hr.x * nozzleSide;
+              const ny = this.pos.y + heightOffset;
+              const nz = this.pos.z - hf.z * backOffset + hr.z * nozzleSide;
+              const jetSpd = isRam ? 22 : isAir ? 16 : isOverdrive ? 15 : 9.5;
+              const downSpd = isAir ? -9.5 : isVernier ? -3.8 : rand(-2.4, -0.4);
+              const c0: [number, number, number] =
+                isRam || isOverdrive
+                  ? [1.0, 0.86, 0.44]
+                  : isVernier
+                    ? [0.62, 0.98, 1.0]
+                    : [0.98, 0.9, 0.62];
+              const c1: [number, number, number] =
+                isRam || isOverdrive
+                  ? [1.0, 0.28, 0.05]
+                  : isVernier
+                    ? [0.14, 0.56, 1.0]
+                    : [0.92, 0.36, 0.08];
+              this.fire.emit({
+                x: nx,
+                y: ny,
+                z: nz,
+                vx: -hf.x * jetSpd + rand(-0.9, 0.9),
+                vy: downSpd + rand(-0.8, 0.8),
+                vz: -hf.z * jetSpd + rand(-0.9, 0.9),
+                life: isRam || isAir || isOverdrive ? rand(0.14, 0.26) : rand(0.09, 0.17),
+                size0: isRam ? 0.78 : isAir || isOverdrive ? 0.62 : 0.44,
+                size1: 0.08,
+                c0,
+                c1,
+                grav: 0,
+                drag: 3.2,
+                alpha: 0.92,
+              });
+            }
+            // Gundam ankle/sole vernier shimmer + low ground dust wake while skimming!
+            if (isVernier) {
+              for (const footSide of [-0.66, 0.66]) {
+                const fx = this.pos.x - hf.x * 0.4 + hr.x * footSide;
+                const fy = this.pos.y + 0.35;
+                const fz = this.pos.z - hf.z * 0.4 + hr.z * footSide;
+                this.fire.emit({
+                  x: fx,
+                  y: fy,
+                  z: fz,
+                  vx: -hf.x * 6 + rand(-0.8, 0.8),
+                  vy: -4.2,
+                  vz: -hf.z * 6 + rand(-0.8, 0.8),
+                  life: rand(0.08, 0.14),
+                  size0: 0.34,
+                  size1: 0.06,
+                  c0: [0.66, 0.98, 1.0],
+                  c1: [0.18, 0.62, 1.0],
+                  grav: 0,
+                  drag: 3.5,
+                  alpha: 0.85,
+                });
+              }
+            }
+          }
+        }
+
+        // Live hull status feedback (Aegis / Overdrive / Damage hit flash)
+        for (const hm of this.playerMechRig.hullMats) {
+          if (this.damageFlash > 0.12) {
+            hm.emissive.setHex(0xff5232);
+            hm.emissiveIntensity = this.damageFlash * 0.65;
+          } else if (this.buffT.aegis > 0) {
+            hm.emissive.setHex(0x52e0ff);
+            hm.emissiveIntensity = 0.28 + Math.sin(this.time * 9) * 0.1;
+          } else if (this.buffT.overdrive > 0) {
+            hm.emissive.setHex(0xff6a24);
+            hm.emissiveIntensity = 0.24 + Math.sin(this.time * 12) * 0.08;
+          } else {
+            hm.emissiveIntensity = 0;
+          }
+        }
+      }
+
+      // Centered, elevated, pulled-back 3rd-person tactical chase camera:
+      // Zero horizontal shoulder parallax so turretYaw and camera sightline align 100%,
+      // and exact shared constants with updatePitchAssist's closed-form FCS pitch solver!
+      const anchor = new THREE.Vector3(
+        this.pos.x,
+        this.pos.y + c.camHeight + TP_ANCHOR_UP,
+        this.pos.z,
+      );
+      const desiredCam = new THREE.Vector3(
+        anchor.x - dir.x * TP_CAM_BACK,
+        anchor.y - dir.y * TP_CAM_BACK + TP_CAM_UP,
+        anchor.z - dir.z * TP_CAM_BACK,
+      );
+      const backRay = desiredCam.clone().sub(anchor);
+      const fullDist = backRay.length();
+      const backDir = backRay.multiplyScalar(1 / Math.max(0.001, fullDist));
+      const clearDist = Math.max(4.5, Math.min(fullDist, this.traceCover(anchor, backDir, fullDist) - 0.65));
+      this.camDistSmooth += (clearDist - this.camDistSmooth) * Math.min(1, dt * (clearDist < this.camDistSmooth ? 22 : 9));
+
+      const camX = anchor.x + backDir.x * this.camDistSmooth;
+      const camZ = anchor.z + backDir.z * this.camDistSmooth;
+      const groundY = heightAt(camX, camZ) + 2.2;
+      const camPosY = Math.max(groundY, anchor.y + backDir.y * this.camDistSmooth);
       this.camera.position.set(camX, camPosY, camZ);
-      this.camera.lookAt(this.pos.x + dir.x * 24 + right.x * 0.6, this.pos.y + c.camHeight + dir.y * 24, this.pos.z + dir.z * 24 + right.z * 0.6);
+      this.camera.lookAt(
+        anchor.x + dir.x * TP_LOOK_FWD,
+        this.pos.y + c.camHeight + TP_LOOK_UP + dir.y * TP_LOOK_FWD,
+        anchor.z + dir.z * TP_LOOK_FWD,
+      );
     }
 
     this.weapon.visible = !this.zoom && !this.thirdPerson;
@@ -5185,6 +6309,7 @@ export class Game {
         this.time
       );
       arm.updateCharge?.(armCharge, this.time);
+      arm.setHeat?.(i === 1 ? (this.secOverheat ? 1.15 : this.secHeat) : (this.mgOverheat ? 1.15 : this.mgHeat));
       if (arm.rotor) arm.rotor.rotation.z += dt * (1 + this.armRecoil[i] * 16) * 14;
     });
     this.camera.updateMatrixWorld();
@@ -5250,7 +6375,35 @@ export class Game {
         });
       }
     }
-    const aimedEnemy = aimOnHostile(this.camera.position, this.camera.getWorldDirection(this.tmpA), this.enemies, heightAt, sightSlope(this.camera.fov,this.canvas.clientHeight));
+    const { origin: sightOrigin, dir: sightDir, camBackSkip } = this.getAimSightline();
+    const slope = sightSlope(this.camera.fov, this.canvas.clientHeight);
+    const fcsHudSlope = this.thirdPerson && !this.zoom && this.controls === 'arcade' ? slope * 1.45 : slope;
+    let lockedTarget: HudState['lockedTarget'];
+    if (this.thirdPerson && !this.zoom && this.controls === 'arcade' && this.alive) {
+      const lockCand =
+        this.getAimConvergence(240).enemy ??
+        this.assistTarget(sightOrigin, sightDir, 240, camBackSkip);
+      if (lockCand && lockCand.alive) {
+        this.fcsLockedEnemy = lockCand;
+        const proj = this.enemyCenter(lockCand).project(this.camera);
+        if (proj.z > -1 && proj.z < 1) {
+          const sx = (proj.x + 1) * 0.5;
+          const sy = (1 - proj.y) * 0.5;
+          if (sx > 0.04 && sx < 0.96 && sy > 0.04 && sy < 0.94) {
+            lockedTarget = {
+              x: sx,
+              y: sy,
+              name: lockCand.boss ? 'WARLORD' : lockCand.cfg.name,
+              dist: Math.round(this.pos.distanceTo(lockCand.pos)),
+              hp: clamp(lockCand.hp / lockCand.maxHp, 0, 1),
+            };
+          }
+        }
+      }
+    }
+    const aimedEnemy =
+      Boolean(lockedTarget) ||
+      aimOnHostile(sightOrigin, sightDir, this.enemies, heightAt, fcsHudSlope, camBackSkip);
     if (aimedEnemy) this.lastEnemyCombatTime = this.time;
     const s = this.stats;
     const pri = this.cfg.loadout.primary;
@@ -5410,11 +6563,20 @@ export class Game {
       alive: this.alive,
       time: this.time,
       zoom: this.zoom,
+      thirdPerson: this.thirdPerson,
       aimedEnemy,
+      lockedTarget,
       vehicleName: this.mechName,
       controls: this.controls,
       autoAlign: this.controls === 'arcade' && Math.abs(this.speed) < 1.2,
       lean: this.lean,
+      mobility: {
+        mode: this.mobility.mode,
+        label: mobilityLabel(this.mobility.mode),
+        fuel: this.mobility.fuel,
+        active: Boolean(this.mobilityState?.airborne || this.mobilityState?.ramActive),
+        altitude: Math.max(0, this.pos.y - heightAt(this.pos.x, this.pos.z)),
+      },
     };
   }
 }

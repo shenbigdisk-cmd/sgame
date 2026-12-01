@@ -13,6 +13,7 @@ import {
 } from './forge';
 import type { GameStats, VehicleType } from './types';
 import type { VehicleConfig } from './vehicles';
+import { isValidMechPaint, type MechPaintId } from './mechModels';
 
 export const GARAGE_STORAGE_KEY = 'steel-horizon:garage:v2';
 /** the previous schema, read once so old pilots keep their parts */
@@ -37,6 +38,7 @@ export interface CustomMech {
   name: string;
   frame: VehicleType;
   equipped: Partial<Record<ComponentSlot, string>>;
+  paint?: MechPaintId;
   cost: number;
   createdAt: number;
 }
@@ -84,6 +86,36 @@ export const PREBUILT_MECHS: PrebuiltMech[] = [
     cost: 0,
     isPrebuilt: true,
   },
+  {
+    id: 'prebuilt:gundam',
+    frame: 'gundam',
+    name: 'RX-78 "VANGUARD"',
+    role: 'MOBILE SUIT',
+    epithet: 'THE WHITE DEVIL',
+    equipped: { ...PRESETS[3].equipped },
+    cost: 0,
+    isPrebuilt: true,
+  },
+  {
+    id: 'prebuilt:type61',
+    frame: 'type61',
+    name: 'M61A5 "VALKYRIE"',
+    role: 'HEAVY SIEGE TANK',
+    epithet: 'THE IRON ANVIL',
+    equipped: { ...PRESETS[4].equipped },
+    cost: 0,
+    isPrebuilt: true,
+  },
+  {
+    id: 'prebuilt:stryker',
+    frame: 'stryker',
+    name: 'LAV-88 "STRYKER"',
+    role: '6X6 STRIKE IFV',
+    epithet: 'THE OUTRIDER',
+    equipped: { ...PRESETS[5].equipped },
+    cost: 0,
+    isPrebuilt: true,
+  },
 ];
 
 export type AnyMech = (CustomMech & { isPrebuilt?: false }) | PrebuiltMech;
@@ -104,6 +136,10 @@ export interface GarageState {
   customMechs: CustomMech[];
   /** active mech identifier */
   activeMechId: string;
+  /** active hull paint / livery override */
+  paint?: MechPaintId;
+  /** per-mech paint overrides (including prebuilt factory mechs) */
+  mechPaints?: Partial<Record<string, MechPaintId>>;
 }
 
 export const DEFAULT_GARAGE: GarageState = {
@@ -218,6 +254,16 @@ export function loadGarage(): GarageState {
     }
 
     const customMechs = sanitizeCustomMechs(parsed.customMechs);
+    const mechPaints: Partial<Record<string, MechPaintId>> = {};
+    if (parsed.mechPaints && typeof parsed.mechPaints === 'object') {
+      for (const [k, v] of Object.entries(parsed.mechPaints)) {
+        if (isValidMechPaint(v) && v !== 'standard') mechPaints[k] = v;
+      }
+    }
+    const activeCustom = customMechs.find((m) => m.id === activeMechId);
+    const paint = isValidMechPaint(parsed.paint)
+      ? (parsed.paint === 'standard' ? undefined : parsed.paint)
+      : (activeCustom?.paint ?? mechPaints[activeMechId]);
 
     return {
       credits: Math.max(0, Math.floor(Number(parsed.credits) || 0)),
@@ -227,6 +273,8 @@ export function loadGarage(): GarageState {
       blueprints: sanitizeBlueprints(parsed.blueprints, owned),
       customMechs,
       activeMechId,
+      ...(paint ? { paint } : {}),
+      ...(Object.keys(mechPaints).length > 0 ? { mechPaints } : {}),
     };
   } catch {
     return fresh();
@@ -254,6 +302,7 @@ function sanitizeCustomMechs(raw: unknown): CustomMech[] {
       name: sanitizeName(m.name),
       frame,
       equipped,
+      ...(isValidMechPaint(m.paint) ? { paint: m.paint } : {}),
       cost: Math.max(0, Math.floor(Number(m.cost) || 0)),
       createdAt: Number(m.createdAt) || Date.now(),
     });
@@ -572,11 +621,32 @@ export function selectMech(garage: GarageState, mechId: string): GarageState {
   const all = getAllMechs(garage);
   const found = all.find((m) => m.id === mechId);
   if (!found) return garage;
+  const paint = (!found.isPrebuilt ? found.paint : undefined) ?? garage.mechPaints?.[found.id];
   const next: GarageState = {
     ...garage,
     activeMechId: found.id,
     equipped: { ...found.equipped },
     mechName: found.name,
+    paint,
+  };
+  saveGarage(next);
+  return next;
+}
+
+/** Apply a custom paint livery to the active mech (persisting onto custom & prebuilt mechs). */
+export function repaintMech(garage: GarageState, paint: MechPaintId): GarageState {
+  const normalized = paint === 'standard' ? undefined : paint;
+  const customMechs = (garage.customMechs || []).map((m) =>
+    m.id === garage.activeMechId ? { ...m, paint: normalized } : m,
+  );
+  const mechPaints = { ...(garage.mechPaints || {}) };
+  if (normalized) mechPaints[garage.activeMechId] = normalized;
+  else delete mechPaints[garage.activeMechId];
+  const next: GarageState = {
+    ...garage,
+    customMechs,
+    paint: normalized,
+    mechPaints,
   };
   saveGarage(next);
   return next;
@@ -589,7 +659,8 @@ export function selectMech(garage: GarageState, mechId: string): GarageState {
 export function buildNewMech(
   garage: GarageState,
   name: string,
-  equipped: Partial<Record<ComponentSlot, string>>
+  equipped: Partial<Record<ComponentSlot, string>>,
+  paint?: MechPaintId,
 ): { ok: boolean; state: GarageState; mech?: CustomMech; reason?: 'poor' } {
   const cost = calculateBuildCost(equipped);
   if (garage.credits < cost) {
@@ -598,11 +669,13 @@ export function buildNewMech(
   const cleanName = sanitizeName(name) || generateCoolMechName();
   const frame = frameOf(equipped);
   const id = `mech_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const normalizedPaint = paint && paint !== 'standard' ? paint : undefined;
   const newMech: CustomMech = {
     id,
     name: cleanName,
     frame,
     equipped: { ...equipped },
+    ...(normalizedPaint ? { paint: normalizedPaint } : {}),
     cost,
     createdAt: Date.now(),
   };
@@ -623,6 +696,7 @@ export function buildNewMech(
     activeMechId: id,
     mechName: cleanName,
     equipped: { ...equipped },
+    paint: normalizedPaint,
   };
   saveGarage(next);
   return { ok: true, state: next, mech: newMech };
@@ -650,18 +724,24 @@ export function sellCustomMech(
   let activeMechId = garage.activeMechId;
   let equipped = garage.equipped;
   let mechName = garage.mechName;
+  let paint = garage.paint;
 
   if (activeMechId === mechId) {
     if (nextCustom.length > 0) {
       activeMechId = nextCustom[0].id;
       equipped = { ...nextCustom[0].equipped };
       mechName = nextCustom[0].name;
+      paint = nextCustom[0].paint;
     } else {
       activeMechId = PREBUILT_MECHS[0].id;
       equipped = { ...PREBUILT_MECHS[0].equipped };
       mechName = PREBUILT_MECHS[0].name;
+      paint = garage.mechPaints?.[PREBUILT_MECHS[0].id];
     }
   }
+
+  const mechPaints = { ...(garage.mechPaints || {}) };
+  delete mechPaints[mechId];
 
   const next: GarageState = {
     ...garage,
@@ -670,6 +750,8 @@ export function sellCustomMech(
     activeMechId,
     equipped,
     mechName,
+    paint,
+    mechPaints,
   };
   saveGarage(next);
   return { ok: true, state: next, refund };

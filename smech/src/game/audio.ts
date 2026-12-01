@@ -4,7 +4,7 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const rr = (a: number, b: number) => a + Math.random() * (b - a);
 
 type ExplosionChannel = `explosion:${'big' | 'small'}:${'near' | 'mid' | 'far'}:${'left' | 'center' | 'right'}`;
-type LimitedSound = 'autocannon' | 'coil' | 'flame' | 'cryo' | 'hit' | 'crit' | 'shieldHit' | ExplosionChannel;
+type LimitedSound = 'autocannon' | 'coil' | 'flame' | 'cryo' | 'hit' | 'crit' | 'shieldHit' | 'thrusterJump' | 'siegeRam' | ExplosionChannel;
 
 interface NoiseOpts {
   dur: number;
@@ -38,6 +38,9 @@ const PROFILES: Record<VehicleType, EngineProfile> = {
   warden: { base: 64, cutoff: 420, rumble: 7, turbine: true },
   pyre: { base: 46, cutoff: 300, rumble: 4.6, turbine: true },
   glacier: { base: 88, cutoff: 540, rumble: 8.5, turbine: true },
+  gundam: { base: 78, cutoff: 510, rumble: 6.2, turbine: true },
+  type61: { base: 42, cutoff: 280, rumble: 9.5, turbine: false },
+  stryker: { base: 72, cutoff: 480, rumble: 7.8, turbine: true },
 };
 
 interface EngineNodes {
@@ -338,6 +341,32 @@ export class AudioManager {
     const d = this.route(0, 0.4);
     this.T(d, { type: 'sine', f0: 220, f1: 880, dur: 0.5, gain: 0.18, attack: 0.05 });
     this.T(d, { type: 'triangle', f0: 440, f1: 1320, dur: 0.45, gain: 0.08, delay: 0.08 });
+  }
+
+  playThrusterJump(vernier = false) {
+    if (!this.allowSound('thrusterJump', 0.12)) return;
+    const d = this.route(0, 0.34);
+    if (vernier) {
+      // Iconic anime Mobile Suit Minovsky vernier ignition chime + jet rush
+      this.T(d, { type: 'sine', f0: 540, f1: 1480, dur: 0.24, gain: 0.15, attack: 0.015 });
+      this.T(d, { type: 'triangle', f0: 1080, f1: 2160, dur: 0.18, gain: 0.06, delay: 0.02 });
+      this.N(d, { dur: 0.38, type: 'bandpass', f0: 950, f1: 2800, q: 1.1, gain: 0.24, attack: 0.02 });
+    } else {
+      // Heavy jump-jet ignition thump + rocket roar
+      this.T(d, { type: 'sine', f0: 150, f1: 52, dur: 0.24, gain: 0.36 });
+      this.N(d, { dur: 0.42, type: 'bandpass', f0: 480, f1: 1650, q: 0.85, gain: 0.32, attack: 0.02 });
+      this.N(d, { dur: 0.06, type: 'highpass', f0: 2200, gain: 0.14 });
+    }
+  }
+
+  playSiegeRam() {
+    if (!this.allowSound('siegeRam', 0.2)) return;
+    const d = this.route(0, 0.42);
+    // Turbine overboost spool + deep hydraulic bull-charge roar
+    this.T(d, { type: 'sawtooth', f0: 110, f1: 380, dur: 0.48, gain: 0.14, attack: 0.02 });
+    this.T(d, { type: 'sine', f0: 135, f1: 38, dur: 0.38, gain: 0.48 });
+    this.N(d, { dur: 0.55, type: 'lowpass', f0: 1100, f1: 240, gain: 0.38, attack: 0.02 });
+    this.N(d, { dur: 0.08, type: 'highpass', f0: 2100, gain: 0.18 });
   }
 
   playShieldDown() {

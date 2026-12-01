@@ -1,5 +1,14 @@
 import { StructureField } from './structures';
-import { enhanceGroundMaterial, enhanceObstacleMaterial, enhanceWaterMaterial, getBrushedMetalNormalTexture } from './saltlineVisuals';
+import {
+  createBeveledBox,
+  enhanceBoxFilletMaterial,
+  enhanceCurvedSurfaceMaterial,
+  enhanceGroundMaterial,
+  enhanceObstacleMaterial,
+  enhanceWaterMaterial,
+  getBrushedMetalNormalTexture,
+  weatherPresetForTheme,
+} from './saltlineVisuals';
 /**
  * World builder: turns a sector layout into a dressed, lit and animated arena.
  */
@@ -61,7 +70,7 @@ function makeGroundTexture(base: string) {
 }
 
 function makeFacadeTextures(base: string) {
-  const size = 256;
+  const size = 512;
   const col = document.createElement('canvas');
   const emi = document.createElement('canvas');
   col.width = col.height = emi.width = emi.height = size;
@@ -71,32 +80,104 @@ function makeFacadeTextures(base: string) {
   g.fillRect(0, 0, size, size);
   e.fillStyle = '#000';
   e.fillRect(0, 0, size, size);
-  for (let i = 0; i < 2200; i++) {
-    const v = rnd() < 0.5 ? 0 : 255;
-    g.fillStyle = `rgba(${v},${v},${v},${rnd() * 0.06})`;
-    g.fillRect(rnd() * size, rnd() * size, rand(1, 6), rand(1, 14));
+
+  // Subtle weathered concrete formwork & vertical rain streaks
+  for (let i = 0; i < 3600; i++) {
+    const v = rnd() < 0.52 ? 0 : 255;
+    g.fillStyle = `rgba(${v},${v},${v},${rnd() * 0.055})`;
+    g.fillRect(rnd() * size, rnd() * size, rand(1, 5), rand(2, 24));
   }
-  const cell = size / 4;
-  for (let gx = 0; gx < 4; gx++) {
-    for (let gy = 0; gy < 4; gy++) {
-      const x = gx * cell + cell * 0.18;
-      const y = gy * cell + cell * 0.22;
-      const w = cell * 0.64;
-      const h = cell * 0.5;
-      const broken = rnd() < 0.18;
-      g.fillStyle = broken ? '#0b0b0c' : '#1d2630';
-      g.fillRect(x, y, w, h);
-      if (!broken) {
-        g.fillStyle = 'rgba(160,190,220,0.18)';
-        g.fillRect(x, y, w * 0.45, h * 0.35);
+
+  const cols = 4;
+  const rows = 4;
+  const cw = size / cols;
+  const ch = size / rows;
+
+  // Horizontal concrete floor spandrels & expansion seams
+  for (let gy = 0; gy < rows; gy++) {
+    const sy = gy * ch;
+    g.fillStyle = 'rgba(0,0,0,0.32)';
+    g.fillRect(0, sy, size, 4);
+    g.fillStyle = 'rgba(255,255,255,0.07)';
+    g.fillRect(0, sy + 4, size, 2);
+  }
+  // Structural vertical pilasters
+  for (let gx = 0; gx < cols; gx++) {
+    const sx = gx * cw;
+    g.fillStyle = 'rgba(0,0,0,0.18)';
+    g.fillRect(sx, 0, 5, size);
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    g.fillRect(sx + 5, 0, 2, size);
+  }
+
+  for (let gx = 0; gx < cols; gx++) {
+    for (let gy = 0; gy < rows; gy++) {
+      const x = gx * cw + cw * 0.14;
+      const y = gy * ch + ch * 0.2;
+      const w = cw * 0.72;
+      const h = ch * 0.56;
+      const broken = rnd() < 0.16;
+
+      // Deep recessed window frame
+      g.fillStyle = 'rgba(0,0,0,0.52)';
+      g.fillRect(x - 3, y - 3, w + 6, h + 6);
+
+      if (broken) {
+        g.fillStyle = '#090a0d';
+        g.fillRect(x, y, w, h);
+      } else {
+        const glassGrd = g.createLinearGradient(x, y, x, y + h);
+        glassGrd.addColorStop(0, '#14202b');
+        glassGrd.addColorStop(1, '#223342');
+        g.fillStyle = glassGrd;
+        g.fillRect(x, y, w, h);
+
+        // Specular sky reflection slash + twin window mullions
+        g.fillStyle = 'rgba(175,215,245,0.16)';
+        g.fillRect(x + 2, y + 2, w * 0.42, h * 0.36);
+        g.fillStyle = 'rgba(12,16,20,0.75)';
+        g.fillRect(x + w * 0.5 - 1.5, y, 3, h);
+        g.fillRect(x, y + h * 0.62, w, 2.5);
       }
-      g.fillStyle = 'rgba(0,0,0,0.35)';
-      g.fillRect(x - 2, y + h, w + 4, 3);
-      if (!broken && rnd() < 0.18) {
-        const warm = rnd() < 0.75;
-        e.fillStyle = warm ? '#ffb15a' : '#9fd8ff';
+
+      // Concrete sill + rain-drip grime streak beneath sill
+      g.fillStyle = 'rgba(0,0,0,0.44)';
+      g.fillRect(x - 4, y + h, w + 8, 5);
+      g.fillStyle = 'rgba(18,16,14,0.18)';
+      g.fillRect(x + 3, y + h + 5, 4, 14);
+      g.fillRect(x + w - 8, y + h + 5, 4, 11);
+
+      // Exterior HVAC / armored louver box beside occasional windows
+      if (rnd() < 0.28) {
+        const lx = x + w - 18;
+        const ly = y + h + 6;
+        g.fillStyle = 'rgba(34,38,42,0.85)';
+        g.fillRect(lx, ly, 16, 11);
+        g.fillStyle = 'rgba(0,0,0,0.55)';
+        for (let s = 2; s < 10; s += 3) g.fillRect(lx + 2, ly + s, 12, 1.2);
+      }
+
+      // Lit interior windows with depth gradient & horizontal blinds
+      if (!broken && rnd() < 0.24) {
+        const roll = rnd();
+        const litTop = roll < 0.62 ? '#ffbe6b' : roll < 0.86 ? '#8ce2ff' : '#ff7b54';
+        const litBot = roll < 0.62 ? '#c96c28' : roll < 0.86 ? '#2d7ea8' : '#9c321c';
+        const emiGrd = e.createLinearGradient(x, y, x, y + h);
+        emiGrd.addColorStop(0, litTop);
+        emiGrd.addColorStop(1, litBot);
+        e.fillStyle = emiGrd;
         e.fillRect(x + 2, y + 2, w - 4, h - 4);
-        g.fillStyle = warm ? '#6a4a2a' : '#3a5a70';
+        // Dark mullion & Venetian blind bars across emissive glass
+        e.fillStyle = '#050709';
+        e.fillRect(x + w * 0.5 - 1.5, y, 3, h);
+        e.fillRect(x, y + h * 0.62, w, 2.5);
+        if (rnd() < 0.5) {
+          e.fillStyle = 'rgba(0,0,0,0.45)';
+          for (let by = y + 4; by < y + h * 0.55; by += 5) {
+            e.fillRect(x + 2, by, w - 4, 1.8);
+          }
+        }
+        g.fillStyle = roll < 0.62 ? '#6e4c2a' : '#355c74';
         g.fillRect(x + 2, y + 2, w - 4, h - 4);
       }
     }
@@ -106,32 +187,49 @@ function makeFacadeTextures(base: string) {
   for (const t of [map, emissiveMap]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = 8;
   }
   return { map, emissiveMap };
 }
 
 function makeRoadTexture() {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
+  c.width = 256;
+  c.height = 512;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#35363a';
-  g.fillRect(0, 0, 128, 256);
-  for (let i = 0; i < 1800; i++) {
-    const v = 40 + rnd() * 50;
-    g.fillStyle = `rgba(${v},${v},${v + 4},${0.25 + rnd() * 0.4})`;
-    g.fillRect(rnd() * 128, rnd() * 256, rand(1, 3), rand(1, 3));
+  g.fillStyle = '#2d3035';
+  g.fillRect(0, 0, 256, 512);
+  // Subtle dark twin tire-wear tracks along each lane
+  for (const lx of [64, 192]) {
+    const trk = g.createLinearGradient(lx - 26, 0, lx + 26, 0);
+    trk.addColorStop(0, 'rgba(0,0,0,0)');
+    trk.addColorStop(0.3, 'rgba(12,13,16,0.32)');
+    trk.addColorStop(0.7, 'rgba(12,13,16,0.32)');
+    trk.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = trk;
+    g.fillRect(lx - 26, 0, 52, 512);
   }
-  g.fillStyle = 'rgba(210,205,190,0.55)';
-  g.fillRect(7, 0, 3, 256);
-  g.fillRect(118, 0, 3, 256);
-  g.fillStyle = 'rgba(232,190,70,0.8)';
-  for (let y = 0; y < 256; y += 128) g.fillRect(62, y, 4, 64);
+  for (let i = 0; i < 4200; i++) {
+    const v = 36 + rnd() * 54;
+    g.fillStyle = `rgba(${v},${v},${v + 4},${0.22 + rnd() * 0.38})`;
+    g.fillRect(rnd() * 256, rnd() * 512, rand(1, 3.2), rand(1, 3.2));
+  }
+  // Crisp shoulder lines + hazard curb ticks
+  g.fillStyle = 'rgba(220,216,200,0.68)';
+  g.fillRect(14, 0, 5, 512);
+  g.fillRect(237, 0, 5, 512);
+  g.fillStyle = 'rgba(242,194,68,0.88)';
+  for (let y = 0; y < 512; y += 128) {
+    g.fillRect(124, y, 8, 72);
+    // Reflective cat's-eye lane stud between dashes
+    g.fillStyle = 'rgba(255,235,165,0.95)';
+    g.fillRect(125, y + 96, 6, 6);
+    g.fillStyle = 'rgba(242,194,68,0.88)';
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -350,7 +448,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     roughness: 0.85,
     metalness: 0.15,
   });
-  enhanceGroundMaterial(groundMat);
+  enhanceGroundMaterial(groundMat, weatherPresetForTheme(theme.name).groundWetness);
   animators.push((_dt, t) => {
     if (groundMat.userData.shader?.uniforms?.uTime) {
       groundMat.userData.shader.uniforms.uTime.value = t;
@@ -461,8 +559,22 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   }
 
   // ---- distant mountains & industrial flare stacks ----------------------
-  const mGeo = new THREE.ConeGeometry(1, 1, 7, 1);
-  const mMat = new THREE.MeshStandardMaterial({ color: 0x5a524a, roughness: 1, flatShading: true });
+  const mGeo = new THREE.CylinderGeometry(0.14, 1, 1, 18, 3);
+  {
+    const mp = mGeo.getAttribute('position') as THREE.BufferAttribute;
+    for (let v = 0; v < mp.count; v++) {
+      const py = mp.getY(v); // -0.5 .. +0.5
+      const t = py + 0.5;
+      const dome = Math.cos(t * Math.PI * 0.44);
+      mp.setX(v, mp.getX(v) * (0.35 + 0.65 * dome));
+      mp.setZ(v, mp.getZ(v) * (0.35 + 0.65 * dome));
+    }
+    mGeo.computeVertexNormals();
+  }
+  const mMat = enhanceCurvedSurfaceMaterial(
+    new THREE.MeshStandardMaterial({ color: 0x5a524a, roughness: 0.96 }),
+    0.28,
+  );
   for (let i = 0; i < 38; i++) {
     const a = (i / 38) * TWO_PI + rand(-0.08, 0.08);
     const r = rand(470, 600);
@@ -475,10 +587,10 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   }
 
   // Distant industrial communication towers / refinery stacks on the horizon
-  const towerGeo = new THREE.CylinderGeometry(0.8, 2.2, 55, 6);
+  const towerGeo = new THREE.CylinderGeometry(0.8, 2.2, 55, 14);
   const towerMat = new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.8, metalness: 0.8 });
   const beaconMatDistant = new THREE.MeshBasicMaterial({ color: 0xff2020 });
-  const beaconGeo = new THREE.SphereGeometry(1.6, 6, 6);
+  const beaconGeo = new THREE.SphereGeometry(1.6, 12, 10);
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * TWO_PI + rand(-0.12, 0.12);
     const r = rand(430, 560);
@@ -520,7 +632,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   fence.frustumCulled = false;
   parent.add(fence);
   const PYLONS = 56;
-  const pylons = new THREE.InstancedMesh(new THREE.BoxGeometry(1.1, 1, 1.1), new THREE.MeshStandardMaterial({ color: 0x3b4650, roughness: 0.5, metalness: 0.7, emissive: 0x2ad0ff, emissiveIntensity: 0.4 }), PYLONS);
+  const pylons = new THREE.InstancedMesh(createBeveledBox(1.1, 1, 1.1), enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0x3b4650, roughness: 0.5, metalness: 0.7, emissive: 0x2ad0ff, emissiveIntensity: 0.4 }), 0.16), PYLONS);
   pylons.frustumCulled = false;
   pylons.castShadow = true;
   parent.add(pylons);
@@ -624,32 +736,32 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   const beaconMat = new THREE.MeshStandardMaterial({ color: 0xff2020, emissive: 0xff2020, emissiveIntensity: 4 });
   const facades = ['#8b857a', '#7a756c', '#9a9184', '#6f6a63', '#857868', '#7c8088'].map(makeFacadeTextures);
 
-  const vermilionMat = new THREE.MeshStandardMaterial({ color: 0xa62b2b, roughness: 0.55 });
-  const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xba5232, roughness: 0.84 });
-  const stuccoMat = new THREE.MeshStandardMaterial({ color: 0xeee4d2, roughness: 0.92 });
-  const sandstoneMat = new THREE.MeshStandardMaterial({ color: 0xd4ba8a, roughness: 0.94 });
-  const turquoiseDomeMat = new THREE.MeshStandardMaterial({ color: 0x1f7a8c, roughness: 0.35, metalness: 0.3 });
-  const goldDomeMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.3, metalness: 0.75 });
+  const vermilionMat = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0xa62b2b, roughness: 0.55 }), 0.14);
+  const terracottaMat = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0xba5232, roughness: 0.84 }), 0.14);
+  const stuccoMat = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0xeee4d2, roughness: 0.92 }), 0.14);
+  const sandstoneMat = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0xd4ba8a, roughness: 0.94 }), 0.14);
+  const turquoiseDomeMat = enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0x1f7a8c, roughness: 0.35, metalness: 0.3 }), 0.25);
+  const goldDomeMat = enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.3, metalness: 0.75 }), 0.25);
   const neonPinkMat = new THREE.MeshStandardMaterial({ color: 0xff1493, emissive: 0xff007f, emissiveIntensity: 2.8 });
   const neonCyanMat = new THREE.MeshStandardMaterial({ color: 0x00f0ff, emissive: 0x00e5ff, emissiveIntensity: 2.8 });
   const neonAmberMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0xff8800, emissiveIntensity: 2.8 });
-  const cobaltMuralMat = new THREE.MeshStandardMaterial({ color: 0x1a4b8c, roughness: 0.7 });
+  const cobaltMuralMat = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0x1a4b8c, roughness: 0.7 }), 0.14);
 
-  const rocks = new Pool(parent, new THREE.DodecahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 640);
+  const rocks = new Pool(parent, new THREE.IcosahedronGeometry(1, 2), enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94 }), 0.3), 640);
   const rockColors = [0x75685a, 0x6b6256, 0x84766a, 0x7a6a58, 0x66605a].map((c) => new THREE.Color(c));
   const foliageColors = [0x224926, 0x2e5c30, 0x1d3d22, 0x386634, 0x48692c].map((c) => new THREE.Color(c));
   const grassColors = [0x7d7a45, 0x5a7538, 0x8c8646, 0x4d6932].map((c) => new THREE.Color(c));
   const barkMat = new THREE.MeshStandardMaterial({ color: 0x3a2e24, roughness: 1 });
-  const trunks = new Pool(parent, new THREE.CylinderGeometry(0.18, 0.35, 1, 5), barkMat, 280);
-  const branches = new Pool(parent, new THREE.CylinderGeometry(0.18, 0.35, 1, 5), barkMat, 720, false);
-  const pineCanopies = new Pool(parent, new THREE.ConeGeometry(1, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }), 400);
-  const broadCanopies = new Pool(parent, new THREE.DodecahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }), 300);
-  const reeds = new Pool(parent, new THREE.ConeGeometry(0.1, 1, 4), new THREE.MeshStandardMaterial({ color: 0x7d7a45, roughness: 1 }), 1400, false);
-  const berms = new Pool(parent, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x9c8a62, roughness: 1 }), 160);
-  const blocks = new Pool(parent, new THREE.BoxGeometry(1, 1, 1), concrete, 60);
-  const containers = new Pool(parent, new THREE.BoxGeometry(12, 2.6, 2.5), new THREE.MeshStandardMaterial({ map: makeContainerTexture(), color: 0xffffff, roughness: 0.7, metalness: 0.35 }), 300);
-  const lampPoles = new Pool(parent, new THREE.CylinderGeometry(0.12, 0.16, 1, 6), metal, 160, false);
-  const lampHeads = new Pool(parent, new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffcf80, emissiveIntensity: 1.3 + theme.windowGlow * 2 }), 160, false);
+  const trunks = new Pool(parent, new THREE.CylinderGeometry(0.18, 0.35, 1, 10), barkMat, 280);
+  const branches = new Pool(parent, new THREE.CylinderGeometry(0.18, 0.35, 1, 10), barkMat, 720, false);
+  const pineCanopies = new Pool(parent, new THREE.ConeGeometry(1, 2.2, 14), enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), 0.24), 400);
+  const broadCanopies = new Pool(parent, new THREE.IcosahedronGeometry(1, 2), enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), 0.28), 300);
+  const reeds = new Pool(parent, new THREE.ConeGeometry(0.1, 1, 6), new THREE.MeshStandardMaterial({ color: 0x7d7a45, roughness: 1 }), 1400, false);
+  const berms = new Pool(parent, createBeveledBox(1, 1, 1, 0.32), enhanceCurvedSurfaceMaterial(new THREE.MeshStandardMaterial({ color: 0x9c8a62, roughness: 0.98 }), 0.26), 160);
+  const blocks = new Pool(parent, createBeveledBox(1, 1, 1, 0.2), concrete, 60);
+  const containers = new Pool(parent, createBeveledBox(12, 2.6, 2.5, 0.22), enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ map: makeContainerTexture(), color: 0xffffff, roughness: 0.7, metalness: 0.35 }), 0.12), 300);
+  const lampPoles = new Pool(parent, new THREE.CylinderGeometry(0.12, 0.16, 1, 10), metal, 160, false);
+  const lampHeads = new Pool(parent, new THREE.SphereGeometry(0.4, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffe2a8, emissive: 0xffcf80, emissiveIntensity: 1.3 + theme.windowGlow * 2 }), 160, false);
   const containerColors = [0x8a3324, 0x2f5f8a, 0x3f6e3a, 0xb8642a, 0x6b6b6b, 0x7a2f4f, 0x2a7070].map((c) => new THREE.Color(c));
   const sandbagColor = new THREE.Color(0xffffff);
 
@@ -713,8 +825,8 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     parent.add(group);
     barrels.push({ group, pos: new THREE.Vector3(x, y + 1.05, z), hp: 20, destroyed: false });
   };
-  const barrelGeo = new THREE.CylinderGeometry(0.68, 0.72, 2.1, 12);
-  const bandGeo = new THREE.CylinderGeometry(0.73, 0.73, 0.2, 12);
+  const barrelGeo = new THREE.CylinderGeometry(0.68, 0.72, 2.1, 18);
+  const bandGeo = new THREE.CylinderGeometry(0.73, 0.73, 0.2, 18);
   const barrelMat = new THREE.MeshStandardMaterial({ color: 0xac392a, roughness: 0.55, metalness: 0.55 });
   enhanceObstacleMaterial(barrelMat, { wearAmount: 0.7, rustAmount: 0.6 });
   const bandMat = new THREE.MeshStandardMaterial({ color: 0xe8bd62, roughness: 0.7, emissive: 0x4b2109, emissiveIntensity: 0.3 });
@@ -736,6 +848,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   };
 
   // ---- buildings ----------------------------------------------------------
+  const roofMatShared = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0x55524c, roughness: 0.94 }), 0.14);
   const buildBuilding = (x: number, z: number, w: number, d: number, h: number, forceRuin = false, style: ArchitectureStyle = 'brutalist') => {
     if (!free(x, z, w / 2 + 0.3, d / 2 + 0.3, 0, 3)) return false;
     const y0 = heightAt(x, z) - 0.3;
@@ -747,7 +860,10 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
       map.repeat.set(repX / 4.2, h / 4.2);
       emissiveMap.repeat.copy(map.repeat);
       map.needsUpdate = emissiveMap.needsUpdate = true;
-      return new THREE.MeshStandardMaterial({ map, emissiveMap, emissive: 0xffffff, emissiveIntensity: theme.windowGlow, roughness: 0.92 });
+      return enhanceBoxFilletMaterial(
+        new THREE.MeshStandardMaterial({ map, emissiveMap, emissive: 0xffffff, emissiveIntensity: theme.windowGlow, roughness: 0.92 }),
+        0.13,
+      );
     };
     let sideX = mkFacade(d);
     let sideZ = mkFacade(w);
@@ -758,7 +874,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
       sideX = sandstoneMat;
       sideZ = sandstoneMat;
     }
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x55524c, roughness: 1 });
+    const roofMat = roofMatShared;
     const ruined = forceRuin || (h < 30 && chance(0.3));
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [sideX, sideX, roofMat, roofMat, sideZ, sideZ]);
     body.position.y = h / 2;
@@ -1293,7 +1409,10 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   };
 
   const strata = makeStrataTexture();
-  const mesaMat = new THREE.MeshStandardMaterial({ map: strata, roughness: 1, flatShading: true });
+  const mesaMat = enhanceCurvedSurfaceMaterial(
+    new THREE.MeshStandardMaterial({ map: strata, roughness: 0.96 }),
+    0.24,
+  );
   const buildMesas = (d: District) => {
     const count = 6 + Math.floor(rnd() * 4);
     for (let i = 0, made = 0; i < 60 && made < count; i++) {
@@ -1304,7 +1423,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
       const r = rand(4, 9);
       const h = rand(14, 34);
       if (!free(x, z, r + 1, r + 1, 0, 7)) continue;
-      const geo = new THREE.CylinderGeometry(r * rand(0.62, 0.9), r * 1.18, h, 10, 4);
+      const geo = new THREE.CylinderGeometry(r * rand(0.62, 0.9), r * 1.18, h, 20, 6);
       const p = geo.getAttribute('position') as THREE.BufferAttribute;
       for (let v = 0; v < p.count; v++) {
         const px = p.getX(v);

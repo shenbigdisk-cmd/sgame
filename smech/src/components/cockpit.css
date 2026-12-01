@@ -162,6 +162,45 @@
   border-radius: 50%;
   transform: translate(-50%, -50%);
 }
+.cp-fcs-lock {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  filter: drop-shadow(0 1px 2px #000d);
+  transition: left 45ms linear, top 45ms linear;
+}
+.cp-fcs-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-top: -4px;
+}
+.cp-fcs-meta span {
+  font: 700 9px/1 var(--cp-mono, monospace);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffccd2;
+  background: #14080cc4;
+  border: 1px solid #ff4b6066;
+  padding: 2px 5px;
+  white-space: nowrap;
+}
+.cp-fcs-meta i {
+  display: block;
+  width: 54px;
+  height: 3px;
+  background: #ffffff26;
+}
+.cp-fcs-meta i b {
+  display: block;
+  height: 100%;
+  background: #ff4b60;
+}
 
 /* Three independent groups float over the scene; the radar anchors the right corner. */
 .cp-dock {
@@ -480,6 +519,41 @@
   height: 38px;
   padding: 0;
   border-radius: 50%;
+}
+.cp-top-controls {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  grid-column: 2;
+}
+.cp-cam-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  font: 700 10px 'Share Tech Mono', monospace;
+  letter-spacing: 0.12em;
+  color: var(--cp-accent);
+  background: #091d25d8;
+  border: 1px solid #8bc7d066;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.cp-cam-mode.is-active {
+  color: #071318;
+  background: var(--cp-accent);
+  border-color: var(--cp-accent);
+}
+.cp-cam-mode kbd {
+  font: inherit;
+  font-size: 9px;
+  padding: 1px 4px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 2px;
+}
+.cp-cam-mode.is-active kbd {
+  background: rgba(0, 0, 0, 0.22);
 }
 
 /* Compact names retain all statuses instead of hiding them on smaller screens. */

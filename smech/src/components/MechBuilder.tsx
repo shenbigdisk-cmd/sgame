@@ -1,6 +1,7 @@
 import {reserveRecharge} from '../game/forge';
 import { useMemo, useState } from 'react';
 import {
+  PRESETS,
   SLOT_LABELS,
   SLOT_KEYS,
   componentsForSlot,
@@ -16,7 +17,9 @@ import {
   MAX_MECH_NAME,
   type GarageState,
 } from '../game/garage';
+import { MECH_PAINTS, type MechPaintId } from '../game/mechModels';
 import { VEHICLES } from '../game/vehicles';
+import FactoryView from './FactoryView';
 
 interface Props {
   garage: GarageState;
@@ -43,6 +46,7 @@ export default function MechBuilder({ garage, onBuild, onCancel, accent }: Props
   const [draftEquipped, setDraftEquipped] = useState<Partial<Record<ComponentSlot, string>>>(() => ({
     ...garage.equipped,
   }));
+  const [draftPaint, setDraftPaint] = useState<MechPaintId>(() => garage.paint ?? 'standard');
   const [draftName, setDraftName] = useState(() => generateCoolMechName());
   const [error, setError] = useState<string | null>(null);
 
@@ -53,9 +57,10 @@ export default function MechBuilder({ garage, onBuild, onCancel, accent }: Props
 
   const currentFrame = frameOf(draftEquipped);
   const currentFrameVehicle = VEHICLES[currentFrame] ?? VEHICLES.warden;
+  const activePaintDef = MECH_PAINTS.find((p) => p.id === draftPaint) ?? MECH_PAINTS[0];
 
   const handleBuild = () => {
-    const res = buildNewMech(garage, draftName, draftEquipped);
+    const res = buildNewMech(garage, draftName, draftEquipped, draftPaint);
     if (!res.ok) {
       setError('INSUFFICIENT CREDITS TO BUILD THIS MECH');
       return;
@@ -188,6 +193,70 @@ export default function MechBuilder({ garage, onBuild, onCancel, accent }: Props
             </div>
           </div>
         </aside>
+
+        {/* Center Column: Live Interactive 3D Assembly Turntable */}
+        <section className="builder-preview-panel" aria-label="Live 3D mech assembly">
+          <div className="builder-panel-title">
+            <span>LIVE 3D ASSEMBLY BAY</span>
+            <span>DRAG TO INSPECT</span>
+          </div>
+          <div className="builder-preview-stage">
+            <FactoryView
+              equipped={draftEquipped}
+              paint={draftPaint}
+              accent={currentFrameVehicle.accent}
+              label={draftName || currentFrameVehicle.shortName}
+              focusSlot={selectedSlot}
+              variant="forge"
+            />
+          </div>
+          <div className="builder-paints-bar" aria-label="Hull paint livery">
+            <div className="builder-paints-head">
+              <span className="builder-presets-label">HULL LIVERY:</span>
+              <strong className="builder-paint-name">{activePaintDef.name.toUpperCase()}</strong>
+            </div>
+            <div className="builder-paint-swatches">
+              {MECH_PAINTS.map((p) => {
+                const active = draftPaint === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`builder-paint-swatch ${active ? 'is-active' : ''}`}
+                    aria-label={`Paint ${p.name}`}
+                    title={p.name}
+                    onClick={() => setDraftPaint(p.id)}
+                  >
+                    <span
+                      className="builder-paint-chip"
+                      style={{
+                        background: `linear-gradient(135deg, ${p.swatch} 55%, ${p.trimSwatch} 55%)`,
+                        boxShadow: `inset 0 -2px 0 ${p.accentSwatch}`,
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="builder-presets-bar" aria-label="Chassis templates">
+            <span className="builder-presets-label">BLUEPRINTS:</span>
+            {PRESETS.map((preset) => {
+              const activeFrame = draftEquipped.frame === preset.equipped.frame;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`builder-preset-btn ${activeFrame ? 'is-active' : ''}`}
+                  onClick={() => setDraftEquipped({ ...preset.equipped })}
+                  title={preset.blurb}
+                >
+                  {preset.name}
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         {/* Right Column: Components Available for Selected Slot */}
         <main className="builder-components-panel">

@@ -13,6 +13,7 @@ interface Props {
   vehicle: VehicleType;
   touch?: boolean;
   onZoom?: () => void;
+  onToggleCamera?: () => void;
   onUnstick?: () => void;
   onExtract?: () => void;
   onWeapon?: (id: WeaponId) => void;
@@ -69,6 +70,11 @@ const BLIP_COLOR: Record<string, string> = {
   skimmer: '#e791ff',
   sapper: '#ff6a00',
   bastion: '#ffc55a',
+  zaku: '#8be858',
+  dom: '#c87aff',
+  mammoth: '#ffb340',
+  apc: '#4de8d2',
+  mlrs: '#ff5238',
   boss: '#ff003c',
   obstacle: 'rgba(255,255,255,0.22)',
 };
@@ -508,6 +514,7 @@ export default function HUD({
   vehicle,
   touch,
   onZoom,
+  onToggleCamera,
   onWeapon,
   onExtract,
   onUnstick,
@@ -538,7 +545,7 @@ export default function HUD({
       />
       {hud.alive && hud.concealed && <div className="cp-veil-effect" aria-hidden="true" />}
       <DamageArcs damageDirs={hud.damageDirs} />
-      <Canopy />
+      {!(hud.thirdPerson && !hud.zoom) && <Canopy />}
       <div className="cp-floaters" aria-hidden="true">
         {hud.floaters.map((f) => {
           const t = f.maxAge > 0 ? f.age / f.maxAge : 1;
@@ -572,16 +579,56 @@ export default function HUD({
           )}
         </section>
         <CompassTape turretYaw={hud.turretYaw} hullYaw={hud.hullYaw} />
-        {touch && (
-          <button type="button" className="cp-zoom" onClick={onZoom} aria-label="Toggle scope">
-            <Icon name="target" size={18} />
-          </button>
+        {(touch || onToggleCamera) && (
+          <div className="cp-top-controls">
+            {onToggleCamera && (
+              <button
+                type="button"
+                className={`cp-cam-mode${hud.thirdPerson ? ' is-active' : ''}`}
+                onClick={onToggleCamera}
+                aria-pressed={Boolean(hud.thirdPerson)}
+                aria-label="Toggle 3rd-person mech view"
+                title="Toggle 1st / 3rd person mech view (V)"
+              >
+                {hud.thirdPerson ? '3RD' : '1ST'} {!touch && <kbd>V</kbd>}
+              </button>
+            )}
+            {touch && (
+              <button type="button" className="cp-zoom" onClick={onZoom} aria-label="Toggle scope">
+                <Icon name="target" size={18} />
+              </button>
+            )}
+          </div>
         )}
         <div className="cp-notice">
           <Notice hud={hud} touch={touch} onUnstick={onUnstick} onExtract={onExtract} />
         </div>
         <StatusEffects buffs={hud.buffs} />
       </header>
+      {hud.alive && hud.lockedTarget && !hud.zoom && (
+        <div
+          className="cp-fcs-lock"
+          style={{
+            left: `${hud.lockedTarget.x * 100}%`,
+            top: `${hud.lockedTarget.y * 100}%`,
+          }}
+          aria-label={`FCS locked on ${hud.lockedTarget.name}`}
+        >
+          <svg width="56" height="56" viewBox="-28 -28 56 56" fill="none" aria-hidden="true">
+            <polygon points="0,-16 16,0 0,16 -16,0" stroke="#ff4b60" strokeWidth="1.25" opacity="0.92" />
+            <path
+              d="M-21 -13 V-21 H-13 M13 -21 H21 V-13 M-21 13 V21 H-13 M13 21 H21 V13"
+              stroke="#ffb347"
+              strokeWidth="1.5"
+            />
+            <circle r="2.1" fill="#ff4b60" />
+          </svg>
+          <div className="cp-fcs-meta">
+            <span>{hud.lockedTarget.name} · {hud.lockedTarget.dist}M</span>
+            <i><b style={{ width: `${Math.round(hud.lockedTarget.hp * 100)}%` }} /></i>
+          </div>
+        </div>
+      )}
       {hud.alive && (
         <div className="cp-aim">
           {hud.zoom && <div className="cp-scope" />}
@@ -601,6 +648,16 @@ export default function HUD({
                   fill="none"
                   stroke="#ff8068"
                   strokeWidth="2"
+                />
+              )}
+              {hud.thirdPerson && !hud.zoom && (
+                <circle
+                  r="16.5"
+                  fill="none"
+                  stroke={hud.lockedTarget ? '#ff4b60' : '#a9eaf0'}
+                  strokeWidth="0.45"
+                  strokeDasharray="3.5 2.5"
+                  opacity={hud.lockedTarget ? 0.85 : 0.4}
                 />
               )}
               <circle
@@ -686,6 +743,43 @@ export default function HUD({
                 </div>
               );
             })}
+            {hud.mobility && (
+              <div
+                className="cp-meter"
+                role="progressbar"
+                aria-label={`${hud.mobility.label} thruster reserve`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(hud.mobility.fuel * 100)}
+                title={`[SPACE] ${hud.mobility.label}: ${Math.round(hud.mobility.fuel * 100)}%`}
+              >
+                <label>
+                  [SPACE] {hud.mobility.label}
+                  {hud.mobility.altitude >= 1.2 ? ` · +${Math.round(hud.mobility.altitude)}M` : ''}
+                </label>
+                <b>
+                  {hud.mobility.active
+                    ? hud.mobility.mode === 'siege_ram'
+                      ? 'RAM!'
+                      : 'BURN'
+                    : `${Math.round(hud.mobility.fuel * 100)}%`}
+                </b>
+                <Bar
+                  ratio={hud.mobility.fuel}
+                  color={
+                    hud.mobility.mode === 'vernier_flight'
+                      ? '#5beeff'
+                      : hud.mobility.mode === 'siege_ram'
+                        ? hud.mobility.fuel >= 0.99
+                          ? '#ff7834'
+                          : '#b8683c'
+                        : '#ffb454'
+                  }
+                  height={5}
+                  bg="rgba(26, 56, 66, 0.7)"
+                />
+              </div>
+            )}
           </div>
         </section>
         <section className="cp-weapons" aria-label="Additional weapons">
