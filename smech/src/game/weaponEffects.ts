@@ -40,6 +40,68 @@ interface ActiveDome {
   maxRadius: number;
 }
 
+const MAX_SCORCHES = 64;
+
+const SCORCH_VERTEX = /* glsl */ `
+  attribute vec4 aScorchMeta; // x: spawnTime, y: duration, z: seed, w: glowIntensity
+  attribute vec3 aScorchGlow;
+  varying vec2 vUv;
+  varying vec4 vMeta;
+  varying vec3 vGlow;
+  void main() {
+    vUv = uv;
+    vMeta = aScorchMeta;
+    vGlow = aScorchGlow;
+    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SCORCH_FRAGMENT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec4 vMeta;
+  varying vec3 vGlow;
+  uniform float uNow;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  void main() {
+    float age = uNow - vMeta.x;
+    float dur = max(0.01, vMeta.y);
+    if (age < 0.0 || age >= dur) discard;
+
+    vec2 p = (vUv - 0.5) * 2.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+
+    float ang = atan(p.y, p.x) + vMeta.z * 6.28318;
+    // Jagged radial blast rays & irregular crater lip
+    float rays = sin(ang * 9.0 + sin(ang * 4.0 + vMeta.z * 11.0) * 1.4) * 0.5 + 0.5;
+    float micro = hash21(floor((p + vMeta.z) * 24.0));
+    float warpedR = r + (rays - 0.5) * 0.14 * r + (micro - 0.5) * 0.05;
+
+    // Charred carbon soot core + raised crater rim ring
+    float soot = smoothstep(0.98, 0.18, warpedR);
+    float rim = exp(-pow((warpedR - 0.58) / 0.14, 2.0));
+
+    // Radial molten magma / vitrified plasma cracks cooling rapidly over first 40% of life
+    float crackWave = abs(sin(ang * 7.0 + warpedR * 6.5 - vMeta.z * 9.0));
+    float crack = smoothstep(0.22, 0.02, crackWave) * smoothstep(0.76, 0.06, warpedR);
+    float coreHot = smoothstep(0.36, 0.0, warpedR);
+    float heatFade = pow(clamp(1.0 - age / (dur * 0.45), 0.0, 1.0), 1.7) * vMeta.w;
+
+    float lifeFade = 1.0 - smoothstep(dur * 0.65, dur, age);
+    float alpha = clamp((soot * 0.72 + rim * 0.24) * lifeFade, 0.0, 0.86);
+
+    vec3 charCol = mix(vec3(0.035, 0.032, 0.03), vec3(0.09, 0.08, 0.07), rim);
+    vec3 emberCol = vGlow * (1.8 * crack + 2.4 * coreHot) * heatFade;
+    gl_FragColor = vec4(charCol + emberCol, max(alpha, clamp((crack + coreHot) * heatFade, 0.0, 0.95)));
+  }
+`;
+
 const LANCE_VERTEX = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vNormalView;
@@ -190,12 +252,24 @@ export class WeaponEffects {
   private arcGeo: THREE.RingGeometry;
   private domeGeo: THREE.SphereGeometry;
 
+  private scorchGeo: THREE.PlaneGeometry;
+  private scorchMat: THREE.ShaderMaterial;
+  private scorchMesh: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private scorchMetaAttr: THREE.InstancedBufferAttribute;
+  private scorchGlowAttr: THREE.InstancedBufferAttribute;
+  private scorchCursor = 0;
+  private scorchClock = 0;
+  private scorchExpireAt = new Float32Array(MAX_SCORCHES);
+
   private tmpMid = new THREE.Vector3();
   private tmpDir = new THREE.Vector3();
   private tmpUp = new THREE.Vector3(0, 1, 0);
   private tmpForward = new THREE.Vector3(0, 0, 1);
   private tmpQuat = new THREE.Quaternion();
   private tmpPoint = new THREE.Vector3();
+  private tmpScale = new THREE.Vector3();
+  private tmpMat4 = new THREE.Matrix4();
+  private tmpColor = new THREE.Color();
 
   constructor(private scene: THREE.Scene) {
     this.lanceGeo = new THREE.CylinderGeometry(1, 1, 1, 16, 12, true);
@@ -209,6 +283,37 @@ export class WeaponEffects {
 
     this.domeGeo = new THREE.SphereGeometry(1, 24, 16);
     this.domeGeo.userData.shared = true;
+
+    this.scorchGeo = new THREE.PlaneGeometry(2, 2);
+    this.scorchGeo.rotateX(-Math.PI / 2);
+    this.scorchGeo.userData.shared = true;
+    this.scorchMetaAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SCORCHES * 4), 4);
+    this.scorchMetaAttr.setUsage(THREE.DynamicDrawUsage);
+    this.scorchGlowAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SCORCHES * 3), 3);
+    this.scorchGlowAttr.setUsage(THREE.DynamicDrawUsage);
+    // Initialize all slots expired so nothing draws until scorch() is called
+    for (let i = 0; i < MAX_SCORCHES; i++) {
+      this.scorchMetaAttr.setXYZW(i, -100, 0.01, 0, 0);
+    }
+    this.scorchGeo.setAttribute('aScorchMeta', this.scorchMetaAttr);
+    this.scorchGeo.setAttribute('aScorchGlow', this.scorchGlowAttr);
+
+    this.scorchMat = new THREE.ShaderMaterial({
+      vertexShader: SCORCH_VERTEX,
+      fragmentShader: SCORCH_FRAGMENT,
+      uniforms: { uNow: { value: 0 } },
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      toneMapped: false,
+    });
+    this.scorchMesh = new THREE.InstancedMesh(this.scorchGeo, this.scorchMat, MAX_SCORCHES);
+    this.scorchMesh.frustumCulled = false;
+    this.scorchMesh.renderOrder = 1;
+    this.scorchMesh.visible = false;
+    this.scene.add(this.scorchMesh);
   }
 
   private acquireLance(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
@@ -641,6 +746,52 @@ export class WeaponEffects {
       d.mesh.material.uniforms.uPhase.value += dt;
       d.mesh.material.uniforms.uOpacity.value = 0.88 * Math.pow(1 - p, 1.3);
     }
+
+    if (this.scorchMesh.visible) {
+      this.scorchClock += dt;
+      this.scorchMat.uniforms.uNow.value = this.scorchClock;
+      let anyAlive = false;
+      for (let i = 0; i < MAX_SCORCHES; i++) {
+        if (this.scorchExpireAt[i] > this.scorchClock) {
+          anyAlive = true;
+          break;
+        }
+      }
+      if (!anyAlive) this.scorchMesh.visible = false;
+    }
+  }
+
+  /**
+   * Stamp a 1-draw-call persistent molten blast crater or plasma scorch scar onto terrain.
+   */
+  scorch(
+    center: THREE.Vector3,
+    radius = 3.2,
+    glowColor = 0xff6e24,
+    duration = 10.0,
+    glowIntensity = 1.0,
+  ) {
+    const idx = this.scorchCursor;
+    this.scorchCursor = (this.scorchCursor + 1) % MAX_SCORCHES;
+
+    const yaw = Math.random() * Math.PI * 2;
+    this.tmpQuat.setFromAxisAngle(this.tmpUp, yaw);
+    this.tmpPoint.set(center.x, center.y + 0.055, center.z);
+    this.tmpScale.set(radius, 1, radius);
+    this.tmpMat4.compose(this.tmpPoint, this.tmpQuat, this.tmpScale);
+    this.scorchMesh.setMatrixAt(idx, this.tmpMat4);
+    this.scorchMesh.instanceMatrix.needsUpdate = true;
+
+    const seed = Math.random();
+    this.scorchMetaAttr.setXYZW(idx, this.scorchClock, duration, seed, glowIntensity);
+    this.scorchMetaAttr.needsUpdate = true;
+
+    this.tmpColor.setHex(glowColor);
+    this.scorchGlowAttr.setXYZ(idx, this.tmpColor.r, this.tmpColor.g, this.tmpColor.b);
+    this.scorchGlowAttr.needsUpdate = true;
+
+    this.scorchExpireAt[idx] = this.scorchClock + duration;
+    this.scorchMesh.visible = true;
   }
 
   private recycleLance(index: number) {
@@ -712,5 +863,8 @@ export class WeaponEffects {
     this.ringGeo.dispose();
     this.arcGeo.dispose();
     this.domeGeo.dispose();
+    this.scene.remove(this.scorchMesh);
+    this.scorchGeo.dispose();
+    this.scorchMat.dispose();
   }
 }

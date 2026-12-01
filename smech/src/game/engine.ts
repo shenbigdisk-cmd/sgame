@@ -688,7 +688,7 @@ export class Game {
     this.geo.rocket.rotateX(Math.PI / 2);
 
     this.renderer = new THREE.WebGLRenderer({ canvas: opts.canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.settings.quality === 'high' ? 1.65 : 1.25));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -828,7 +828,7 @@ export class Game {
 
     // Image-Based Lighting: bake HDR cubemap from the sky for realistic specular reflections on all mechs & metals
     scene.environment = generateEnvironmentMap(this.renderer, this.saltlineSky);
-    scene.environmentIntensity = 0.6;
+    scene.environmentIntensity = 0.88;
 
     // Atmospheric windblown micro-particles
     this.ambientDust = new AmbientDustVolume(scene);
@@ -1338,7 +1338,17 @@ export class Game {
       this.agxPass.uniforms.uDamage.value = this.damageFlash;
       this.agxPass.uniforms.uLowHealth.value = this.hp < this.cfg.maxHp * 0.35 ? 1.0 : 0.0;
       this.agxPass.uniforms.uFlash.value = flash * 0.4;
-      this.agxPass.uniforms.uExposure.value = (this.layout.theme.exposure ?? 1.0) * 0.94;
+      this.agxPass.uniforms.uExposure.value = (this.layout.theme.exposure ?? 1.0) * 0.95;
+      const boostTarget =
+        this.mobilityState?.ramActive || this.buffT.overdrive > 0
+          ? 1.0
+          : this.mobilityState?.airborne
+            ? 0.72
+            : this.mobilityState?.hoverGlide || this.buffT.haste > 0
+              ? 0.35
+              : 0;
+      const curBoost = this.agxPass.uniforms.uBoost.value as number;
+      this.agxPass.uniforms.uBoost.value = curBoost + (boostTarget - curBoost) * Math.min(1, dt * 8);
     }
     if (this.arenaR < this.arenaTarget) {
       this.arenaR = Math.min(this.arenaTarget, this.arenaR + 16 * dt);
@@ -1740,6 +1750,7 @@ export class Game {
     const radius = 11.5;
     const dmg = 42 * this.stats.cannonDmgMul;
     this.weaponFx?.shockwave?.(this.pos, radius, 0xff6e24, 0.44);
+    this.weaponFx?.scorch?.(this.pos, 6.2, 0xff7428, 12.0, 1.25);
     this.weaponFx?.empDome?.(
       this.tmpA.set(this.pos.x, this.pos.y + 0.6, this.pos.z),
       radius * 0.65,
@@ -5627,8 +5638,17 @@ export class Game {
         c0: [1, 0.95, 0.6], c1: [1, 0.4, 0.1], grav: 14, drag: 0.4, alpha: 1,
       });
     }
-    // ground dust ring
+    // ground dust ring + persistent molten blast crater decal
     const groundAt = heightAt(pos.x, pos.z);
+    if (pos.y < groundAt + 2.8) {
+      this.weaponFx?.scorch?.(
+        this.tmpD.set(pos.x, groundAt, pos.z),
+        clamp(2.6 * scale, 1.8, 7.6),
+        0xff6e24,
+        9.0 + scale * 2.5,
+        Math.min(1.25, 0.72 + scale * 0.35),
+      );
+    }
     if (pos.y < groundAt + 2) {
       for (let i = 0; i < 10 * scale; i++) {
         const th = rand(0, TWO_PI);

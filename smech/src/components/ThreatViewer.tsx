@@ -103,6 +103,32 @@ export default function ThreatViewer({ kind, name, role }: Props) {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 140);
 
+    // Studio PMREM environment map for crisp metallic reflections on hostile armor
+    let envTex: THREE.Texture | null = null;
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x0f1216);
+      const stripGeo = new THREE.PlaneGeometry(14, 3.2);
+      const keyStrip = new THREE.Mesh(stripGeo, new THREE.MeshBasicMaterial({ color: 0xedf6ff, side: THREE.DoubleSide }));
+      keyStrip.position.set(5, 11, 6);
+      keyStrip.lookAt(0, 2.5, 0);
+      envScene.add(keyStrip);
+      const rimStrip = new THREE.Mesh(stripGeo, new THREE.MeshBasicMaterial({ color: 0xff6e54, side: THREE.DoubleSide }));
+      rimStrip.position.set(-7, 7, -6);
+      rimStrip.lookAt(0, 2.5, 0);
+      envScene.add(rimStrip);
+      envTex = pmrem.fromScene(envScene, 0.035).texture;
+      scene.environment = envTex;
+      scene.environmentIntensity = 0.85;
+      stripGeo.dispose();
+      (keyStrip.material as THREE.Material).dispose();
+      (rimStrip.material as THREE.Material).dispose();
+      pmrem.dispose();
+    } catch {
+      // Fallback if PMREM unavailable
+    }
+
     scene.add(new THREE.HemisphereLight(0xc4dff0, 0x1a1618, 1.25));
 
     const key = new THREE.DirectionalLight(0xfff5eb, 2.5);
@@ -247,6 +273,7 @@ export default function ThreatViewer({ kind, name, role }: Props) {
       (deck.material as THREE.Material).dispose();
       outerRing.geometry.dispose();
       ringMat.dispose();
+      envTex?.dispose();
       renderer.dispose();
       sceneRef.current = null;
     };

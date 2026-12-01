@@ -417,6 +417,7 @@ export const AGX_GRADE_SHADER = {
     uFxaa: { value: 1.0 },
     uFlash: { value: 0 },
     uExposure: { value: 0.94 },
+    uBoost: { value: 0 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -428,7 +429,7 @@ export const AGX_GRADE_SHADER = {
   fragmentShader: `
     uniform sampler2D tDiffuse;
     uniform vec2 uResolution;
-    uniform float uTime, uDamage, uLowHealth, uVignette, uSaturation, uSharpen, uFxaa, uFlash, uExposure;
+    uniform float uTime, uDamage, uLowHealth, uVignette, uSaturation, uSharpen, uFxaa, uFlash, uExposure, uBoost;
     varying vec2 vUv;
 
     const mat3 SL_REC2020_TO_SRGB = mat3(
@@ -516,6 +517,28 @@ export const AGX_GRADE_SHADER = {
           texture2D(tDiffuse, vUv + vec2(0.0, 1.0) * texel).rgb
         ) * 0.25;
         col += (col - blur) * uSharpen;
+      }
+
+      // Peripheral high-G chromatic micro-refraction during vernier flight / Siege Ram / Overdrive
+      if (uBoost > 0.015) {
+        vec2 cOff = vUv - 0.5;
+        float edgeR = dot(cOff, cOff);
+        if (edgeR > 0.14) {
+          vec2 caShift = cOff * (edgeR - 0.14) * uBoost * 0.014;
+          col.r = mix(col.r, texture2D(tDiffuse, vUv + caShift).r * uExposure, 0.72);
+          col.b = mix(col.b, texture2D(tDiffuse, vUv - caShift).b * uExposure, 0.72);
+        }
+      }
+
+      // Subtle horizontal anamorphic cinema flare across ultra-bright HDR emitters
+      {
+        vec3 a1 = texture2D(tDiffuse, vUv + vec2(-7.0, 0.0) * texel).rgb;
+        vec3 a2 = texture2D(tDiffuse, vUv + vec2( 7.0, 0.0) * texel).rgb;
+        vec3 a3 = texture2D(tDiffuse, vUv + vec2(-16.0, 0.0) * texel).rgb;
+        vec3 a4 = texture2D(tDiffuse, vUv + vec2( 16.0, 0.0) * texel).rgb;
+        float b1 = max(0.0, luma(a1) * uExposure - 1.15) + max(0.0, luma(a2) * uExposure - 1.15);
+        float b2 = max(0.0, luma(a3) * uExposure - 1.25) + max(0.0, luma(a4) * uExposure - 1.25);
+        col += vec3(0.46, 0.76, 1.0) * (b1 * 0.055 + b2 * 0.032);
       }
 
       // AgX Filmic Tone Mapping
@@ -724,6 +747,33 @@ export function enhanceWaterMaterial(material: THREE.Material): void {
       diffuseColor.rgb += vec3(0.08, 0.18, 0.22) * (ripple - 0.5) * 1.35;
       float foam = smoothstep(0.74, 0.90, ripple);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.95, 0.92), foam * 0.42);
+      `
+    ).replace(
+      '#include <roughnessmap_fragment>',
+      `
+      #include <roughnessmap_fragment>
+      roughnessFactor = mix(0.045, 0.42, foam);
+      `
+    ).replace(
+      '#include <normal_fragment_maps>',
+      `
+      #include <normal_fragment_maps>
+      {
+        float wx = sin(vWaterWorldPos.x * 1.8 + uTime * 2.4) * 0.08 + (n1 - 0.5) * 0.14;
+        float wz = cos(vWaterWorldPos.z * 1.6 - uTime * 2.1) * 0.08 + (n2 - 0.5) * 0.14;
+        normal = normalize(normal + vec3(wx, 0.0, wz));
+      }
+      `
+    ).replace(
+      '#include <dithering_fragment>',
+      `
+      {
+        vec3 wView = normalize(vViewPosition);
+        float wFresnel = pow(1.0 - clamp(abs(dot(normal, wView)), 0.0, 1.0), 4.2);
+        float sunGlint = pow(clamp(ripple * 1.18, 0.0, 1.0), 12.0) * 0.45;
+        gl_FragColor.rgb += vec3(0.32, 0.52, 0.66) * wFresnel * 0.52 + vec3(1.0, 0.92, 0.76) * sunGlint;
+      }
+      #include <dithering_fragment>
       `
     );
   };
@@ -964,16 +1014,22 @@ export function enhanceCurvedSurfaceMaterial(
   material: THREE.MeshStandardMaterial,
   curvature = 0.24,
 ): THREE.MeshStandardMaterial {
+  const noise = getNoiseTexture();
   material.customProgramCacheKey = () => `sgame_curved_armor_${curvature.toFixed(2)}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uArmorCurvature = { value: curvature };
+    shader.uniforms.tArmorNoise = { value: noise };
     shader.vertexShader = `
       varying vec3 vSmoothDomeNormal;
+      varying vec3 vArmorObjPos;
+      varying vec3 vArmorObjNorm;
       ${shader.vertexShader}
     `.replace(
       '#include <beginnormal_vertex>',
       `
       #include <beginnormal_vertex>
+      vArmorObjPos = position;
+      vArmorObjNorm = objectNormal;
       vec3 domeDir = normalize(position + objectNormal * 0.35 + vec3(0.0, 1e-5, 0.0));
       objectNormal = normalize(mix(objectNormal, domeDir, ${curvature.toFixed(3)}));
       vSmoothDomeNormal = normalize(normalMatrix * domeDir);
@@ -981,15 +1037,78 @@ export function enhanceCurvedSurfaceMaterial(
     );
     shader.fragmentShader = `
       varying vec3 vSmoothDomeNormal;
+      varying vec3 vArmorObjPos;
+      varying vec3 vArmorObjNorm;
       uniform float uArmorCurvature;
+      uniform sampler2D tArmorNoise;
+
+      float armorPanelSeam(vec2 p, float scale) {
+        vec2 g = p / scale;
+        vec2 f = abs(fract(g - 0.5) - 0.5);
+        vec2 fw = max(fwidth(g), vec2(0.002));
+        vec2 line = 1.0 - smoothstep(fw * 0.55, fw * 1.85, f);
+        return max(line.x, line.y);
+      }
+
       ${shader.fragmentShader}
-    `.replace(
-      '#include <normal_fragment_maps>',
-      `
-      #include <normal_fragment_maps>
-      normal = normalize(mix(normal, normalize(vSmoothDomeNormal), uArmorCurvature * 0.45));
-      `,
-    );
+    `
+      .replace(
+        '#include <map_fragment>',
+        `
+        #include <map_fragment>
+        vec3 aW = abs(normalize(vArmorObjNorm + vec3(1e-5)));
+        aW = pow(aW, vec3(4.0));
+        aW /= max(aW.x + aW.y + aW.z, 1e-4);
+        vec2 armorTriUv = vArmorObjPos.zy * aW.x + vArmorObjPos.xz * aW.y + vArmorObjPos.xy * aW.z;
+
+        float plateGate = texture2D(tArmorNoise, floor(armorTriUv / 0.44) * 0.137).r;
+        float subGate = texture2D(tArmorNoise, floor(armorTriUv / 0.16) * 0.213).g;
+        float majorSeam = armorPanelSeam(armorTriUv, 0.44) * step(0.28, plateGate);
+        float minorSeam = armorPanelSeam(armorTriUv + vec2(0.07, 0.04), 0.16) * step(0.68, subGate) * 0.55;
+        float panelGroove = clamp(max(majorSeam, minorSeam), 0.0, 1.0);
+
+        float microGrain = texture2D(tArmorNoise, armorTriUv * 2.8).b;
+        float chipNoise = texture2D(tArmorNoise, armorTriUv * 5.6 + vec2(0.31, 0.77)).r;
+        float normDelta = length(fwidth(vArmorObjNorm));
+        float edgeWear = smoothstep(0.06, 0.28, normDelta) * smoothstep(0.46, 0.78, chipNoise);
+
+        // Katoki panel-line cavity shading + subtle micro-anodized grain + brushed titanium chamfer glints
+        diffuseColor.rgb *= (1.0 - panelGroove * 0.38) * (0.96 + microGrain * 0.08);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(0.84, 0.88, 0.93), 0.58), edgeWear * 0.42);
+        `,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `
+        #include <roughnessmap_fragment>
+        #ifdef USE_ENVMAP
+          roughnessFactor = clamp(roughnessFactor * 0.92, 0.06, 1.0);
+        #endif
+        `,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `
+        #include <normal_fragment_maps>
+        normal = normalize(mix(normal, normalize(vSmoothDomeNormal), uArmorCurvature * 0.45));
+        {
+          vec2 flakeUv = (vArmorObjPos.xy + vArmorObjPos.zy) * 9.5;
+          vec2 flake = texture2D(tArmorNoise, flakeUv).rg - 0.5;
+          normal = normalize(normal + vec3(flake.x, flake.y, -flake.x) * 0.028);
+        }
+        `,
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `
+        {
+          vec3 aView = normalize(vViewPosition);
+          float aFres = pow(1.0 - clamp(abs(dot(normal, aView)), 0.0, 1.0), 3.6);
+          gl_FragColor.rgb += gl_FragColor.rgb * aFres * 0.28 + vec3(0.16, 0.24, 0.32) * aFres * 0.18;
+        }
+        #include <dithering_fragment>
+        `,
+      );
   };
   return material;
 }

@@ -262,10 +262,79 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
     innerGlowRing.position.y = 0.028;
     turntable.add(innerGlowRing);
 
+    // 8 hydraulic perimeter locking clamps + amber hazard tabs around the turntable
+    const clampMat = new THREE.MeshStandardMaterial({ color: 0x26343c, roughness: 0.38, metalness: 0.82 });
+    const hazardMat = new THREE.MeshStandardMaterial({
+      color: 0xe6a22e,
+      roughness: 0.45,
+      metalness: 0.35,
+      emissive: 0x3a2204,
+      emissiveIntensity: 0.35,
+    });
+    const clampGeo = new THREE.BoxGeometry(0.42, 0.16, 0.62);
+    const tabGeo = new THREE.BoxGeometry(0.32, 0.03, 0.18);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const clampMesh = new THREE.Mesh(clampGeo, clampMat);
+      clampMesh.position.set(Math.sin(a) * 3.55, 0.02, Math.cos(a) * 3.55);
+      clampMesh.rotation.y = a;
+      clampMesh.castShadow = true;
+      turntable.add(clampMesh);
+
+      const tabMesh = new THREE.Mesh(tabGeo, hazardMat);
+      tabMesh.position.set(Math.sin(a + Math.PI / 8) * 3.05, 0.018, Math.cos(a + Math.PI / 8) * 3.05);
+      tabMesh.rotation.y = a + Math.PI / 8;
+      turntable.add(tabMesh);
+    }
+
+    // Rear maintenance gantry columns & overhead truss framing the chassis
+    const gantry = new THREE.Group();
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x162127, roughness: 0.48, metalness: 0.78 });
+    const stripMat = new THREE.MeshBasicMaterial({ color: accentCol, transparent: true, opacity: 0.75 });
+    const pillarGeo = new THREE.BoxGeometry(0.46, 8.2, 0.54);
+    const stripGeo = new THREE.PlaneGeometry(0.08, 6.4);
+    for (const side of [-1, 1]) {
+      const col = new THREE.Mesh(pillarGeo, pillarMat);
+      col.position.set(side * 4.65, 3.9, -3.85);
+      col.rotation.y = -side * 0.24;
+      col.castShadow = true;
+      gantry.add(col);
+
+      const led = new THREE.Mesh(stripGeo, stripMat);
+      led.position.set(side * 4.65 + side * -0.08, 4.0, -3.55);
+      led.rotation.y = -side * 0.24;
+      gantry.add(led);
+    }
+    const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.36, 0.44), pillarMat);
+    crossBeam.position.set(0, 7.95, -3.85);
+    gantry.add(crossBeam);
+    scene.add(gantry);
+
+    // Floating volumetric hangar dust motes & welding sparks
+    const moteCount = 90;
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * 13;
+      motePos[i * 3 + 1] = Math.random() * 8.5;
+      motePos[i * 3 + 2] = (Math.random() - 0.5) * 13;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const moteMat = new THREE.PointsMaterial({
+      color: accentCol.clone().lerp(new THREE.Color(0xffe6c2), 0.45),
+      size: 0.065,
+      transparent: true,
+      opacity: 0.58,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const motes = new THREE.Points(moteGeo, moteMat);
+    scene.add(motes);
+
     if (variant === 'forge') {
       const floor = new THREE.Mesh(
         new THREE.CircleGeometry(14, 48),
-        new THREE.MeshStandardMaterial({ color: 0x0b1215, roughness: 0.92, metalness: 0.15 }),
+        new THREE.MeshStandardMaterial({ color: 0x0b1215, roughness: 0.36, metalness: 0.62 }),
       );
       floor.rotation.x = -Math.PI / 2;
       floor.position.y = -0.18;
@@ -410,6 +479,15 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
       const horiz = Math.cos(s.pitch) * dist;
       camera.position.set(Math.sin(s.yaw) * horiz, camY, Math.cos(s.yaw) * horiz);
       camera.lookAt(0, s.lookY, 0);
+
+      // Gentle upward convection drift of hangar motes
+      const mArr = moteGeo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < moteCount; i++) {
+        let my = mArr.getY(i) + dt * (0.22 + (i % 5) * 0.06);
+        if (my > 8.5) my -= 8.5;
+        mArr.setY(i, my);
+      }
+      mArr.needsUpdate = true;
 
       renderer.render(scene, camera);
     };

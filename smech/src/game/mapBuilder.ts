@@ -69,7 +69,7 @@ function makeGroundTexture(base: string) {
 }
 
 function makeFacadeTextures(base: string) {
-  const size = 256;
+  const size = 512;
   const col = document.createElement('canvas');
   const emi = document.createElement('canvas');
   col.width = col.height = emi.width = emi.height = size;
@@ -79,32 +79,104 @@ function makeFacadeTextures(base: string) {
   g.fillRect(0, 0, size, size);
   e.fillStyle = '#000';
   e.fillRect(0, 0, size, size);
-  for (let i = 0; i < 2200; i++) {
-    const v = rnd() < 0.5 ? 0 : 255;
-    g.fillStyle = `rgba(${v},${v},${v},${rnd() * 0.06})`;
-    g.fillRect(rnd() * size, rnd() * size, rand(1, 6), rand(1, 14));
+
+  // Subtle weathered concrete formwork & vertical rain streaks
+  for (let i = 0; i < 3600; i++) {
+    const v = rnd() < 0.52 ? 0 : 255;
+    g.fillStyle = `rgba(${v},${v},${v},${rnd() * 0.055})`;
+    g.fillRect(rnd() * size, rnd() * size, rand(1, 5), rand(2, 24));
   }
-  const cell = size / 4;
-  for (let gx = 0; gx < 4; gx++) {
-    for (let gy = 0; gy < 4; gy++) {
-      const x = gx * cell + cell * 0.18;
-      const y = gy * cell + cell * 0.22;
-      const w = cell * 0.64;
-      const h = cell * 0.5;
-      const broken = rnd() < 0.18;
-      g.fillStyle = broken ? '#0b0b0c' : '#1d2630';
-      g.fillRect(x, y, w, h);
-      if (!broken) {
-        g.fillStyle = 'rgba(160,190,220,0.18)';
-        g.fillRect(x, y, w * 0.45, h * 0.35);
+
+  const cols = 4;
+  const rows = 4;
+  const cw = size / cols;
+  const ch = size / rows;
+
+  // Horizontal concrete floor spandrels & expansion seams
+  for (let gy = 0; gy < rows; gy++) {
+    const sy = gy * ch;
+    g.fillStyle = 'rgba(0,0,0,0.32)';
+    g.fillRect(0, sy, size, 4);
+    g.fillStyle = 'rgba(255,255,255,0.07)';
+    g.fillRect(0, sy + 4, size, 2);
+  }
+  // Structural vertical pilasters
+  for (let gx = 0; gx < cols; gx++) {
+    const sx = gx * cw;
+    g.fillStyle = 'rgba(0,0,0,0.18)';
+    g.fillRect(sx, 0, 5, size);
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    g.fillRect(sx + 5, 0, 2, size);
+  }
+
+  for (let gx = 0; gx < cols; gx++) {
+    for (let gy = 0; gy < rows; gy++) {
+      const x = gx * cw + cw * 0.14;
+      const y = gy * ch + ch * 0.2;
+      const w = cw * 0.72;
+      const h = ch * 0.56;
+      const broken = rnd() < 0.16;
+
+      // Deep recessed window frame
+      g.fillStyle = 'rgba(0,0,0,0.52)';
+      g.fillRect(x - 3, y - 3, w + 6, h + 6);
+
+      if (broken) {
+        g.fillStyle = '#090a0d';
+        g.fillRect(x, y, w, h);
+      } else {
+        const glassGrd = g.createLinearGradient(x, y, x, y + h);
+        glassGrd.addColorStop(0, '#14202b');
+        glassGrd.addColorStop(1, '#223342');
+        g.fillStyle = glassGrd;
+        g.fillRect(x, y, w, h);
+
+        // Specular sky reflection slash + twin window mullions
+        g.fillStyle = 'rgba(175,215,245,0.16)';
+        g.fillRect(x + 2, y + 2, w * 0.42, h * 0.36);
+        g.fillStyle = 'rgba(12,16,20,0.75)';
+        g.fillRect(x + w * 0.5 - 1.5, y, 3, h);
+        g.fillRect(x, y + h * 0.62, w, 2.5);
       }
-      g.fillStyle = 'rgba(0,0,0,0.35)';
-      g.fillRect(x - 2, y + h, w + 4, 3);
-      if (!broken && rnd() < 0.18) {
-        const warm = rnd() < 0.75;
-        e.fillStyle = warm ? '#ffb15a' : '#9fd8ff';
+
+      // Concrete sill + rain-drip grime streak beneath sill
+      g.fillStyle = 'rgba(0,0,0,0.44)';
+      g.fillRect(x - 4, y + h, w + 8, 5);
+      g.fillStyle = 'rgba(18,16,14,0.18)';
+      g.fillRect(x + 3, y + h + 5, 4, 14);
+      g.fillRect(x + w - 8, y + h + 5, 4, 11);
+
+      // Exterior HVAC / armored louver box beside occasional windows
+      if (rnd() < 0.28) {
+        const lx = x + w - 18;
+        const ly = y + h + 6;
+        g.fillStyle = 'rgba(34,38,42,0.85)';
+        g.fillRect(lx, ly, 16, 11);
+        g.fillStyle = 'rgba(0,0,0,0.55)';
+        for (let s = 2; s < 10; s += 3) g.fillRect(lx + 2, ly + s, 12, 1.2);
+      }
+
+      // Lit interior windows with depth gradient & horizontal blinds
+      if (!broken && rnd() < 0.24) {
+        const roll = rnd();
+        const litTop = roll < 0.62 ? '#ffbe6b' : roll < 0.86 ? '#8ce2ff' : '#ff7b54';
+        const litBot = roll < 0.62 ? '#c96c28' : roll < 0.86 ? '#2d7ea8' : '#9c321c';
+        const emiGrd = e.createLinearGradient(x, y, x, y + h);
+        emiGrd.addColorStop(0, litTop);
+        emiGrd.addColorStop(1, litBot);
+        e.fillStyle = emiGrd;
         e.fillRect(x + 2, y + 2, w - 4, h - 4);
-        g.fillStyle = warm ? '#6a4a2a' : '#3a5a70';
+        // Dark mullion & Venetian blind bars across emissive glass
+        e.fillStyle = '#050709';
+        e.fillRect(x + w * 0.5 - 1.5, y, 3, h);
+        e.fillRect(x, y + h * 0.62, w, 2.5);
+        if (rnd() < 0.5) {
+          e.fillStyle = 'rgba(0,0,0,0.45)';
+          for (let by = y + 4; by < y + h * 0.55; by += 5) {
+            e.fillRect(x + 2, by, w - 4, 1.8);
+          }
+        }
+        g.fillStyle = roll < 0.62 ? '#6e4c2a' : '#355c74';
         g.fillRect(x + 2, y + 2, w - 4, h - 4);
       }
     }
@@ -114,32 +186,49 @@ function makeFacadeTextures(base: string) {
   for (const t of [map, emissiveMap]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = 8;
   }
   return { map, emissiveMap };
 }
 
 function makeRoadTexture() {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
+  c.width = 256;
+  c.height = 512;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#35363a';
-  g.fillRect(0, 0, 128, 256);
-  for (let i = 0; i < 1800; i++) {
-    const v = 40 + rnd() * 50;
-    g.fillStyle = `rgba(${v},${v},${v + 4},${0.25 + rnd() * 0.4})`;
-    g.fillRect(rnd() * 128, rnd() * 256, rand(1, 3), rand(1, 3));
+  g.fillStyle = '#2d3035';
+  g.fillRect(0, 0, 256, 512);
+  // Subtle dark twin tire-wear tracks along each lane
+  for (const lx of [64, 192]) {
+    const trk = g.createLinearGradient(lx - 26, 0, lx + 26, 0);
+    trk.addColorStop(0, 'rgba(0,0,0,0)');
+    trk.addColorStop(0.3, 'rgba(12,13,16,0.32)');
+    trk.addColorStop(0.7, 'rgba(12,13,16,0.32)');
+    trk.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = trk;
+    g.fillRect(lx - 26, 0, 52, 512);
   }
-  g.fillStyle = 'rgba(210,205,190,0.55)';
-  g.fillRect(7, 0, 3, 256);
-  g.fillRect(118, 0, 3, 256);
-  g.fillStyle = 'rgba(232,190,70,0.8)';
-  for (let y = 0; y < 256; y += 128) g.fillRect(62, y, 4, 64);
+  for (let i = 0; i < 4200; i++) {
+    const v = 36 + rnd() * 54;
+    g.fillStyle = `rgba(${v},${v},${v + 4},${0.22 + rnd() * 0.38})`;
+    g.fillRect(rnd() * 256, rnd() * 512, rand(1, 3.2), rand(1, 3.2));
+  }
+  // Crisp shoulder lines + hazard curb ticks
+  g.fillStyle = 'rgba(220,216,200,0.68)';
+  g.fillRect(14, 0, 5, 512);
+  g.fillRect(237, 0, 5, 512);
+  g.fillStyle = 'rgba(242,194,68,0.88)';
+  for (let y = 0; y < 512; y += 128) {
+    g.fillRect(124, y, 8, 72);
+    // Reflective cat's-eye lane stud between dashes
+    g.fillStyle = 'rgba(255,235,165,0.95)';
+    g.fillRect(125, y + 96, 6, 6);
+    g.fillStyle = 'rgba(242,194,68,0.88)';
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 

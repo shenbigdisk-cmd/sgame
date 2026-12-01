@@ -62,11 +62,14 @@ describe('smooth rounded geometry & zero-cost GPU curvature shaders', () => {
     const fakeCurvedShader = {
       uniforms: {} as Record<string, THREE.IUniform>,
       vertexShader: 'void main() {\n#include <beginnormal_vertex>\n}',
-      fragmentShader: 'void main() {\n#include <normal_fragment_maps>\n}',
+      fragmentShader:
+        'void main() {\n#include <map_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <dithering_fragment>\n}',
     };
     curvedMat.onBeforeCompile(fakeCurvedShader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
     expect(fakeCurvedShader.vertexShader).toContain('vSmoothDomeNormal');
     expect(fakeCurvedShader.fragmentShader).toContain('uArmorCurvature');
+    expect(fakeCurvedShader.fragmentShader).toContain('armorPanelSeam');
+    expect(fakeCurvedShader.fragmentShader).toContain('edgeWear');
 
     const filletMat = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial(), 0.14);
     expect(filletMat.customProgramCacheKey()).toBe('sgame_box_fillet_0.14');
@@ -245,5 +248,24 @@ describe('pooled custom-shader WeaponEffects & distinct weapon signatures', () =
       0x58f6ff,
       0.42,
     );
+  });
+
+  it('stamps 1-draw-call instanced molten blast craters via scorch() and hides when expired', () => {
+    const scene = new THREE.Scene();
+    const fx = new WeaponEffects(scene);
+    // Initially hidden when no scorches active
+    expect(scene.children.every((c) => c.visible === false)).toBe(true);
+
+    for (let i = 0; i < 10; i++) {
+      fx.scorch(new THREE.Vector3(i * 3, 0, 0), 4.0, 0xff6e24, 2.0, 1.1);
+    }
+    // Still a single instanced mesh in the scene regardless of how many craters are stamped!
+    expect(scene.children.length).toBe(1);
+    expect(scene.children[0].visible).toBe(true);
+
+    fx.update(2.5);
+    expect(scene.children[0].visible).toBe(false);
+    fx.dispose();
+    expect(scene.children.length).toBe(0);
   });
 });
