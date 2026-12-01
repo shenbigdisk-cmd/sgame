@@ -4,6 +4,7 @@ import { gridInsert, resetColliderGrid, type Obstacle } from './colliders';
 import { moveHull } from './hullMotion';
 import {
   MobilityController,
+  backpackThrustStrength,
   mobilityLabel,
   resolveMobilityMode,
   supportHeightAt,
@@ -16,6 +17,14 @@ import { defaultStats } from './upgrades';
 describe('Round 7 Mobility — Vernier Flight, Jump-Jets & Siege Ram', () => {
   beforeEach(() => {
     resetColliderGrid();
+  });
+
+  it('only enables backpack exhaust for active thrust or airborne descent', () => {
+    expect(backpackThrustStrength(null, true)).toBe(0);
+    expect(backpackThrustStrength({ thrusting: false, airborne: false }, true)).toBe(0);
+    expect(backpackThrustStrength({ thrusting: true, airborne: false }, true)).toBe(1);
+    expect(backpackThrustStrength({ thrusting: false, airborne: true }, true)).toBe(0.4);
+    expect(backpackThrustStrength({ thrusting: true, airborne: true }, false)).toBe(0);
   });
 
   it('maps all 6 factory chassis and all 8 Forge drives to exact mobility modes', () => {

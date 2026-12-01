@@ -87,6 +87,7 @@ export interface MechRig {
   shoulderQ?: ShoulderPodJoints;
   shoulderE?: ShoulderPodJoints;
   thrusters: THREE.Mesh[];
+  backpackPlumes: THREE.Mesh<THREE.CylinderGeometry, THREE.ShaderMaterial>[];
   hullMats: THREE.MeshStandardMaterial[];
   visorMat?: THREE.MeshStandardMaterial;
   baseVisorIntensity?: number;
@@ -116,6 +117,8 @@ export interface MechPoseInput {
   dt?: number;
   /** Thruster boost intensity 0..1 (e.g. sprint / overdrive) */
   boost?: number;
+  /** Visible backpack exhaust strength, independent of the general boost pose. */
+  backpackThrust?: number;
   /** True when the chassis vernier-glides instead of walking (Gundam / Mobile Suit drive) */
   hoverGlide?: boolean;
   /** Airborne blend 0..1 during jump-jet arcs or vernier flight */
@@ -3729,6 +3732,48 @@ export function buildMechWithRig(
     if (model) torso.add(model(p));
   }
 
+  // Twin narrow vernier plumes, attached to the torso so they follow aiming,
+  // lean and flight. They are hidden until the live mobility system requests them.
+  const backpackPlumes: THREE.Mesh<THREE.CylinderGeometry, THREE.ShaderMaterial>[] = [];
+  if (vehicle === 'gundam') {
+    const plumeMaterial = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uStrength: { value: 0 } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform float uStrength;
+        void main() {
+          float tip = smoothstep(0.0, 0.48, vUv.y);
+          float flicker = 0.86 + 0.14 * sin(uTime * 21.0 + vUv.y * 10.0);
+          vec3 color = mix(vec3(0.12, 0.50, 1.0), vec3(0.82, 0.96, 1.0), vUv.y * vUv.y);
+          gl_FragColor = vec4(color, tip * flicker * uStrength * 0.52);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    for (const side of [-1, 1]) {
+      const geometry = new THREE.CylinderGeometry(0.18, 0.012, 1.35, 8, 1, true);
+      geometry.translate(0, -0.675, 0);
+      const plume = new THREE.Mesh(geometry, plumeMaterial);
+      plume.name = side < 0 ? 'gundam-backpack-plume-left' : 'gundam-backpack-plume-right';
+      plume.position.set(side * 0.34, 0.30, -1.02);
+      plume.rotation.x = 0.38;
+      plume.visible = false;
+      torso.add(plume);
+      backpackPlumes.push(plume);
+    }
+  }
+
   // 4. Articulated weapon arms: RX-78 holds Beam Rifle in right hand (-X) & Star Shield on left arm (+X)!
   const primarySide: 1 | -1 = vehicle === 'gundam' ? -1 : 1;
   const secondarySide: 1 | -1 = vehicle === 'gundam' ? 1 : -1;
@@ -3758,6 +3803,9 @@ export function buildMechWithRig(
     }
   });
 
+  // Exhaust is emissive only and must not create shadow-map geometry.
+  for (const plume of backpackPlumes) { plume.castShadow = false; plume.receiveShadow = false; }
+
   const rig: MechRig = {
     root,
     frame: vehicle,
@@ -3777,6 +3825,7 @@ export function buildMechWithRig(
     shoulderQ,
     shoulderE,
     thrusters,
+    backpackPlumes,
     hullMats: [m.hull, m.trim, m.dark],
     visorMat: m.glow,
     baseVisorIntensity: m.glow.emissiveIntensity,
@@ -3993,6 +4042,17 @@ export function animateMechRig(rig: MechRig, pose: MechPoseInput): void {
     Math.sin(pose.time * 22) * (0.05 + air * 0.08 + ram * 0.1);
   for (const thruster of rig.thrusters) {
     thruster.scale.set(1 + (air + ram) * 0.22, flare, 1 + (air + ram) * 0.22);
+  }
+
+  const backpackThrust = Math.max(0, Math.min(1, pose.backpackThrust ?? 0));
+  for (const plume of rig.backpackPlumes) {
+    plume.visible = backpackThrust > 0.01;
+    if (plume.visible) {
+      const pulse = 0.94 + Math.sin(pose.time * 19) * 0.06;
+      plume.scale.set(0.8 + backpackThrust * 0.2, (0.55 + backpackThrust * 0.7) * pulse, 0.8 + backpackThrust * 0.2);
+      plume.material.uniforms.uTime.value = pose.time;
+      plume.material.uniforms.uStrength.value = 0.35 + backpackThrust * 0.65;
+    }
   }
 
   // Thermal weapon barrel glow: heats from cherry-red to molten orange-gold under sustained fire

@@ -3,7 +3,7 @@ import { animateMechRig, buildMechWithRig, disposeMech, type MechPaintId, type M
 import { DriveRecovery } from './driveRecovery';
 import { makeHardpoint, poseHardpoint } from './cockpitArms';
 import { moveHull } from './hullMotion';
-import { MobilityController, mobilityLabel, type MobilityStepResult } from './mobility';
+import { MobilityController, mobilityLabel, backpackThrustStrength, type MobilityStepResult } from './mobility';
 import { Ordnance, RACK_CAPACITIES } from './ordnance';
 import { ORBITAL, orbitalDamage, orbitalOffset, orbitalRadius } from './orbital';
 import { PRESETS, STARTER_EQUIPPED, reserveRecharge, type ComponentSlot } from './forge';
@@ -6157,6 +6157,7 @@ export class Game {
         const priThermal = this.mgOverheat ? 1.15 : Math.max(this.mgHeat, this.armRecoil[0] * 0.45);
         const secThermal = this.secOverheat ? 1.15 : Math.max(this.secHeat, this.armRecoil[1] * 0.55);
         const hullDmg = clamp(1 - this.hp / Math.max(1, this.maxHp), 0, 1);
+        const backpackThrust = this.vehicle === 'gundam' ? backpackThrustStrength(mob, this.alive) : 0;
         animateMechRig(this.playerMechRig, {
           time: this.time,
           moveAmount: this.alive ? this.mechMoveBlend : 0,
@@ -6170,6 +6171,7 @@ export class Game {
           shoulderRecoilE: this.shoulderRecoil[1],
           dt,
           boost: boostLevel,
+          backpackThrust,
           hoverGlide: mob?.hoverGlide ?? false,
           airborne: mob?.airborne ? 1 : 0,
           verticalVel: mob?.vy ?? 0,
@@ -6182,6 +6184,7 @@ export class Game {
         // Dorsal vernier / jump-jet / Siege Ram afterburner exhaust plumes
         const wantPlumes =
           this.alive &&
+          (this.vehicle !== 'gundam' || backpackThrust > 0) &&
           (boostLevel > 0.32 ||
             targetMove > 0.6 ||
             Boolean(mob?.hoverGlide || mob?.airborne || mob?.ramActive));
@@ -6198,7 +6201,8 @@ export class Game {
             const isLowHull = this.vehicle === 'type61' || this.vehicle === 'stryker';
             const backOffset = isLowHull ? 2.45 : 1.32;
             const heightOffset = isLowHull ? 1.25 : 3.45;
-            for (const nozzleSide of [-0.58, 0.58]) {
+            // Gundam has nozzle-aligned torso plumes; avoid duplicate floating particles.
+            if (this.vehicle !== 'gundam') for (const nozzleSide of [-0.58, 0.58]) {
               const nx = this.pos.x - hf.x * backOffset + hr.x * nozzleSide;
               const ny = this.pos.y + heightOffset;
               const nz = this.pos.z - hf.z * backOffset + hr.z * nozzleSide;
