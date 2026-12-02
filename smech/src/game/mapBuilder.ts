@@ -46,6 +46,7 @@ export function disposeSectorTextures() {
  * once and shared instead of once per road mesh.
  */
 let roadTexture: THREE.Texture | null = null;
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gridInsert, nearObstacles, obsDist, resetColliderGrid, type Obstacle } from './colliders';
 
 function makeGroundTexture(base: string) {
@@ -364,6 +365,161 @@ function setShadows(obj: THREE.Object3D, cast = true) {
 }
 
 /** An InstancedMesh with a simple append API; used for rocks, trees, containers... */
+/**
+ * Weld a wreck's same-material parts into one geometry, with each part's offset
+ * from the hull origin baked in. Returns null when the parts cannot be merged,
+ * so the caller can fall back to per-part instancing instead of dropping art.
+ */
+function weldParts(list: { geo: THREE.BufferGeometry; local: THREE.Matrix4 }[]): THREE.BufferGeometry | null {
+  const common = ['position', 'normal', 'uv'].filter((name) => list.every((p) => p.geo.getAttribute(name)));
+  const clones: THREE.BufferGeometry[] = [];
+  for (const part of list) {
+    // non-indexed + a shared attribute set is what mergeGeometries needs
+    const geo = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
+    for (const name of Object.keys(geo.attributes)) if (!common.includes(name)) geo.deleteAttribute(name);
+    for (const name of common) if (!geo.getAttribute(name)) { geo.dispose(); return null; }
+    geo.applyMatrix4(part.local);
+    clones.push(geo);
+  }
+  let merged: THREE.BufferGeometry | null;
+  try {
+    merged = mergeGeometries(clones, false);
+  } catch {
+    merged = null;
+  }
+  for (const geo of clones) geo.dispose();
+  if (!merged) return null;
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+/**
+ * Static wreck batcher.
+ *
+ * A wreck is a full twelve-part vehicle model, and a sector parks a couple of
+ * dozen of them, so wrecked hulls were the single biggest draw-call cost in the
+ * arena (312 of ~1,560 draws in a typical sector). They never move once the
+ * world is built, so the batch turns each wreck part into one instanced draw for
+ * the whole sector instead of one draw per part per wreck.
+ */
+/** Far-field silhouettes: how many mountains and refinery stacks ring the arena. */
+const MOUNTAINS = 38;
+const STACKS = 14;
+
+export class WreckBatch {
+  private placements: THREE.Matrix4[] = [];
+  private template: THREE.Object3D | null = null;
+  private made = 0;
+  constructor(
+    private parent: THREE.Object3D,
+    private make: () => THREE.Group,
+    /** force shadow casting on, for batches whose source model was lit that way */
+    private castShadows?: boolean,
+  ) {}
+
+  get count() {
+    return this.made;
+  }
+
+  add(x: number, y: number, z: number, ry: number, rx: number, rz: number, scale = 1) {
+    const m = new THREE.Matrix4();
+    m.compose(
+      new THREE.Vector3(x, y, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
+      new THREE.Vector3(scale, scale, scale),
+    );
+    this.placements.push(m);
+    this.made++;
+  }
+
+  /**
+   * Pack every placement into a handful of instanced draws.
+   *
+   * Two stages: first every part of the wreck model that shares a material is
+   * welded into one geometry, then that welded geometry is instanced across all
+   * parked wrecks. A twenty-six-wreck sector is ~1,000 draws of loose parts, 79
+   * draws of per-part instancing, or 8 draws this way.
+   */
+  flush() {
+    if (!this.placements.length) return;
+    const template = (this.template ??= this.make());
+    template.updateMatrixWorld(true);
+    type Part = {
+      geo: THREE.BufferGeometry;
+      mat: THREE.Material | THREE.Material[];
+      local: THREE.Matrix4;
+      cast: boolean;
+      receive: boolean;
+    };
+    const parts: Part[] = [];
+    template.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      parts.push({
+        geo: mesh.geometry,
+        mat: mesh.material,
+        local: mesh.matrixWorld.clone(),
+        cast: mesh.castShadow,
+        receive: mesh.receiveShadow,
+      });
+    });
+
+    const tmp = new THREE.Matrix4();
+    const emit = (
+      geo: THREE.BufferGeometry,
+      mat: THREE.Material | THREE.Material[],
+      local: THREE.Matrix4 | null,
+      cast: boolean,
+      receive: boolean,
+    ) => {
+      const inst = new THREE.InstancedMesh(geo, mat, this.placements.length);
+      for (let i = 0; i < this.placements.length; i++) {
+        if (local) tmp.multiplyMatrices(this.placements[i], local);
+        else tmp.copy(this.placements[i]);
+        inst.setMatrixAt(i, tmp);
+      }
+      inst.count = this.placements.length;
+      inst.castShadow = this.castShadows ?? cast;
+      inst.receiveShadow = receive;
+      // one batch spans the whole sector, so per-batch culling would only ever
+      // drop every wreck at once
+      inst.frustumCulled = false;
+      inst.name = 'wreck-batch';
+      this.parent.add(inst);
+    };
+
+    // parts are welded per material; multi-material parts stay on their own
+    const byMaterial = new Map<THREE.Material, Part[]>();
+    const loose: Part[] = [];
+    for (const part of parts) {
+      if (Array.isArray(part.mat)) {
+        loose.push(part);
+        continue;
+      }
+      const list = byMaterial.get(part.mat) ?? [];
+      list.push(part);
+      byMaterial.set(part.mat, list);
+    }
+
+    for (const [mat, list] of byMaterial) {
+      const welded = list.length > 1 ? weldParts(list) : null;
+      if (!welded) {
+        for (const part of list) emit(part.geo, mat, part.local, part.cast, part.receive);
+        continue;
+      }
+      // the welded geometry already carries each part's offset, so instances
+      // only need the wreck placement itself
+      emit(welded, mat, null, list.every((p) => p.cast), list.every((p) => p.receive));
+      // the template's own part geometry is dead now; give its GPU memory back
+      for (const part of list) if (!part.geo.userData?.shared) part.geo.dispose();
+    }
+    for (const part of loose) emit(part.geo, part.mat, part.local, part.cast, part.receive);
+
+    this.placements.length = 0;
+  }
+}
+
 class Pool {
   mesh: THREE.InstancedMesh;
   n = 0;
@@ -609,15 +765,17 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     new THREE.MeshStandardMaterial({ color: 0x5a524a, roughness: 0.96 }),
     0.28,
   );
-  for (let i = 0; i < 38; i++) {
-    const a = (i / 38) * TWO_PI + rand(-0.08, 0.08);
+  // Far-field mountains are a single repeated silhouette: one instanced draw.
+  const mountains = new Pool(parent, mGeo, mMat, MOUNTAINS, false);
+  for (let i = 0; i < MOUNTAINS; i++) {
+    const a = (i / MOUNTAINS) * TWO_PI + rand(-0.08, 0.08);
     const r = rand(470, 600);
     const h = rand(70, 165);
-    const m = new THREE.Mesh(mGeo, mMat);
-    m.scale.set(rand(100, 190), h, rand(100, 190));
-    m.position.set(Math.sin(a) * r, h / 2 - 4, Math.cos(a) * r);
-    m.rotation.y = rand(0, TWO_PI);
-    parent.add(m);
+    // same draw order as the old per-mountain meshes, so seeds keep their maps
+    const sx = rand(100, 190);
+    const sz = rand(100, 190);
+    const ry = rand(0, TWO_PI);
+    mountains.add(Math.sin(a) * r, h / 2 - 4, Math.cos(a) * r, sx, h, sz, ry);
   }
 
   // Distant industrial communication towers / refinery stacks on the horizon
@@ -625,16 +783,16 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   const towerMat = new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.8, metalness: 0.8 });
   const beaconMatDistant = new THREE.MeshBasicMaterial({ color: 0xff2020 });
   const beaconGeo = new THREE.SphereGeometry(1.6, 12, 10);
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * TWO_PI + rand(-0.12, 0.12);
+  const towers = new Pool(parent, towerGeo, towerMat, STACKS, false);
+  const beacons = new Pool(parent, beaconGeo, beaconMatDistant, STACKS, false);
+  for (let i = 0; i < STACKS; i++) {
+    const a = (i / STACKS) * TWO_PI + rand(-0.12, 0.12);
     const r = rand(430, 560);
-    const y0 = heightAt(Math.sin(a) * r, Math.cos(a) * r);
-    const tower = new THREE.Mesh(towerGeo, towerMat);
-    tower.position.set(Math.sin(a) * r, y0 + 26, Math.cos(a) * r);
-    parent.add(tower);
-    const beacon = new THREE.Mesh(beaconGeo, beaconMatDistant);
-    beacon.position.set(Math.sin(a) * r, y0 + 54, Math.cos(a) * r);
-    parent.add(beacon);
+    const x = Math.sin(a) * r;
+    const z = Math.cos(a) * r;
+    const y0 = heightAt(x, z);
+    towers.add(x, y0 + 26, z, 1, 1, 1);
+    beacons.add(x, y0 + 54, z, 1, 1, 1);
   }
 
   // ---- perimeter fence & catenary power cables ---------------------------
@@ -871,12 +1029,17 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
       if (!inWater(bx, bz) && free(bx, bz, 0.8, 0.8, 0, 1.4)) addBarrel(bx, bz);
     }
   };
+  const wreckBatch = new WreckBatch(parent, makeWreck);
+  const statueBatch = new WreckBatch(parent, makeWreck, true);
   const addWreck = (x: number, z: number, burning: boolean) => {
-    const g = makeWreck();
     const y = heightAt(x, z);
-    g.position.set(x, y - rand(0.2, 0.4), z);
-    g.rotation.set(rand(-0.12, 0.12), rand(0, TWO_PI), rand(-0.15, 0.15));
-    parent.add(g);
+    // draw in the same order the old inline group transform used, so seeded
+    // sectors keep generating exactly the same map
+    const gy = y - rand(0.2, 0.4);
+    const rx = rand(-0.12, 0.12);
+    const ry = rand(0, TWO_PI);
+    const rz = rand(-0.15, 0.15);
+    wreckBatch.add(x, gy, z, ry, rx, rz);
     addCircle(x, z, 3.7, 2.8, y);
     if (burning) fires.push(new THREE.Vector3(x, y + 2.2, z));
   };
@@ -1717,13 +1880,12 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     base.position.y = 0.8;
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.6, 5, 2.6), darkConcrete);
     plinth.position.y = 4;
-    const statue = makeWreck();
-    statue.scale.setScalar(0.42);
-    statue.position.y = 6.5;
-    statue.rotation.set(0, 0.6, 0);
-    g.add(base, plinth, statue);
+    g.add(base, plinth);
     const my = heightAt(0, 26);
     g.position.set(0, my, 26);
+    // the monument statue is the same wreck model at 42%: batch it too, and
+    // keep the shadow it used to get from setShadows(g)
+    statueBatch.add(0, my + 6.5, 26, 0.6, 0, 0, 0.42);
     setShadows(g);
     parent.add(g);
     addCircle(0, 26, 4.6, 8, my);
@@ -1948,6 +2110,10 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     for (const a of animators) a(dt, t);
     for (const d of radarDishes) d.rotation.y += dt * 0.9;
   };
+
+  // ---- pack the parked wrecks into instanced draws -----------------------
+  wreckBatch.flush();
+  statueBatch.flush();
 
   // ---- shadow budget ------------------------------------------------------
   // The sun's shadow map covers the whole sector, so at that texel density a

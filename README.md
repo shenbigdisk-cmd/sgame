@@ -328,7 +328,7 @@ war room, HUD and debrief in `smech/src/components/Campaign*.tsx`.
 
 ## Frame budget
 
-The arena never blocks a frame on work the player did not ask for. Four rules
+The arena never blocks a frame on work the player did not ask for. Five rules
 keep the simulation smooth:
 
 - **Hostiles are clones, not builds.** Each chassis is assembled once into a
@@ -344,6 +344,12 @@ keep the simulation smooth:
 - **Sector generation hides behind the draft.** Winning a stage generates a
   whole new arena (a few hundred milliseconds). It runs while the reward cards
   are on screen, not in the middle of the celebration.
+- **Parked wrecks are welded and instanced.** A wreck is a full twelve-part
+  vehicle model and a sector parks a dozen or more of them, which made wrecked
+  hulls the single biggest draw-call cost in the arena (about two thirds of the
+  sector's meshes). Same-material parts are welded into one geometry and the
+  result is instanced across every wreck in the sector, so a dozen wrecked tanks
+  cost 8 draws instead of ~1,000.
 - **The terrain sampler is allocation free.** `heightAt` / `inWater` are called
   hundreds of times per frame by driving, projectiles, line of sight and the
   camera rig. Bridge rotations are cached per layout and the river query writes
@@ -364,17 +370,40 @@ renderer (`vitest`, 20 hostiles on the field, 600 simulated frames):
 | work | cost | thread |
 | --- | --- | --- |
 | `update()` — driving, AI, collision, ordnance, particles | **0.65–0.8 ms/frame** | main |
-| render submission, ~3.4k drawables + shadow pass | dominant | main (WebGL) |
-| one `rebuildArena` (new sector) | 250–450 ms | main, behind the draft |
+| render submission + shadow pass | dominant | main (WebGL) |
+| one `rebuildArena` (new sector) | **400 ms** (was ~700 ms) | main, behind the draft |
 
 The simulation is cheap; the frame is bound by **draw calls**, not by game
-logic. A sector alone is ~1,565 props, each with its own mesh (containers and a
-few other crowds are pooled/instanced), plus ~68 parts per hostile and 173 on
-the player mech. That work cannot move to a Web Worker: WebGL commands must be
-issued on the thread that owns the context, and a busy main thread stalls the
-render loop either way. Cutting draw calls (merging static props per material,
-instancing more of the set dressing, trimming small parts on hostiles) is the
-lever that is actually worth pulling.
+logic. A sector used to be ~1,565 separate meshes, plus ~68 parts per hostile
+and 173 on the player mech. That work cannot move to a Web Worker: WebGL
+commands must be issued on the thread that owns the context, and a busy main
+thread stalls the render loop either way, so cutting draw calls is the lever
+that is actually worth pulling.
+
+That lever has now been pulled on the sector, in three passes, each measured by
+building a real `Game` against a stub renderer in `vitest`:
+
+| step | sector drawables | distinct geometries |
+| --- | --- | --- |
+| sector as it shipped before | 1,563 | 915 |
+| + wreck parts instanced, one draw per part | 615 | 343 |
+| + far-field silhouettes pooled | 552 | 340 |
+| + same-material wreck parts welded | 481 | 340 |
+| + monument statue batched | **410** (−74%) | **283** |
+
+The wreck batch is the bulk of it: 13 parked wrecks were 1,027 meshes and are
+now 8 instanced draws (the plaza monument, the same model at 42% scale, adds 8
+more). Nothing on the map moved: a vertex-coverage fingerprint of the sector
+(2 m occupancy cells) comes out identical before and after, same cell count and
+same hash, and the new code draws the seeded RNG in exactly the order the old
+code did, so a seed still generates the same arena. A stage transition dropped
+from ~700 ms to ~400 ms on the same harness, because the wreck model is
+assembled once per sector instead of once per wreck.
+
+What is left: explosive barrels (~88 draws, but they are destructible and each
+one is tracked by the engine, so they need per-instance hiding rather than a
+plain pool) and the unique building geometry, which does not repeat and would
+have to be merged by material across the whole district.
 
 Workers are therefore not used. The only worker-shaped task is painting the
 sector's canvas textures, and it is a fraction of the ~300 ms rebuild that
