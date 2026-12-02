@@ -66,6 +66,55 @@ describe('wreck batching', () => {
     });
   });
 
+  it('welds same-material parts into one draw without moving the art', () => {
+    const shared = new THREE.MeshStandardMaterial();
+    const hullGeo = new THREE.BoxGeometry(4, 2, 6);
+    const turretGeo = new THREE.BoxGeometry(2, 1, 2);
+    const make = () => {
+      const g = new THREE.Group();
+      const hull = new THREE.Mesh(hullGeo, shared);
+      hull.position.set(0, 1, 0);
+      const turret = new THREE.Mesh(turretGeo, shared);
+      turret.position.set(1.6, 2.2, -1);
+      g.add(hull, turret);
+      return g;
+    };
+    const parent = new THREE.Group();
+    const batch = new WreckBatch(parent, make);
+    batch.add(0, 0, 0, 0, 0, 0);
+    batch.add(30, 0, -12, 0.7, 0, 0);
+    const hullTris = hullGeo.index!.count / 3;
+    const turretTris = turretGeo.index!.count / 3;
+
+    batch.flush();
+
+    // one material, one draw
+    expect(parent.children).toHaveLength(1);
+    const draw = parent.children[0] as THREE.InstancedMesh;
+    expect(draw.isInstancedMesh).toBe(true);
+    const geo = draw.geometry as THREE.BufferGeometry;
+    expect(geo.index).toBeNull(); // welded geometry is de-indexed for the merge
+    expect(geo.getAttribute('position').count / 3).toBe(hullTris + turretTris);
+
+    // welded bounds = union of the two parts' bounds, offsets baked in
+    geo.computeBoundingBox();
+    const box = geo.boundingBox!;
+    expect(box.min.x).toBeCloseTo(-2, 6);
+    // the turret overhangs the hull, so its offset has to survive the weld
+    expect(box.max.x).toBeCloseTo(2.6, 6);
+    expect(box.min.y).toBeCloseTo(0, 6);
+    expect(box.max.y).toBeCloseTo(2.7, 6);
+    expect(box.min.z).toBeCloseTo(-3, 6);
+    expect(box.max.z).toBeCloseTo(3, 6);
+
+    // and both placements still sit where they were asked to
+    const m = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    draw.getMatrixAt(1, m);
+    p.setFromMatrixPosition(m);
+    expect(p.distanceTo(new THREE.Vector3(30, 0, -12))).toBeLessThan(1e-6);
+  });
+
   it('is a no-op when a sector parks no wrecks, and does not double up on a second flush', () => {
     const parent = new THREE.Group();
     const batch = new WreckBatch(parent, makeStubWreck);
