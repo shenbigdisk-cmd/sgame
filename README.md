@@ -324,6 +324,10 @@ soak, heat venting, shield-on-kill, radar range, extra ordnance, a
 once-per-sortie emergency breaker and a shield-collapse resupply drop) in
 `smech/src/game/pilotSkills.ts`. A pilot with no ranks resolves to neutral.
 
+Raven Squad is not scenery: every kill banks command charge, and Havoc's
+barrage, Ghost's overwatch and Doc's field repair are callable mid-fight
+(`smech/src/game/squadCallins.ts`).
+
 Full story bible, squad dossiers and mission breakdown:
 [docs/CAMPAIGN.md](docs/CAMPAIGN.md). Campaign code lives in
 `smech/src/game/campaign.ts` (story + missions), `campaignEngine.ts`

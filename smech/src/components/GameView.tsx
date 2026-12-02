@@ -190,6 +190,7 @@ export default function GameView({
           pilotSkills: initialPilotSkills.current,
           threat: initialThreat.current,
           startHullMul: initialHullMul.current,
+          squadCallins: Boolean(campaignMission),
           onEnemyKilled: (e) => {
             campaignEngineRef.current?.onEnemyKilled(e.kind, e.pos, e.boss);
           },
@@ -330,6 +331,8 @@ export default function GameView({
       )}
       {campaignMission && (
         <CampaignHUD
+          squad={hud?.squad}
+          onCallin={(id) => gameRef.current?.callSquad(id)}
           objectives={objectives}
           stage={campaignStage}
           transmission={activeTransmission}

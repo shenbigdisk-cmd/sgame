@@ -36,6 +36,15 @@ import {
 } from './saltlineVisuals';
 import type { AudioManager } from './audio';
 import { deployHullFraction, type MissionThreat } from './campaign';
+import {
+  CALLINS,
+  addSquadCharge,
+  chargeForKill,
+  canCallCallin,
+  spendSquadCharge,
+  squadHudModel,
+  type CallinId,
+} from './squadCallins';
 import type { ControlMode, DropKind, EnemyKind, GameStats, HudState, HudWeapon, RadarBlip, UpgradeDef, VehicleType, WeaponId } from './types';
 import { defaultStats, offerName, rollOffer, weaponUpgradeInfo, type PlayerStats } from './upgrades';
 import { VEHICLES, WEAPON_INFO, socketForWeapon, type VehicleConfig } from './vehicles';
@@ -380,6 +389,8 @@ export interface GameOptions {
   threat?: MissionThreat;
   /** Fraction of max hull the mech deploys with (campaign losses leave scars). */
   startHullMul?: number;
+  /** Campaign only: Raven Squad call-ins charged by kills. */
+  squadCallins?: boolean;
   /** Called whenever a hostile is removed, including non-awarded self-detonations. */
   onEnemyKilled?: (e: { kind: EnemyKind; pos: { x: number; z: number }; boss?: boolean; elite?: boolean }) => void;
   onCheckInstallationHit?: (start: THREE.Vector3, end: THREE.Vector3, damage: number, splash: number) => boolean;
@@ -441,6 +452,12 @@ export class Game {
   private enemyDmgMul = 1;
   /** Mission threat multiplier for hostile hull and damage; 1 outside the campaign. */
   threatMul = 1;
+  /** Command charge banked by the squad call-ins (campaign only). */
+  squadCharge = 0;
+  /** Whether this sortie has Raven Squad on the radio. */
+  squadCallins = false;
+  /** Ghost's overwatch sweep keeps the sector lit for a while. */
+  overwatchUntil = -1;
   private shellDrop = SHELL_GRAVITY;
   /** injected input (touch controls / on-screen buttons) */
   private padMove = { x: 0, y: 0 };
@@ -750,6 +767,7 @@ export class Game {
     this.shellDrop = this.controls === 'arcade' ? SHELL_GRAVITY * 0.35 : SHELL_GRAVITY;
     this.enemyDmgMul = this.controls === 'arcade' ? 0.7 : 1;
     this.threatMul = threatScale(opts.threat);
+    this.squadCallins = !!opts.squadCallins;
     if (this.controls === 'arcade') {
       this.cfg = {
         ...this.cfg,
@@ -1351,6 +1369,11 @@ export class Game {
     if (e.code === 'KeyM' && !e.repeat) this.audio.toggleMusic();
     if (!e.repeat && e.code === 'KeyQ' && this.cfg.loadout.abilityQ) this.useWeapon(this.cfg.loadout.abilityQ);
     if (!e.repeat && e.code === 'KeyE' && this.cfg.loadout.abilityE) this.useWeapon(this.cfg.loadout.abilityE);
+    if (!e.repeat && this.squadCallins) {
+      if (e.code === 'KeyG') this.callSquad('havoc_barrage');
+      if (e.code === 'KeyH') this.callSquad('ghost_overwatch');
+      if (e.code === 'KeyJ') this.callSquad('doc_repair');
+    }
     if (e.code === 'Digit1' || e.code === 'Numpad1') this.pickUpgrade(0);
     if (e.code === 'Digit2' || e.code === 'Numpad2') this.pickUpgrade(1);
     if (e.code === 'Digit3' || e.code === 'Numpad3') this.pickUpgrade(2);
@@ -4463,6 +4486,81 @@ export class Game {
   }
 
   /** Shove every nearby hostile into stun and freeze the rounds already in the air. */
+  /** Every kill banks command charge for the squad call-ins. */
+  private bankSquadCharge(boss: boolean) {
+    if (!this.squadCallins) return;
+    this.squadCharge = addSquadCharge(this.squadCharge, chargeForKill(boss));
+  }
+
+  /** Whether the squad call-in is ready to fire (HUD + tests). */
+  canCallSquad(id: CallinId): boolean {
+    const def = CALLINS[id];
+    return !!def && canCallCallin(this.squadCharge, id);
+  }
+
+  /**
+   * Raven Squad call-in. Spends command charge and fires the effect; returns
+   * whether it actually went out.
+   */
+  callSquad(id: CallinId): boolean {
+    if (!this.squadCallins) return false;
+    if (!this.canCallSquad(id)) {
+      this.setMessage('NO COMMAND CHARGE');
+      return false;
+    }
+    this.squadCharge = spendSquadCharge(this.squadCharge, id);
+    if (id === 'havoc_barrage') this.havocBarrage();
+    else if (id === 'ghost_overwatch') this.ghostOverwatch();
+    else this.docRepair();
+    return true;
+  }
+
+  /** Havoc walks a barrage onto the ground ahead of the mech. */
+  private havocBarrage() {
+    const px = this.pos.x + Math.sin(this.hullYaw) * 55;
+    const pz = this.pos.z + Math.cos(this.hullYaw) * 55;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (Math.hypot(e.pos.x - px, e.pos.z - pz) > 32) continue;
+      this.damageEnemy(e, 130);
+    }
+    for (let i = 0; i < 3; i++) {
+      this.explosion(this.tmpA.set(px + (i - 1) * 9, 0.6, pz + (i - 1) * 5), 1.6);
+    }
+    this.audio.playExplosion(0, true);
+    this.setMessage('HAVOC — BARRAGE WALKING IN');
+    this.addFeed('HAVOC: BARRAGE');
+  }
+
+  /** Ghost takes the weakest hostile off the board and lights the sector. */
+  private ghostOverwatch() {
+    let target: Enemy | null = null;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (!target || e.hp < target.hp) target = e;
+    }
+    this.overwatchUntil = this.time + 20;
+    if (target) {
+      this.damageEnemy(target, 600);
+      this.setMessage('GHOST — TARGET DOWN, SECTOR LIT');
+    } else {
+      this.setMessage('GHOST — SECTOR LIT, NO CONTACTS');
+    }
+    this.addFeed('GHOST: OVERWATCH');
+    this.audio.playNova();
+  }
+
+  /** Doc patches the hull and dumps a fresh shield cell into the bus. */
+  private docRepair() {
+    const before = this.hp;
+    this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.35);
+    this.shieldHp = Math.max(this.shieldHp, this.stats.shieldMax);
+    if (this.shieldBroken && this.shieldHp >= this.stats.shieldMax) this.shieldBroken = false;
+    this.setMessage(`DOC — FIELD REPAIR +${Math.round(this.hp - before)} HULL`);
+    this.addFeed('DOC: HULL PATCHED');
+    this.audio.playNova();
+  }
+
   private burstEmp(radius: number) {
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
@@ -5571,6 +5669,7 @@ export class Game {
     if (!e.alive) return;
     e.alive = false;
     this.killTime = this.time;
+    this.bankSquadCharge(e.boss);
     if (skillEffects(this).cooldownCut > 0 || skillEffects(this).shieldOnKill > 0) this.onKillSkills();
     if (e.kind === 'sapper') this.sapperBlast(e, award ? 0.72 : 1);
     if (e.burnTime > 0 && this.evolved('flame')) {
@@ -6645,10 +6744,12 @@ export class Game {
 
   /** Radar detection radius in metres: base sensor plus the Sensor Suite skill. */
   private radarRange() {
-    return 180 + skillEffects(this).radarBonus;
+    const overwatch = this.time < (Number.isFinite(this.overwatchUntil) ? this.overwatchUntil : -1) ? 70 : 0;
+    return 180 + skillEffects(this).radarBonus + overwatch;
   }
 
   private buildHud(): HudState {
+    const squad = this.squadCallins ? squadHudModel(this.squadCharge) : undefined;
     const sy = Math.sin(this.turretYaw);
     const cy = Math.cos(this.turretYaw);
     const blips: RadarBlip[] = [];
@@ -6866,6 +6967,7 @@ export class Game {
       time: this.time,
       zoom: this.zoom,
       thirdPerson: this.thirdPerson,
+      squad,
       aimedEnemy,
       lockedTarget,
       vehicleName: this.mechName,

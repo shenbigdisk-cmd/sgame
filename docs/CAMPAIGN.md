@@ -91,6 +91,13 @@ someone to hold the square.
   mode disables the wave loop that scales hostiles, so every mission fielded
   1.0x opposition. TACTICAL now runs flat, SEVERE scales hostile hull and
   incoming damage by 1.15, CRITICAL by 1.3.
+- **Raven Squad call-ins.** Havoc, Ghost and Doc answer the radio mid-fight
+  (campaign only). Every kill banks command charge — 8 a hostile, 20 a boss —
+  and three call-ins spend it: **G** Havoc walks a barrage onto the ground
+  ahead of you (50), **H** Ghost takes the weakest hostile off the board and
+  lights the sector for 20 s (35), **J** Doc patches 35% hull and dumps a
+  full shield cell back into the bus (40). The meter sits bottom-left and the
+  entries are clickable for touch players.
 - **One bonus objective per operation.** Each operation carries a single
   optional objective worth extra credits — a memorial register to recover,
   a canal lock to flood, an aid station to secure, a shield yard to hold, a
@@ -140,6 +147,7 @@ someone to hold the square.
 | --- | --- |
 | `smech/src/game/campaign.ts` | Story bible, squad, missions, skills, progression |
 | `smech/src/game/pilotSkills.ts` | Skill ranks and threat rating → the numbers the sim actually applies |
+| `smech/src/game/squadCallins.ts` | Squad call-in definitions, command charge and HUD model |
 | `smech/src/game/campaignEngine.ts` | Stage progression, hold zones, optional objectives |
 | `smech/src/game/campaignWorld.ts` | 3D installations, extraction pad, waypoints |
 | `smech/src/components/CampaignMap.tsx` | War room: operations, squad, skills, factions |

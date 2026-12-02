@@ -135,6 +135,8 @@ export interface DamageDir {
 }
 
 export interface HudState {
+  /** Campaign only: Raven Squad command meter and call-in readiness. */
+  squad?: import('./squadCallins').SquadHud;
   driveBlocked: boolean;
   lootCredits: number;
   hp: number;
