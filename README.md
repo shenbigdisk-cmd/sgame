@@ -315,7 +315,26 @@ Procedural audio (weapons, explosions, engines, ambience and an adaptive
 score) is synthesised with the Web Audio API and spatialised with stereo pan,
 distance muffling and speed-of-sound delay. Ballistic, scatter, coil, flame and
 cryo weapons each have distinct layered sounds; dense impacts are coalesced to
-keep the mix clear. Master and music volumes remain separately adjustable. A
+keep the mix clear. Master and music volumes remain separately adjustable.
+
+### Mix discipline
+
+The synth is played by a fight, so it has to survive one. Three limits keep a
+twenty-hostile brawl from turning into a wall of noise:
+
+| Limit | Value | Why |
+| --- | --- | --- |
+| Simultaneous voices | 34, with 24 reserved for the general bed and 8 for flavour | Beyond that the audio thread starts missing its block deadline |
+| Priority | player weapons and near impacts always land; distant shots and debris are dropped first | Losing one far-off explosion inside a thirty-voice wall is inaudible; a click is not |
+| Governed effects bus | pulled down as voices stack, floor 0.55 | The bus, not the limiter, does the levelling |
+
+Voices are **dropped, never stolen** — stopping a voice mid-envelope is a click,
+which is exactly the artefact the budget exists to prevent. The master chain is
+`buses → mix bus → limiter → user volume`, so the volume slider changes loudness
+and nothing else; the limiter only catches peaks above −5 dBFS instead of riding
+the mix continuously. Engine telemetry is pushed at 20 Hz with a dead band rather
+than 60 times a second, and the engine, music and ambience voices sit outside the
+budget so they can never be dropped. A
 slim cockpit rim and floating HUD instruments keep the combat view open without
 a solid bottom banner. Hull and shield bars sit at the bottom left, two round
 special-weapon indicators at the bottom center, and a larger tactical radar at

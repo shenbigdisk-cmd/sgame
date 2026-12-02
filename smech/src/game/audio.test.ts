@@ -3,11 +3,12 @@ import { AudioManager } from './audio';
 
 class Param {
   value = 0;
+  static writes = 0;
   events: { value: number; time: number }[] = [];
-  setValueAtTime(value: number, time: number) { this.value = value; this.events.push({ value, time }); return this; }
-  linearRampToValueAtTime(value: number, time: number) { this.value = value; this.events.push({ value, time }); return this; }
-  exponentialRampToValueAtTime(value: number, time: number) { this.value = value; this.events.push({ value, time }); return this; }
-  setTargetAtTime(value: number, time: number, _constant: number) { this.value = value; this.events.push({ value, time }); return this; }
+  setValueAtTime(value: number, time: number) { Param.writes++; this.value = value; this.events.push({ value, time }); return this; }
+  linearRampToValueAtTime(value: number, time: number) { Param.writes++; this.value = value; this.events.push({ value, time }); return this; }
+  exponentialRampToValueAtTime(value: number, time: number) { Param.writes++; this.value = value; this.events.push({ value, time }); return this; }
+  setTargetAtTime(value: number, time: number, _constant: number) { Param.writes++; this.value = value; this.events.push({ value, time }); return this; }
 }
 class Node {
   connections: object[] = [];
@@ -184,4 +185,66 @@ describe('procedural combat audio', () => {
     audio.setVolume(2);
     expect(mixer.master.gain.value).toBe(1);
   });
+
+describe('mix safety under load', () => {
+  type Internals = {
+    voices: { active: number; totalDropped: number };
+    sfx: { gain: Param };
+    enginePush: { time: number };
+  };
+  const internals = (audio: AudioManager) => audio as unknown as Internals;
+
+  it('never lets a wall of noise exceed the voice ceiling', () => {
+    const { audio, ctx } = setup();
+    // Fire everything the game can fire, repeatedly, inside one audio instant.
+    for (let i = 0; i < 40; i++) {
+      audio.playMG('autocannon');
+      audio.playCannon();
+      audio.playMissile(0.2);
+      audio.playExplosion(40, true, 0.1);
+      audio.playExplosion(140, false, -0.4);
+      audio.playEnemyShot('tank', 60, 0.3);
+      audio.playEnemyShot('mech', 30, -0.2);
+      audio.playHitEnemy();
+      audio.playFlame();
+      audio.playCryo();
+      audio.playWhiz(0.5);
+      audio.playFootstep(1);
+      audio.playPickup();
+      ctx.currentTime += 0.004;
+    }
+    expect(internals(audio).voices.active).toBeLessThanOrEqual(34);
+    expect(ctx.sources.length).toBeGreaterThan(50); // the fight really did make noise
+  });
+
+  it('pulls the effects bus down as voices pile up', () => {
+    const { audio, ctx } = setup();
+    const sfx = internals(audio).sfx;
+    const automated = () => sfx.gain.events.length > 0;
+    expect(automated()).toBe(false);
+    for (let i = 0; i < 12; i++) {
+      audio.playExplosion(40, true, 0.1);
+      audio.playEnemyShot('heavy', 20, 0);
+      ctx.currentTime += 0.01;
+    }
+    expect(automated()).toBe(true);
+    // Every value pushed to the bus is a level, never a boost.
+    for (const e of sfx.gain.events) expect(e.value).toBeLessThanOrEqual(1);
+  });
+
+  it('throttles engine telemetry instead of pushing it every frame', () => {
+    const { audio, ctx } = setup();
+    audio.startEngine('warden');
+    const before = Param.writes;
+    // One second of frames at 60 fps with a realistic speed sweep.
+    for (let i = 0; i < 60; i++) {
+      ctx.currentTime = i / 60;
+      audio.setEngine(0.2 + 0.7 * Math.abs(Math.sin(i / 20)), i % 30 < 15);
+    }
+    const perSecond = Param.writes - before;
+    expect(perSecond).toBeGreaterThan(0);
+    // Eight parameters per push, so 60 fps would be ~480 writes a second.
+    expect(perSecond).toBeLessThan(240);
+  });
+});
 });
