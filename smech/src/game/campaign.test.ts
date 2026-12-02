@@ -289,6 +289,17 @@ describe('Bonus objectives', () => {
     }
   });
 
+  it('hold_zone objectives count seconds, so targetCount must match holdSeconds', () => {
+    // campaignEngine credits a hold_zone one point per second held; holdSeconds
+    // is display metadata. If the two drift the ring clears instantly.
+    for (const mission of CAMPAIGN_MISSIONS) {
+      for (const obj of mission.objectives.filter((o) => o.type === 'hold_zone')) {
+        expect(obj.targetCount, `${mission.id}/${obj.id}`).toBe(obj.holdSeconds ?? obj.targetCount);
+        expect(obj.targetCount).toBeGreaterThan(1);
+      }
+    }
+  });
+
   it('pays only for optional objectives that were actually cleared', () => {
     const template = CAMPAIGN_MISSIONS[0].objectives;
     const cleared = template.map((o) => (o.optional ? { ...o, completed: true } : o));
