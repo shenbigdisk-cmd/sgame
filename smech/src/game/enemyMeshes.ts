@@ -6,6 +6,7 @@ import {
   buildSmoothOrganicLoft,
 } from './saltlineVisuals';
 import { makeHullDecalMesh } from './mechDecals';
+import { weldParts } from './geometryWeld';
 import type { EnemyKind } from './types';
 
 /**
@@ -1787,11 +1788,86 @@ export function disposeInstanceMaterials(root: THREE.Object3D) {
   });
 }
 
+/**
+ * Collapse a chassis into one draw per material per moving part.
+ *
+ * A hostile is 40-90 separate meshes, but only four kinds of node ever move:
+ * the root, the torso or turret, and each leg's hip / knee / ankle. Everything
+ * hanging off a moving node holds still relative to it, so those meshes are
+ * welded per material and drawn once. Templates are built once per chassis and
+ * cloned, so a 90-mesh mech ends up costing a dozen draw calls per spawn with
+ * no per-frame work added.
+ *
+ * Parts are welded in their bone's space, so hinged legs still articulate; a
+ * part that cannot be welded (multi-material, mixed attributes) is left alone.
+ */
+function weldBones(built: EnemyMesh) {
+  const bones = new Set<THREE.Object3D>([built.group]);
+  if ('turret' in built && built.turret) bones.add(built.turret);
+  if ('torso' in built && built.torso) bones.add(built.torso);
+  if ('legs' in built) {
+    for (const leg of built.legs) {
+      bones.add(leg);
+      const knee = leg.userData.knee as THREE.Object3D | undefined;
+      const ankle = leg.userData.ankle as THREE.Object3D | undefined;
+      if (knee) bones.add(knee);
+      if (ankle) bones.add(ankle);
+    }
+  }
+
+  const boneOf = (mesh: THREE.Object3D): THREE.Object3D | null => {
+    let cur = mesh.parent;
+    while (cur) {
+      if (bones.has(cur)) return cur;
+      cur = cur.parent;
+    }
+    return null;
+  };
+
+  built.group.updateMatrixWorld(true);
+  const byBone = new Map<THREE.Object3D, Map<THREE.Material, THREE.Mesh[]>>();
+  built.group.traverse((node) => {
+    const mesh = node as THREE.Mesh & { isInstancedMesh?: boolean };
+    if (!mesh.isMesh || mesh.visible === false) return;
+    // an InstancedMesh already draws many copies in one call; welding it would
+    // collapse those copies into the single matrix of the base geometry
+    if (mesh.isInstancedMesh) return;
+    if (Array.isArray(mesh.material)) return;
+    const bone = boneOf(mesh);
+    if (!bone) return;
+    let byMaterial = byBone.get(bone);
+    if (!byMaterial) byBone.set(bone, (byMaterial = new Map()));
+    const list = byMaterial.get(mesh.material) ?? [];
+    list.push(mesh);
+    byMaterial.set(mesh.material, list);
+  });
+
+  for (const [bone, byMaterial] of byBone) {
+    const inverse = new THREE.Matrix4().copy(bone.matrixWorld).invert();
+    for (const [material, list] of byMaterial) {
+      if (list.length < 2) continue;
+      const parts = list.map((mesh) => ({
+        geo: mesh.geometry,
+        local: new THREE.Matrix4().multiplyMatrices(inverse, mesh.matrixWorld),
+      }));
+      const welded = weldParts(parts);
+      if (!welded) continue;
+      const merged = new THREE.Mesh(welded, material);
+      merged.castShadow = list.every((mesh) => mesh.castShadow);
+      merged.receiveShadow = list.every((mesh) => mesh.receiveShadow);
+      merged.name = 'welded';
+      bone.add(merged);
+      for (const mesh of list) mesh.parent?.remove(mesh);
+    }
+  }
+}
+
 function getTemplate(kind: EnemyKind, opts: EnemyMeshOptions): EnemyTemplate {
   const key = templateKey(kind, opts);
   let template = TEMPLATES.get(key);
   if (!template) {
     const built = createEnemyMesh(kind, opts);
+    weldBones(built);
     markShared(built.group);
     const index = new Map<THREE.Object3D, number>();
     let next = 0;

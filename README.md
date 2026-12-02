@@ -336,7 +336,12 @@ keep the simulation smooth:
   the template's geometry and takes its own material copies so hit flashes and
   wreck charring stay per unit. A 24-hostile wave costs ~3x less CPU than
   rebuilding every mech, and every spawn path is staggered through a queue that
-  drains inside a small slice of the frame budget.
+  drains inside a small slice of the frame budget. The template is also welded
+  before it is cached: only the root, the torso/turret and each leg's hip, knee
+  and ankle ever move, so every mesh hanging off one of those is merged per
+  material into a single draw. A 79-mesh tank becomes 13 draws, the heaviest
+  chassis 30, and a twenty-hostile wave drops from 1,612 to 832 meshes in the
+  scene — with every triangle still in the same place, which the tests check.
 - **Shaders are compiled on the loading screen.** Every chassis kind, the
   Warlord regalia and the weapon-effect shaders are warmed with
   `renderer.compile` in `prewarmHostileShaders`, so the first cryo lance or EMP
@@ -399,6 +404,17 @@ same hash, and the new code draws the seeded RNG in exactly the order the old
 code did, so a seed still generates the same arena. A stage transition dropped
 from ~700 ms to ~400 ms on the same harness, because the wreck model is
 assembled once per sector instead of once per wreck.
+
+The hostile chassis gets the same treatment one level down. In a twenty-hostile
+wave, with the sector already batched as above:
+
+| 20-hostile wave | scene meshes |
+| --- | --- |
+| chassis as loose parts | 1,612 |
+| chassis welded per bone per material | **832** (−48%) |
+
+Every chassis's triangle count and per-material bounds are unchanged by the
+weld; only the number of draws moves.
 
 What is left: explosive barrels (~88 draws, but they are destructible and each
 one is tracked by the engine, so they need per-instance hiding rather than a

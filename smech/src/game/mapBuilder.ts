@@ -46,7 +46,7 @@ export function disposeSectorTextures() {
  * once and shared instead of once per road mesh.
  */
 let roadTexture: THREE.Texture | null = null;
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { weldParts } from './geometryWeld';
 import { gridInsert, nearObstacles, obsDist, resetColliderGrid, type Obstacle } from './colliders';
 
 function makeGroundTexture(base: string) {
@@ -365,35 +365,6 @@ function setShadows(obj: THREE.Object3D, cast = true) {
 }
 
 /** An InstancedMesh with a simple append API; used for rocks, trees, containers... */
-/**
- * Weld a wreck's same-material parts into one geometry, with each part's offset
- * from the hull origin baked in. Returns null when the parts cannot be merged,
- * so the caller can fall back to per-part instancing instead of dropping art.
- */
-function weldParts(list: { geo: THREE.BufferGeometry; local: THREE.Matrix4 }[]): THREE.BufferGeometry | null {
-  const common = ['position', 'normal', 'uv'].filter((name) => list.every((p) => p.geo.getAttribute(name)));
-  const clones: THREE.BufferGeometry[] = [];
-  for (const part of list) {
-    // non-indexed + a shared attribute set is what mergeGeometries needs
-    const geo = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
-    for (const name of Object.keys(geo.attributes)) if (!common.includes(name)) geo.deleteAttribute(name);
-    for (const name of common) if (!geo.getAttribute(name)) { geo.dispose(); return null; }
-    geo.applyMatrix4(part.local);
-    clones.push(geo);
-  }
-  let merged: THREE.BufferGeometry | null;
-  try {
-    merged = mergeGeometries(clones, false);
-  } catch {
-    merged = null;
-  }
-  for (const geo of clones) geo.dispose();
-  if (!merged) return null;
-  merged.computeBoundingBox();
-  merged.computeBoundingSphere();
-  return merged;
-}
-
 /**
  * Static wreck batcher.
  *
