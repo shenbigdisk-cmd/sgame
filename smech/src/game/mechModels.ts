@@ -257,6 +257,9 @@ function tagMuzzle(group: THREE.Group, x: number, y: number, z: number): THREE.O
 
 type ModelBuilder = (p: MechPalette) => THREE.Group;
 
+/** Beam rifle scale, shared by the model and the hand that holds it. */
+const BEAM_RIFLE_SCALE = 0.75;
+
 const WEAPON_MODELS: Record<string, ModelBuilder> = {
   autocannon: (p) => {
     const g = new THREE.Group();
@@ -1160,6 +1163,9 @@ const WEAPON_MODELS: Record<string, ModelBuilder> = {
       scopeHousing,
       scopeLens,
     );
+    // Proportions: the RX-78's rifle is about 55% of the suit's height, not the
+    // 74% the raw model came out at, which read as a telephone pole in the fist.
+    g.scale.setScalar(BEAM_RIFLE_SCALE);
     tagMuzzle(g, 0, 0.02, 3.82);
     return g;
   },
@@ -3467,8 +3473,13 @@ function buildWeaponArm(
     if (modelFn) {
       const weaponGroup = modelFn(p);
       if (modelKey === 'beam_rifle') {
-        // The pistol grip runs through the curled hand, with the barrel forward.
-        weaponGroup.position.set(0, 0.30, 0.78);
+        // Hold the rifle by its pistol grip: the weapon is scaled to about 55%
+        // of body height (the RX-78's proportions) and then shifted so the grip
+        // sits exactly where the curled fingers close, which pulls the stock
+        // clear of the chest at the same time.
+        const gripLocal = new THREE.Vector3(0, -0.36, -0.06).multiplyScalar(BEAM_RIFLE_SCALE);
+        const fistLocal = new THREE.Vector3(0, -0.06, 0.72);
+        weaponGroup.position.copy(fistLocal).sub(gripLocal);
       } else if (modelKey === 'star_shield') {
         // Shield is pegged to the outside of the left forearm, not the fingertips.
         weaponGroup.position.set(0.05, 0, 0.05);

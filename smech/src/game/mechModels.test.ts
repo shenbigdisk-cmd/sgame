@@ -108,7 +108,21 @@ describe('factory floor models', () => {
     const mount = rig.secondaryArm.forearm.getObjectByName('shield-forearm-mount')!;
     expect(rifleGrip).toBeDefined();
     expect(finger).toBeDefined();
-    expect(rifleGrip.getWorldPosition(new THREE.Vector3()).distanceTo(palm.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.3);
+    expect(rifleGrip.getWorldPosition(new THREE.Vector3()).distanceTo(palm.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.2);
+    // The fists close on the grip, not next to it.
+    expect(rifleGrip.getWorldPosition(new THREE.Vector3()).distanceTo(finger.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.15);
+
+    // Suit-scale proportions. The raw rifle model came out at 74% of the RX-78's
+    // height with its stock buried in the chest; it reads as a rifle at ~55%.
+    const rifle = rifleGrip.parent!;
+    const rifleBox = new THREE.Box3().setFromObject(rifle);
+    const mechBox = new THREE.Box3().setFromObject(rig.root);
+    const mechHeight = mechBox.max.y - mechBox.min.y;
+    const rifleLength = rifleBox.max.z - rifleBox.min.z;
+    expect(rifleLength).toBeGreaterThan(0.45 * mechHeight);
+    expect(rifleLength).toBeLessThan(0.6 * mechHeight);
+    // the stock starts in front of the chest instead of passing through it
+    expect(rifleBox.min.z).toBeGreaterThan(0.1);
     expect(mount.getWorldPosition(new THREE.Vector3()).distanceTo(rig.secondaryArm.forearm.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.5);
 
     // The guard used to inherit the whole arm chain and end up 32 degrees off
