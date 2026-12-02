@@ -7,9 +7,19 @@ import {
   addCampaignXp,
   completeCampaignMission,
   createFreshCampaign,
+  CAMPAIGN_STORAGE_KEY,
+  deployHullFraction,
   isMissionUnlocked,
   loadCampaign,
   missionAct,
+  missionIsBreached,
+  missionRewardCredits,
+  missionSetbacks,
+  optionalBonusAvailable,
+  optionalBonusCredits,
+  recordCampaignFailure,
+  redeployHullMul,
+  salvageCreditsMul,
   saveCampaign,
   unlockPilotSkill,
   xpForLevel,
@@ -144,5 +154,157 @@ describe('Campaign data and state persistence', () => {
         }
       }
     }
+  });
+});
+
+describe('Committed losses', () => {
+  const mission = CAMPAIGN_MISSIONS[0];
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('starts every operation at full hull and full salvage', () => {
+    const state = createFreshCampaign();
+    expect(state.setbacks).toEqual({});
+    expect(missionSetbacks(state, mission.id)).toBe(0);
+    expect(redeployHullMul(state, mission.id)).toBe(1);
+    expect(salvageCreditsMul(state, mission.id)).toBe(1);
+    expect(missionRewardCredits(state, mission)).toBe(mission.rewards.credits);
+    expect(missionIsBreached(state, mission.id)).toBe(false);
+  });
+
+  it('a lost sortie costs hull, salvage and Command standing', () => {
+    const state = recordCampaignFailure(createFreshCampaign(), mission.id);
+    expect(missionSetbacks(state, mission.id)).toBe(1);
+    expect(redeployHullMul(state, mission.id)).toBeCloseTo(0.85, 6);
+    expect(salvageCreditsMul(state, mission.id)).toBeCloseTo(0.8, 6);
+    expect(missionRewardCredits(state, mission)).toBe(Math.round(mission.rewards.credits * 0.8));
+    expect(state.factions.allied_command).toBe(25);
+    expect(state.factions.syndicate_black).toBe(5);
+    expect(missionIsBreached(state, mission.id)).toBe(false);
+  });
+
+  it('hull penalties stop at two steps while salvage keeps sliding to a floor', () => {
+    let state = createFreshCampaign();
+    for (let i = 0; i < 5; i++) state = recordCampaignFailure(state, mission.id);
+    expect(missionSetbacks(state, mission.id)).toBe(5);
+    expect(redeployHullMul(state, mission.id)).toBeCloseTo(0.7, 6);
+    expect(salvageCreditsMul(state, mission.id)).toBeCloseTo(0.5, 6);
+    expect(missionRewardCredits(state, mission)).toBe(Math.round(mission.rewards.credits * 0.5));
+    expect(missionIsBreached(state, mission.id)).toBe(true);
+  });
+
+  it('only the failed operation is affected', () => {
+    const other = CAMPAIGN_MISSIONS[1];
+    const state = recordCampaignFailure(createFreshCampaign(), mission.id);
+    expect(missionSetbacks(state, other.id)).toBe(0);
+    expect(redeployHullMul(state, other.id)).toBe(1);
+    expect(missionRewardCredits(state, other)).toBe(other.rewards.credits);
+  });
+
+  it('ignores unknown operation ids and never drops Command below zero', () => {
+    const state = createFreshCampaign();
+    expect(recordCampaignFailure(state, 'op-does-not-exist')).toBe(state);
+
+    let drained = { ...state, factions: { ...state.factions, allied_command: 3 } };
+    drained = recordCampaignFailure(drained, mission.id);
+    expect(drained.factions.allied_command).toBe(0);
+  });
+
+  it('survives a save/load round trip', () => {
+    const state = recordCampaignFailure(createFreshCampaign(), mission.id);
+    saveCampaign(state);
+    const loaded = loadCampaign();
+    expect(missionSetbacks(loaded, mission.id)).toBe(1);
+    expect(redeployHullMul(loaded, mission.id)).toBeCloseTo(0.85, 6);
+  });
+
+  it('migrates a v3 save without losing progress', () => {
+    const legacy = {
+      ...createFreshCampaign('Kestrel', 'RAVEN-2'),
+      version: 3,
+      completedMissionIds: [CAMPAIGN_MISSIONS[0].id],
+      skillPoints: 4,
+      skills: { deadly_aim: 3 },
+      setbacks: undefined,
+    };
+    localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(legacy));
+    const loaded = loadCampaign();
+    expect(loaded.pilotName).toBe('Kestrel');
+    expect(loaded.completedMissionIds).toEqual([CAMPAIGN_MISSIONS[0].id]);
+    expect(loaded.skills.deadly_aim).toBe(3);
+    expect(loaded.skillPoints).toBe(4);
+    expect(loaded.setbacks).toEqual({});
+  });
+
+  it('rejects junk setback payloads instead of trusting them', () => {
+    const junk = {
+      ...createFreshCampaign(),
+      setbacks: { [mission.id]: 'lots', __proto__x: 2, other: -4, huge: 1e9 },
+    };
+    localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(junk));
+    const loaded = loadCampaign();
+    expect(missionSetbacks(loaded, mission.id)).toBe(0);
+    expect(missionSetbacks(loaded, 'huge')).toBe(99);
+  });
+});
+
+describe('Deployment hull fraction', () => {
+  it('passes real fractions through and clamps the rest', () => {
+    expect(deployHullFraction(1)).toBe(1);
+    expect(deployHullFraction(0.85)).toBeCloseTo(0.85, 6);
+    expect(deployHullFraction(0.3)).toBeCloseTo(0.3, 6);
+    expect(deployHullFraction(0.1)).toBe(0.2);
+    expect(deployHullFraction(2)).toBe(1);
+    expect(deployHullFraction(undefined)).toBe(1);
+    expect(deployHullFraction(Number.NaN)).toBe(1);
+    expect(deployHullFraction('0.5')).toBe(1);
+  });
+});
+
+describe('Bonus objectives', () => {
+  it('every operation offers exactly one optional objective with a payout', () => {
+    for (const mission of CAMPAIGN_MISSIONS) {
+      const optional = mission.objectives.filter((o) => o.optional);
+      expect(optional, mission.id).toHaveLength(1);
+      expect(optional[0].bonusCredits ?? 0).toBeGreaterThan(0);
+    }
+  });
+
+  it('bonus objectives sit on a real stage and never hijack main-objective credit', () => {
+    const consuming = new Set(['neutralize_outpost', 'secure_fob', 'eliminate_warlord', 'demolish_installation']);
+    for (const mission of CAMPAIGN_MISSIONS) {
+      const stages = new Set(mission.objectives.map((o) => o.stage));
+      for (const optional of mission.objectives.filter((o) => o.optional)) {
+        expect(stages.has(optional.stage), mission.id).toBe(true);
+        // The engine credits each kill/demolition to one objective, so an
+        // optional objective of the same consuming type on the same stage
+        // could steal or starve the main objective.
+        const clashes = mission.objectives.filter(
+          (o) => !o.optional && o.stage === optional.stage && o.type === optional.type && consuming.has(o.type),
+        );
+        expect(clashes, `${mission.id}/${optional.id}`).toHaveLength(0);
+      }
+    }
+  });
+
+  it('hold_zone objectives count seconds, so targetCount must match holdSeconds', () => {
+    // campaignEngine credits a hold_zone one point per second held; holdSeconds
+    // is display metadata. If the two drift the ring clears instantly.
+    for (const mission of CAMPAIGN_MISSIONS) {
+      for (const obj of mission.objectives.filter((o) => o.type === 'hold_zone')) {
+        expect(obj.targetCount, `${mission.id}/${obj.id}`).toBe(obj.holdSeconds ?? obj.targetCount);
+        expect(obj.targetCount).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('pays only for optional objectives that were actually cleared', () => {
+    const template = CAMPAIGN_MISSIONS[0].objectives;
+    const cleared = template.map((o) => (o.optional ? { ...o, completed: true } : o));
+    expect(optionalBonusAvailable(template)).toBeGreaterThan(0);
+    expect(optionalBonusCredits(template)).toBe(0);
+    expect(optionalBonusCredits(cleared)).toBe(optionalBonusAvailable(template));
   });
 });

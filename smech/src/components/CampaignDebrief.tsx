@@ -3,13 +3,27 @@ import { CAMPAIGN_MISSIONS, missionAct, type CampaignMission, type SalvageItem }
 
 interface CampaignDebriefProps {
   mission: CampaignMission;
+  /** Credits this operation still pays after earlier losses. */
+  credits?: number;
+  /** Failed deployments booked against this operation. */
+  setbacks?: number;
+  /** Bonus credits earned by optional objectives this sortie. */
+  bonusCredits?: number;
+  /** Bonus credits the operation offered in total. */
+  bonusAvailable?: number;
   onConfirmDebrief: (chosenSalvage?: SalvageItem) => void;
 }
 
 export default function CampaignDebrief({
   mission,
+  credits,
+  setbacks = 0,
+  bonusCredits = 0,
+  bonusAvailable = 0,
   onConfirmDebrief,
 }: CampaignDebriefProps) {
+  const payout = credits ?? mission.rewards.credits;
+  const trimmed = payout < mission.rewards.credits;
   const [selectedSalvage, setSelectedSalvage] = useState<SalvageItem | null>(() => {
     return mission.salvagePool[0] || null;
   });
@@ -51,13 +65,39 @@ export default function CampaignDebrief({
           </div>
         )}
 
+        {/* Bonus objectives */}
+        {bonusAvailable > 0 && (
+          <div
+            className={`mt-4 rounded border px-3 py-2 text-xs ${
+              bonusCredits > 0
+                ? 'border-cyan-700/60 bg-cyan-950/30 text-cyan-200'
+                : 'border-slate-700 bg-slate-900/40 text-slate-400'
+            }`}
+          >
+            {bonusCredits > 0 ? (
+              <span>
+                ◇ BONUS OBJECTIVE CLEARED — <span className="font-bold text-cyan-300">+{bonusCredits} CR</span> on top of mission pay
+              </span>
+            ) : (
+              <span>
+                ◇ BONUS OBJECTIVE MISSED — {bonusAvailable} CR left on the table
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Rewards Summary */}
         <div className="my-6 grid grid-cols-3 gap-4">
           <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3 text-center">
             <div className="text-[10px] uppercase text-slate-400">CREDITS EARNED</div>
             <div className="mt-1 text-lg font-black text-amber-400">
-              +{mission.rewards.credits} CR
+              +{payout} CR
             </div>
+            {trimmed && (
+              <div className="mt-1 text-[10px] text-red-300">
+                {setbacks} lost sortie{setbacks === 1 ? '' : 's'} — {Math.round((payout / mission.rewards.credits) * 100)}% of the original
+              </div>
+            )}
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3 text-center">
             <div className="text-[10px] uppercase text-slate-400">EXPERIENCE</div>

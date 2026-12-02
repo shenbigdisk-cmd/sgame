@@ -84,13 +84,40 @@ sockets do not fire.
 
 ---
 
-## The three chassis
+## The six chassis
 
-| Chassis | Role | Factory loadout | Reactor |
-| --- | --- | --- | --- |
-| **WARDEN-9 "Oathkeeper"** | Balanced veteran | Rotary autocannons · 60mm cannons · Homing missiles · Sentry turret | Standard Core |
-| **PYRE-12 "Crowd-Eater"** | Fire brawler | Scrap scattergun · Dragon's Breath · Skyfall orbital · Cinder mines | Fused Capacitor |
-| **GLACIER-7 "The Exile"** | Cryo duelist | Coil repeater · Cryo grenade · Longbow railgun · Veil smoke | Titan Reactor |
+| Chassis | Role | Factory loadout |
+| --- | --- | --- |
+| **WARDEN-9 "Oathkeeper"** | Balanced veteran | Rotary autocannons · 60mm cannons · Homing missiles · Sentry turret |
+| **PYRE-12 "Crowd-Eater"** | Fire brawler | Scrap scattergun · Dragon's Breath · Cinder mines · Skyfall orbital |
+| **GLACIER-7 "The Exile"** | Cryo duelist | Coil repeater · Cryo grenade · Longbow railgun · Veil smoke |
+| **RX-78 "Vanguard"** | Mobile suit | XBR beam rifle · Star Tower Shield · Longbow railgun · Overdrive verniers |
+| **M61A5 "Valkyrie"** | Heavy siege tank | Coaxial 30mm vulcan · Twin 155mm smoothbores · Incendiary mortars · IR smoke |
+| **LAV-88 "Stryker"** | 6x6 strike IFV | 35mm rail bushmaster · Volt EMP disruptor · Homing missiles · Sentry turret |
+
+### Mobility
+
+Each chassis leaves the ground its own way, and the fuel tank is the budget:
+
+| Mode | Chassis | What Space does |
+| --- | --- | --- |
+| Vernier flight | RX-78 only | Lifts off and holds altitude under thrust |
+| Jump jets | Warden, Glacier | A tactical hop with a short sustain |
+| Slam jet | Pyre | A heavy hop that can land as a seismic slam |
+| Siege ram | Valkyrie, Stryker | A ground charge along the hull, no air |
+
+Flight is the Mobile Suit airframe's signature and nobody else's: a humanoid or
+skid drive fitted to a lighter frame buys its speed and damping but not its
+wings. Fuel only refills **on the deck** — gliding in the air is not a refuel,
+so a suit cannot hover forever by pulsing thrust, and the RX-78 airframe is
+priced accordingly (2,200 CR, roughly the payout of two operations).
+
+Humanoid frames carry their weapons in articulated arms, so a mounted weapon is
+a physical part of the machine: the RX-78's Star Tower Shield hangs from a
+clamp on its left forearm with the hand closed on a grip bar, and its cannon
+fires from a port in the plate rather than from thin air.
+
+![Shield mount before and after](docs/shield-mount-before-after.png)
 
 Each factory blueprint is power-positive: its reactor output covers the
 sustained draw of the mounted loadout. Swapping in heavier toys can still run
@@ -288,7 +315,26 @@ Procedural audio (weapons, explosions, engines, ambience and an adaptive
 score) is synthesised with the Web Audio API and spatialised with stereo pan,
 distance muffling and speed-of-sound delay. Ballistic, scatter, coil, flame and
 cryo weapons each have distinct layered sounds; dense impacts are coalesced to
-keep the mix clear. Master and music volumes remain separately adjustable. A
+keep the mix clear. Master and music volumes remain separately adjustable.
+
+### Mix discipline
+
+The synth is played by a fight, so it has to survive one. Three limits keep a
+twenty-hostile brawl from turning into a wall of noise:
+
+| Limit | Value | Why |
+| --- | --- | --- |
+| Simultaneous voices | 34, with 24 reserved for the general bed and 8 for flavour | Beyond that the audio thread starts missing its block deadline |
+| Priority | player weapons and near impacts always land; distant shots and debris are dropped first | Losing one far-off explosion inside a thirty-voice wall is inaudible; a click is not |
+| Governed effects bus | pulled down as voices stack, floor 0.55 | The bus, not the limiter, does the levelling |
+
+Voices are **dropped, never stolen** — stopping a voice mid-envelope is a click,
+which is exactly the artefact the budget exists to prevent. The master chain is
+`buses → mix bus → limiter → user volume`, so the volume slider changes loudness
+and nothing else; the limiter only catches peaks above −5 dBFS instead of riding
+the mix continuously. Engine telemetry is pushed at 20 Hz with a dead band rather
+than 60 times a second, and the engine, music and ambience voices sit outside the
+budget so they can never be dropped. A
 slim cockpit rim and floating HUD instruments keep the combat view open without
 a solid bottom banner. Hull and shield bars sit at the bottom left, two round
 special-weapon indicators at the bottom center, and a larger tactical radar at
@@ -308,6 +354,16 @@ Warlord who killed your brother at Kestrel Ridge — and learning the truth
 about who really ordered it. Sequential unlocks, three acts, squad radio
 chatter, hold-the-line defenses, a citadel siege and a final duel.
 
+Earned pilot skills are not a menu: every rank resolves to a real modifier
+(critical damage, cooldown trims, projectile speed, drive response, damage
+soak, heat venting, shield-on-kill, radar range, extra ordnance, a
+once-per-sortie emergency breaker and a shield-collapse resupply drop) in
+`smech/src/game/pilotSkills.ts`. A pilot with no ranks resolves to neutral.
+
+Raven Squad is not scenery: every kill banks command charge, and Havoc's
+barrage, Ghost's overwatch and Doc's field repair are callable mid-fight
+(`smech/src/game/squadCallins.ts`).
+
 Full story bible, squad dossiers and mission breakdown:
 [docs/CAMPAIGN.md](docs/CAMPAIGN.md). Campaign code lives in
 `smech/src/game/campaign.ts` (story + missions), `campaignEngine.ts`
@@ -315,6 +371,126 @@ Full story bible, squad dossiers and mission breakdown:
 war room, HUD and debrief in `smech/src/components/Campaign*.tsx`.
 
 ---
+
+## Frame budget
+
+The arena never blocks a frame on work the player did not ask for. Five rules
+keep the simulation smooth:
+
+- **Hostiles are clones, not builds.** Each chassis is assembled once into a
+  cached template (`createEnemyInstance`); a spawn copies the node tree, shares
+  the template's geometry and takes its own material copies so hit flashes and
+  wreck charring stay per unit. A 24-hostile wave costs ~3x less CPU than
+  rebuilding every mech, and every spawn path is staggered through a queue that
+  drains inside a small slice of the frame budget. The template is also welded
+  before it is cached: only the root, the torso/turret and each leg's hip, knee
+  and ankle ever move, so every mesh hanging off one of those is merged per
+  material into a single draw. A 79-mesh tank becomes 13 draws, the heaviest
+  chassis 30, and a twenty-hostile wave drops from 1,612 to 832 meshes in the
+  scene — with every triangle still in the same place, which the tests check.
+- **Shaders are compiled on the loading screen.** Every chassis kind, the
+  Warlord regalia and the weapon-effect shaders are warmed with
+  `renderer.compile` in `prewarmHostileShaders`, so the first cryo lance or EMP
+  dome of a run does not stall the fight it lands in.
+- **Sector generation hides behind the draft.** Winning a stage generates a
+  whole new arena (a few hundred milliseconds). It runs while the reward cards
+  are on screen, not in the middle of the celebration.
+- **Parked wrecks are welded and instanced.** A wreck is a full twelve-part
+  vehicle model and a sector parks a dozen or more of them, which made wrecked
+  hulls the single biggest draw-call cost in the arena (about two thirds of the
+  sector's meshes). Same-material parts are welded into one geometry and the
+  result is instanced across every wreck in the sector, so a dozen wrecked tanks
+  cost 8 draws instead of ~1,000.
+- **The terrain sampler is allocation free.** `heightAt` / `inWater` are called
+  hundreds of times per frame by driving, projectiles, line of sight and the
+  camera rig. Bridge rotations are cached per layout and the river query writes
+  into scratch state instead of allocating, which roughly tripled throughput.
+
+Shadows are refreshed every other frame at a tier-appropriate resolution
+(1024² normally, 2048² on the *high* preset) with an eight-tap soft shadow
+filter; the *auto* preset still steps resolution, bloom and shadows down on its
+own if frames start running long. Props under 1.2 m keep out of the shadow
+caster set: the map only has a few texels per metre, so they never visibly cast
+anything, but they used to cost ~1,000 draw calls per shadow pass.
+
+### Where the CPU actually goes
+
+Measured with a headless harness that boots the real `Game` against a stub
+renderer (`vitest`, 20 hostiles on the field, 600 simulated frames):
+
+| work | cost | thread |
+| --- | --- | --- |
+| `update()` — driving, AI, collision, ordnance, particles | **0.65–0.8 ms/frame** | main |
+| render submission + shadow pass | dominant | main (WebGL) |
+| one `rebuildArena` (new sector) | **400 ms** (was ~700 ms) | main, behind the draft |
+
+The simulation is cheap; the frame is bound by **draw calls**, not by game
+logic. A sector used to be ~1,565 separate meshes, plus ~68 parts per hostile
+and 173 on the player mech. That work cannot move to a Web Worker: WebGL
+commands must be issued on the thread that owns the context, and a busy main
+thread stalls the render loop either way, so cutting draw calls is the lever
+that is actually worth pulling.
+
+That lever has now been pulled on the sector, in three passes, each measured by
+building a real `Game` against a stub renderer in `vitest`:
+
+| step | sector drawables | distinct geometries |
+| --- | --- | --- |
+| sector as it shipped before | 1,563 | 915 |
+| + wreck parts instanced, one draw per part | 615 | 343 |
+| + far-field silhouettes pooled | 552 | 340 |
+| + same-material wreck parts welded | 481 | 340 |
+| + monument statue batched | **410** (−74%) | **283** |
+
+The wreck batch is the bulk of it: 13 parked wrecks were 1,027 meshes and are
+now 8 instanced draws (the plaza monument, the same model at 42% scale, adds 8
+more). Nothing on the map moved: a vertex-coverage fingerprint of the sector
+(2 m occupancy cells) comes out identical before and after, same cell count and
+same hash, and the new code draws the seeded RNG in exactly the order the old
+code did, so a seed still generates the same arena. A stage transition dropped
+from ~700 ms to ~400 ms on the same harness, because the wreck model is
+assembled once per sector instead of once per wreck.
+
+The hostile chassis gets the same treatment one level down. In a twenty-hostile
+wave, with the sector already batched as above:
+
+| 20-hostile wave | scene meshes |
+| --- | --- |
+| chassis as loose parts | 1,612 |
+| chassis welded per bone per material | **832** (−48%) |
+
+Every chassis's triangle count and per-material bounds are unchanged by the
+weld; only the number of draws moves.
+
+What is left: explosive barrels (~88 draws, but they are destructible and each
+one is tracked by the engine, so they need per-instance hiding rather than a
+plain pool) and the unique building geometry, which does not repeat and would
+have to be merged by material across the whole district.
+
+Workers are therefore not used. The only worker-shaped task is painting the
+sector's canvas textures, and it is a fraction of the ~300 ms rebuild that
+already runs while the draft cards are on screen; moving it off-thread would buy
+a few tens of milliseconds behind an existing loading beat in exchange for a
+worker bundle, `OffscreenCanvas` feature detection, a synchronous fallback and a
+new failure mode on browsers without it.
+
+### Resource ownership
+
+Anything that allocates GPU state releases it:
+
+- `mapBuilder` registers every texture it paints (`ownTexture`) and
+  `disposeSectorTextures()` hands them all back when a sector is torn down.
+  Before that, each sector stranded ~22 canvases — roughly 22 MB of CPU and
+  22 MB of GPU memory per stage transition — because three.js only deletes a
+  texture when `dispose()` is called.
+- The road skin is painted once per sector instead of once per road mesh.
+- Crater decals own a material each (they fade independently) and both removal
+  paths dispose it.
+- Teardowns respect `geometry.userData.shared` so cached bevelled-box geometry
+  and pooled shapes survive the sector they were used in.
+- The mech bay and threat viewer call `renderer.forceContextLoss()` on unmount;
+  browsers only allow ~16 live WebGL contexts, and `renderer.dispose()` alone
+  does not free one.
 
 ## Project layout
 

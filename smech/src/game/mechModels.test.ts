@@ -83,7 +83,10 @@ describe('factory floor models', () => {
       const priMuzzle = rig.primaryArm.muzzle.getWorldPosition(new THREE.Vector3());
       const secMuzzle = rig.secondaryArm.muzzle.getWorldPosition(new THREE.Vector3());
       expect(priMuzzle.z).toBeGreaterThan(2.4);
-      expect(secMuzzle.z).toBeGreaterThan(2.4);
+      // The Star Tower Shield carries its cannon in the plate, and the plate
+      // hangs at the side rather than pointing ahead, so its shells leave from
+      // beside the mech instead of from an imaginary barrel in front of it.
+      expect(secMuzzle.z).toBeGreaterThan(0.3);
       if (preset.frame === 'gundam') {
         expect(priMuzzle.x).toBeLessThan(-1.2);
         expect(secMuzzle.x).toBeGreaterThan(1.2);
@@ -105,8 +108,41 @@ describe('factory floor models', () => {
     const mount = rig.secondaryArm.forearm.getObjectByName('shield-forearm-mount')!;
     expect(rifleGrip).toBeDefined();
     expect(finger).toBeDefined();
-    expect(rifleGrip.getWorldPosition(new THREE.Vector3()).distanceTo(palm.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.3);
+    expect(rifleGrip.getWorldPosition(new THREE.Vector3()).distanceTo(palm.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.2);
+    // The fists close on the grip, not next to it.
+    expect(rifleGrip.getWorldPosition(new THREE.Vector3()).distanceTo(finger.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.15);
+
+    // Suit-scale proportions. The raw rifle model came out at 74% of the RX-78's
+    // height with its stock buried in the chest; it reads as a rifle at ~55%.
+    const rifle = rifleGrip.parent!;
+    const rifleBox = new THREE.Box3().setFromObject(rifle);
+    const mechBox = new THREE.Box3().setFromObject(rig.root);
+    const mechHeight = mechBox.max.y - mechBox.min.y;
+    const rifleLength = rifleBox.max.z - rifleBox.min.z;
+    expect(rifleLength).toBeGreaterThan(0.45 * mechHeight);
+    expect(rifleLength).toBeLessThan(0.6 * mechHeight);
+    // the stock starts in front of the chest instead of passing through it
+    expect(rifleBox.min.z).toBeGreaterThan(0.1);
     expect(mount.getWorldPosition(new THREE.Vector3()).distanceTo(rig.secondaryArm.forearm.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.5);
+
+    // The guard used to inherit the whole arm chain and end up 32 degrees off
+    // vertical and 39 degrees off its own facing. It hangs upright now, facing
+    // the mech's front with a slight outboard cant.
+    const shield = rig.root.getObjectByName('guard-shield-rig')!;
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(shield.getWorldQuaternion(new THREE.Quaternion()));
+    const face = new THREE.Vector3(0, 0, 1).applyQuaternion(shield.getWorldQuaternion(new THREE.Quaternion()));
+    expect(up.y).toBeGreaterThan(0.99);
+    expect(face.z).toBeGreaterThan(0.9);
+    expect(face.x).toBeGreaterThan(0.05);
+    expect(face.x).toBeLessThan(0.45);
+    const shieldBox = new THREE.Box3().setFromObject(shield);
+    const hand = new THREE.Vector3();
+    rig.secondaryArm.forearm.getObjectByName('guard-shield-handle')!.getWorldPosition(hand);
+    // hand inboard of the plate, so the fist grips its edge instead of leaving
+    // a hole through the face
+    expect(hand.x).toBeLessThan(shieldBox.min.x + 0.1);
+    expect(shieldBox.min.y).toBeLessThan(3.2);
+    expect(shieldBox.max.y).toBeGreaterThan(4.6);
     disposeMech(rig.root);
   });
 

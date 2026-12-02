@@ -87,11 +87,44 @@ someone to hold the square.
   dry, open ground.
 - **Hold-the-line defense.** OP-3 opens with a `hold_zone` stage: stay in
   the ring while the timer runs. Leaving pauses the hold; it never resets.
+- **Threat rating is real.** Operation labels used to be decoration: campaign
+  mode disables the wave loop that scales hostiles, so every mission fielded
+  1.0x opposition. TACTICAL now runs flat, SEVERE scales hostile hull and
+  incoming damage by 1.15, CRITICAL by 1.3.
+- **Raven Squad call-ins.** Havoc, Ghost and Doc answer the radio mid-fight
+  (campaign only). Every kill banks command charge — 8 a hostile, 20 a boss —
+  and three call-ins spend it: **G** Havoc walks a barrage onto the ground
+  ahead of you (50), **H** Ghost takes the weakest hostile off the board and
+  lights the sector for 20 s (35), **J** Doc patches 35% hull and dumps a
+  full shield cell back into the bus (40). The meter sits bottom-left and the
+  entries are clickable for touch players.
+- **One bonus objective per operation.** Each operation carries a single
+  optional objective worth extra credits — a memorial register to recover,
+  a canal lock to flood, an aid station to secure, a shield yard to hold, a
+  fuel depot to burn, a Warlord's command log to pull. They never block
+  stage advance; clear it in the stage it lives in or it is gone. The
+  debrief says which way it went.
+- **Losing costs something.** A failed deployment is a committed loss: the
+  next attempt on that operation launches at 85% hull, then 70%, and salvage
+  pays 80%, 60%, then a 50% floor. Command standing drops 5 a loss and the
+  Syndicate notices. Three losses mark the operation BREACHED in the war
+  room. Progress is never lost — the operation stays open, it just costs.
 - **Story salvage.** Every debrief offers a choice of three artifacts —
   Daniel's dog tags, the Syndicate ledger, Kane's final recording — each
   worth Forge credits and a piece of the story.
 - **Pilot progression.** XP and skill points carry across operations and
   into the Forge. Faction standing rises with the Allies and the Militia.
+- **Skills change the fight, not just the menu.** Every rank in the war room
+  resolves to a real modifier before the mech rolls out
+  (`smech/src/game/pilotSkills.ts`): Deadly Aim deepens crits, Overclock
+  trims every live cooldown on a kill, Hyper-Velocity Slugs speed the rounds
+  up, Anchor Stride backs up and turns faster, Cushion Dampeners soak a
+  quarter of the damage, Auxiliary Coolant vents heat, the Siphon Capacitor
+  refills the shield per kill, Sensor Suite widens the radar, Reserve
+  Magazines load extra cartridges, Vector Thrusters add a double-tap burst,
+  the Emergency Breaker survives one fatal blow per sortie, and the Ordnance
+  Uplink drops a crate when the shield collapses. A fresh pilot resolves to
+  neutral, so an unspecialised campaign plays exactly like the sandbox.
 
 ## Design rules (enforced by tests)
 
@@ -103,12 +136,18 @@ someone to hold the square.
 - Installation names drive the 3D mesh: `GENERATOR` → reactor,
   `ROADBLOCK` → barrier wall, `FOB`/`BASE` → command post, else flak tower.
 - Every mission ends with a `reach_extraction` stage.
+- Every mission carries exactly **one** optional objective, and it never
+  shares a stage with a main objective of the same consuming type
+  (kill/demolish), because the engine credits each kill to a single
+  objective.
 
 ## Code map
 
 | File | Role |
 | --- | --- |
 | `smech/src/game/campaign.ts` | Story bible, squad, missions, skills, progression |
+| `smech/src/game/pilotSkills.ts` | Skill ranks and threat rating → the numbers the sim actually applies |
+| `smech/src/game/squadCallins.ts` | Squad call-in definitions, command charge and HUD model |
 | `smech/src/game/campaignEngine.ts` | Stage progression, hold zones, optional objectives |
 | `smech/src/game/campaignWorld.ts` | 3D installations, extraction pad, waypoints |
 | `smech/src/components/CampaignMap.tsx` | War room: operations, squad, skills, factions |

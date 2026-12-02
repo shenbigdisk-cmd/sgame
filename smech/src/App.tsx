@@ -21,8 +21,16 @@ import {
 import {
   completeCampaignMission,
   loadCampaign,
+  missionIsBreached,
+  missionRewardCredits,
+  missionSetbacks,
+  optionalBonusCredits,
+  recordCampaignFailure,
+  redeployHullMul,
+  salvageCreditsMul,
   saveCampaign,
   type CampaignMission,
+  type CampaignSetback,
   type CampaignState,
   type SalvageItem,
 } from './game/campaign';
@@ -45,6 +53,10 @@ export default function App() {
   const [campaign, setCampaign] = useState<CampaignState>(() => loadCampaign());
   const [campaignMission, setCampaignMission] = useState<CampaignMission | null>(null);
   const [debriefMission, setDebriefMission] = useState<CampaignMission | null>(null);
+  // What the last lost sortie cost, shown on the game-over screen.
+  const [setbackNotice, setSetbackNotice] = useState<CampaignSetback | null>(null);
+  // Bonus credits earned by optional objectives in the sortie just flown.
+  const [debriefBonus, setDebriefBonus] = useState(0);
 
   // The built configuration must keep a stable identity: the simulation
   // rebuilds itself whenever it changes, and a fresh object every render
@@ -85,13 +97,15 @@ export default function App() {
     setControls('arcade');
     setSeed(mission.seed);
     setCampaignMission(mission);
+    setSetbackNotice(null);
     setStats(null);
     setSession((s) => s + 1);
     setScreen('playing');
   }, [ensureAudio, garage.equipped]);
 
-  const handleCampaignVictory = useCallback((mission: CampaignMission) => {
+  const handleCampaignVictory = useCallback((mission: CampaignMission, bonusCredits = 0) => {
     setDebriefMission(mission);
+    setDebriefBonus(bonusCredits);
     setScreen('debrief');
   }, []);
 
@@ -101,7 +115,7 @@ export default function App() {
       setCampaign(updatedCampaign);
       saveCampaign(updatedCampaign);
       const bonusScrap = chosenSalvage?.kind === 'scrap' ? chosenSalvage.value : 0;
-      const totalCreditsEarned = debriefMission.rewards.credits + bonusScrap;
+      const totalCreditsEarned = missionRewardCredits(campaign, debriefMission) + debriefBonus + bonusScrap;
       setGarage((current) => {
         const nextGarage = grantCredits(current, totalCreditsEarned);
         saveGarage(nextGarage);
@@ -110,8 +124,9 @@ export default function App() {
     }
     setDebriefMission(null);
     setCampaignMission(null);
+    setDebriefBonus(0);
     setScreen('campaign');
-  }, [campaign, debriefMission]);
+  }, [campaign, debriefMission, debriefBonus]);
 
   const updateSettings = useCallback((next: Settings) => {
     setSettings(next);
@@ -130,9 +145,25 @@ export default function App() {
     // Winning in the sand pays out credits for the forge.
     const earned = creditsForRun(s, isBest);
     setGarage((current) => grantCredits(current, earned));
+    // A lost campaign sortie is a committed loss: hull condition and salvage
+    // are what the next attempt costs, and Command remembers.
+    if (campaignMission) {
+      const updated = recordCampaignFailure(campaign, campaignMission.id);
+      setCampaign(updated);
+      setSetbackNotice({
+        operationNumber: campaignMission.operationNumber,
+        title: campaignMission.title,
+        setbacks: missionSetbacks(updated, campaignMission.id),
+        hullMul: redeployHullMul(updated, campaignMission.id),
+        salvageMul: salvageCreditsMul(updated, campaignMission.id),
+        breached: missionIsBreached(updated, campaignMission.id),
+      });
+    } else {
+      setSetbackNotice(null);
+    }
     setStats({ ...s, isBest, rank, credits: earned + (s.lootCredits ?? 0), mechName: garage.mechName });
     setScreen('gameover');
-  }, [garage.mechName]);
+  }, [garage.mechName, campaign, campaignMission]);
 
   if (screen === 'menu') {
     return (
@@ -202,6 +233,9 @@ export default function App() {
           onGameOver={handleGameOver}
           onAbort={() => setScreen(campaignMission ? 'campaign' : 'menu')}
           campaignMission={campaignMission}
+          pilotSkills={campaignMission ? campaign.skills : undefined}
+          threat={campaignMission?.threatLevel}
+          startHullMul={campaignMission ? redeployHullMul(campaign, campaignMission.id) : undefined}
           onCampaignVictory={handleCampaignVictory}
           soundtrack={null}
         />
@@ -209,6 +243,10 @@ export default function App() {
       {screen === 'debrief' && debriefMission && (
         <CampaignDebrief
           mission={debriefMission}
+          credits={missionRewardCredits(campaign, debriefMission)}
+          setbacks={missionSetbacks(campaign, debriefMission.id)}
+          bonusCredits={debriefBonus}
+          bonusAvailable={optionalBonusCredits(debriefMission.objectives)}
           onConfirmDebrief={handleConfirmDebrief}
         />
       )}
@@ -216,6 +254,7 @@ export default function App() {
         <GameOver
           stats={stats}
           records={records}
+          campaignSetback={setbackNotice}
           onRetry={(fresh) => {
             if (campaignMission) {
               startCampaignMission(campaignMission);

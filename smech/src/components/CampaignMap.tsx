@@ -8,6 +8,10 @@ import {
   SQUAD,
   isMissionUnlocked,
   missionAct,
+  missionIsBreached,
+  missionRewardCredits,
+  missionSetbacks,
+  redeployHullMul,
   unlockPilotSkill,
   xpForLevel,
   type CampaignMission,
@@ -234,8 +238,24 @@ export default function CampaignMap({
                       </p>
                     )}
 
+                    {(() => {
+                      const losses = missionSetbacks(campaign, mission.id);
+                      if (losses === 0) return null;
+                      const breached = missionIsBreached(campaign, mission.id);
+                      return (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px]">
+                          <span className={`rounded px-2 py-0.5 font-bold border ${breached ? 'bg-red-950 text-red-300 border-red-700' : 'bg-amber-950 text-amber-300 border-amber-700'}`}>
+                            {breached ? '⚠ BREACHED' : `${losses} LOST SORTIE${losses === 1 ? '' : 'S'}`}
+                          </span>
+                          <span className="text-slate-400">
+                            deploy at {Math.round(redeployHullMul(campaign, mission.id) * 100)}% hull
+                          </span>
+                        </div>
+                      );
+                    })()}
+
                     <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-800/60 pt-2">
-                      <div>REWARDS: <span className="text-amber-300 font-bold">+{mission.rewards.credits} CR</span></div>
+                      <div>REWARDS: <span className="text-amber-300 font-bold">+{missionRewardCredits(campaign, mission)} CR</span></div>
                       <div>XP: <span className="text-cyan-300 font-bold">+{mission.rewards.xp}</span></div>
                     </div>
                   </div>

@@ -265,6 +265,8 @@ export const PILOT_SKILLS: Record<PilotSkillId, PilotSkillDef> = {
 // Objectives, spawns, transmissions
 // ---------------------------------------------------------------------------
 
+export type MissionThreat = 'TACTICAL' | 'SEVERE' | 'CRITICAL';
+
 export type ObjectiveType =
   | 'infiltrate_zone'
   | 'demolish_installation'
@@ -291,6 +293,8 @@ export interface CampaignObjective {
   holdSeconds?: number;
   /** Optional objectives never block stage advance (bonus intel / salvage). */
   optional?: boolean;
+  /** Credits paid at debrief when this optional objective is cleared. */
+  bonusCredits?: number;
 }
 
 export interface TacticalSpawn {
@@ -327,7 +331,7 @@ export interface CampaignMission {
   briefingTranscript: string[];
   seed: string;
   themeName: string;
-  threatLevel: 'TACTICAL' | 'SEVERE' | 'CRITICAL';
+  threatLevel: MissionThreat;
   rewards: {
     credits: number;
     xp: number;
@@ -432,6 +436,20 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         completed: false,
         pos: [180, -140],
         radius: 30,
+      },
+      {
+        id: 'bonus_kestrel_register',
+        stage: 2,
+        type: 'infiltrate_zone',
+        title: 'Recover the Ridge Memorial Register',
+        desc: "Break off the ambush and pull the memorial register from the cenotaph. It carries the names of who was paid that day.",
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [-70, 40],
+        radius: 28,
+        bonusCredits: 120,
       },
     ],
     tacticalSpawns: [
@@ -566,6 +584,21 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         pos: [-120, -80],
         radius: 30,
       },
+      {
+        id: 'bonus_cold_trail_lock',
+        stage: 2,
+        type: 'demolish_installation',
+        title: 'Blow the Canal Lock',
+        desc: "Flood the canal and cut the Syndicate barge route. The lock house sits west of the relay firefight.",
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [95, -55],
+        radius: 22,
+        bonusCredits: 150,
+        installationName: 'CANAL LOCK',
+      },
     ],
     tacticalSpawns: [
       { kind: 'sniper', pos: [30, 110], stage: 2 },
@@ -696,6 +729,20 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         completed: false,
         pos: [-100, 120],
         radius: 30,
+      },
+      {
+        id: 'bonus_harvest_aid',
+        stage: 2,
+        type: 'infiltrate_zone',
+        title: 'Secure the Militia Aid Station',
+        desc: "The Vessk aid station is still holding civilians. Get inside the perimeter so Doc can bring them out.",
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [-105, 20],
+        radius: 26,
+        bonusCredits: 140,
       },
     ],
     tacticalSpawns: [
@@ -844,6 +891,21 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         pos: [0, -140],
         radius: 30,
       },
+      {
+        id: 'bonus_ghost_yard',
+        stage: 3,
+        type: 'hold_zone',
+        title: 'Hold the Shield Yard',
+        desc: "Kane's shield yard crews are trying to relight the grid. Hold the yard for 20 seconds to keep it dark.",
+        targetCount: 20,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [-90, -85],
+        radius: 30,
+        bonusCredits: 180,
+        holdSeconds: 20,
+      },
     ],
     tacticalSpawns: [
       { kind: 'bastion', pos: [70, 90], stage: 1 },
@@ -979,6 +1041,21 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         pos: [0, -100],
         radius: 30,
       },
+      {
+        id: 'bonus_reckon_depot',
+        stage: 1,
+        type: 'demolish_installation',
+        title: 'Demolish the Syndicate Fuel Depot',
+        desc: "The broker fleet runs on this depot. Burn it and half of Kane's armour never leaves the caldera.",
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [105, 65],
+        radius: 22,
+        bonusCredits: 200,
+        installationName: 'FUEL DEPOT',
+      },
     ],
     tacticalSpawns: [
       { kind: 'heavy', pos: [-75, 10], stage: 1 },
@@ -1112,6 +1189,20 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         pos: [0, -60],
         radius: 35,
       },
+      {
+        id: 'bonus_bane_log',
+        stage: 3,
+        type: 'infiltrate_zone',
+        title: 'Recover Aegis Bane Command Log',
+        desc: "The Warlord's command log names every client he ever armed. Pull it out of the wreck before the broker fleet does.",
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [75, -75],
+        radius: 26,
+        bonusCredits: 250,
+      },
     ],
     tacticalSpawns: [
       { kind: 'bastion', pos: [70, 70], stage: 1 },
@@ -1181,8 +1272,14 @@ export interface CampaignState {
   completedMissionIds: string[];
   activeMissionId: string | null;
   salvageInventory: SalvageItem[];
+  /** Failed deployments per operation. A loss is committed: it costs hull and salvage. */
+  setbacks: Record<string, number>;
 }
 
+/**
+ * Save key. It still says v3 on purpose: bumping the key would orphan every
+ * existing save. The payload version moved to 4, and loadCampaign migrates 3.
+ */
 export const CAMPAIGN_STORAGE_KEY = 'steel-horizon:campaign:v3';
 
 export function xpForLevel(level: number): number {
@@ -1202,7 +1299,7 @@ export function missionAct(mission: CampaignMission): number {
 
 export function createFreshCampaign(pilotName = 'Raven', callsign = 'RAVEN-1'): CampaignState {
   return {
-    version: 3,
+    version: 4,
     pilotName,
     callsign,
     xp: 0,
@@ -1231,7 +1328,105 @@ export function createFreshCampaign(pilotName = 'Raven', callsign = 'RAVEN-1'): 
     completedMissionIds: [],
     activeMissionId: CAMPAIGN_MISSIONS[0].id,
     salvageInventory: [],
+    setbacks: {},
   };
+}
+
+/** Bonus credits earned by optional objectives the pilot actually cleared. */
+export function optionalBonusCredits(objectives: CampaignObjective[]): number {
+  return objectives.reduce(
+    (sum, o) => (o.optional && o.completed ? sum + Math.max(0, o.bonusCredits ?? 0) : sum),
+    0,
+  );
+}
+
+/** Bonus credits that were on the table at all, cleared or not. */
+export function optionalBonusAvailable(objectives: CampaignObjective[]): number {
+  return objectives.reduce((sum, o) => (o.optional ? sum + Math.max(0, o.bonusCredits ?? 0) : sum), 0);
+}
+
+/** What a lost sortie costs the next attempt, shown on the game-over screen. */
+export interface CampaignSetback {
+  operationNumber: number;
+  title: string;
+  setbacks: number;
+  hullMul: number;
+  salvageMul: number;
+  breached: boolean;
+}
+
+/** Each failed deployment raises the stakes for the next one. */
+export const HULL_PENALTY_PER_SETBACK = 0.15;
+/** Hull penalties stack twice: 100% -> 85% -> 70%, and stay there. */
+export const MAX_HULL_SETBACKS = 2;
+export const SALVAGE_PENALTY_PER_SETBACK = 0.2;
+export const SALVAGE_FLOOR = 0.5;
+/** At this many losses the operation is marked BREACHED in the war room. */
+export const BREACH_SETBACKS = 3;
+
+function sanitizeSetbacks(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    const n = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0;
+    if (n > 0) out[id] = Math.min(n, 99);
+  }
+  return out;
+}
+
+/**
+ * Clamp a hull fraction for deployment. Never below 20% (you always fly) and
+ * never above 100%; junk resolves to a full hull.
+ */
+export function deployHullFraction(mul: unknown): number {
+  if (typeof mul !== 'number' || !Number.isFinite(mul)) return 1;
+  return Math.min(1, Math.max(0.2, mul));
+}
+
+/** Failed deployments recorded against one operation. */
+export function missionSetbacks(state: CampaignState, missionId: string): number {
+  return sanitizeSetbacks(state.setbacks)[missionId] ?? 0;
+}
+
+/** Fraction of max hull the mech rolls out with: 1, 0.85, then 0.7. */
+export function redeployHullMul(state: CampaignState, missionId: string): number {
+  const steps = Math.min(missionSetbacks(state, missionId), MAX_HULL_SETBACKS);
+  return Number((1 - HULL_PENALTY_PER_SETBACK * steps).toFixed(2));
+}
+
+/** Fraction of the operation's credits still on the table. */
+export function salvageCreditsMul(state: CampaignState, missionId: string): number {
+  const steps = missionSetbacks(state, missionId);
+  return Math.max(SALVAGE_FLOOR, Number((1 - SALVAGE_PENALTY_PER_SETBACK * steps).toFixed(2)));
+}
+
+/** Credits a cleared operation actually pays out at its current setback count. */
+export function missionRewardCredits(state: CampaignState, mission: CampaignMission): number {
+  return Math.round(mission.rewards.credits * salvageCreditsMul(state, mission.id));
+}
+
+export function missionIsBreached(state: CampaignState, missionId: string): boolean {
+  return missionSetbacks(state, missionId) >= BREACH_SETBACKS;
+}
+
+/**
+ * Record a lost sortie. Losing costs something: the next deployment is thinner
+ * on hull and the operation pays less, and Command notices.
+ */
+export function recordCampaignFailure(state: CampaignState, missionId: string): CampaignState {
+  if (!CAMPAIGN_MISSIONS.some((m) => m.id === missionId)) return state;
+  const next = missionSetbacks(state, missionId) + 1;
+  const updated: CampaignState = {
+    ...state,
+    setbacks: { ...state.setbacks, [missionId]: next },
+    factions: {
+      ...state.factions,
+      allied_command: Math.max(0, (state.factions.allied_command || 0) - 5),
+      syndicate_black: (state.factions.syndicate_black || 0) + 5,
+    },
+  };
+  saveCampaign(updated);
+  return updated;
 }
 
 export function loadCampaign(): CampaignState {
@@ -1240,7 +1435,10 @@ export function loadCampaign(): CampaignState {
     const raw = localStorage.getItem(CAMPAIGN_STORAGE_KEY);
     if (!raw) return createFreshCampaign();
     const parsed = JSON.parse(raw) as Partial<CampaignState>;
-    if (parsed.version !== 3) return createFreshCampaign(parsed.pilotName, parsed.callsign);
+    // v3 saves predate committed losses; they keep their progress and start clean.
+    if (parsed.version !== 3 && parsed.version !== 4) {
+      return createFreshCampaign(parsed.pilotName, parsed.callsign);
+    }
     const base = createFreshCampaign(parsed.pilotName, parsed.callsign);
     return {
       ...base,
@@ -1249,6 +1447,7 @@ export function loadCampaign(): CampaignState {
       factions: { ...base.factions, ...(parsed.factions || {}) },
       completedMissionIds: Array.isArray(parsed.completedMissionIds) ? parsed.completedMissionIds : [],
       salvageInventory: Array.isArray(parsed.salvageInventory) ? parsed.salvageInventory : [],
+      setbacks: sanitizeSetbacks(parsed.setbacks),
     };
   } catch {
     return createFreshCampaign();

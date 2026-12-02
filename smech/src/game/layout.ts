@@ -195,6 +195,7 @@ export function generateLayout(code: string): Layout {
   WATER = [];
   RIVERS = [];
   BRIDGES = [];
+  invalidateTerrainCaches();
   ROAD_SEGS = [];
   DISTRICTS = [];
   const theme = pick(THEMES);
@@ -411,6 +412,9 @@ export function generateLayout(code: string): Layout {
     }
   }
 
+  // terrain samplers cache per-layout data (bridge rotations, etc.)
+  refreshTerrainCaches();
+
   return { code, theme, districts: DISTRICTS, roads };
 }
 
@@ -441,29 +445,85 @@ export function roadDist(x: number, z: number) {
   return best;
 }
 
-export function riverDist(x: number, z: number): { dist: number; seg?: RiverSegment } {
+/**
+ * Nearest river sample, reused between calls.
+ *
+ * `heightAt` runs hundreds of times per frame (driving, line of sight, shells,
+ * the camera rig) and thousands of times while a sector is built. Returning a
+ * fresh `{ dist, seg }` object from every call was pure garbage-collector churn,
+ * so the sampler writes into this scratch record instead. Callers must read
+ * what they need before calling again.
+ */
+const riverSample: { dist: number; seg: RiverSegment | null } = { dist: 0, seg: null };
+
+function sampleRiver(x: number, z: number) {
   let best = Infinity;
-  let bestSeg: RiverSegment | undefined;
-  for (const r of RIVERS) {
+  let bestSeg: RiverSegment | null = null;
+  for (let i = 0; i < RIVERS.length; i++) {
+    const r = RIVERS[i];
     const dx = r.x1 - r.x0;
     const dz = r.z1 - r.z0;
     const l2 = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((x - r.x0) * dx + (z - r.z0) * dz) / l2));
-    const d = Math.hypot(x - (r.x0 + dx * t), z - (r.z0 + dz * t));
+    let t = ((x - r.x0) * dx + (z - r.z0) * dz) / l2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const px = x - (r.x0 + dx * t);
+    const pz = z - (r.z0 + dz * t);
+    // Math.hypot is far slower than a plain square root and this is a hot loop.
+    const d = Math.sqrt(px * px + pz * pz);
     if (d < best) {
       best = d;
       bestSeg = r;
     }
   }
-  return { dist: best, seg: bestSeg };
+  riverSample.dist = best;
+  riverSample.seg = bestSeg;
+  return riverSample;
+}
+
+export function riverDist(x: number, z: number): { dist: number; seg?: RiverSegment } {
+  const s = sampleRiver(x, z);
+  return { dist: s.dist, seg: s.seg ?? undefined };
+}
+
+/**
+ * Bridge trigonometry, cached whenever a layout is generated.
+ *
+ * `onBridge` used to run two `Math.cos`/`Math.sin` calls per bridge per query;
+ * with four bridges that is eight trig calls for every terrain sample.
+ */
+let bridgeCos = new Float64Array(0);
+let bridgeSin = new Float64Array(0);
+
+/**
+ * Called while a layout is being generated: until the bridge table is final the
+ * cached rotations must not be trusted (a shorter new table would otherwise
+ * reuse the previous sector's angles).
+ */
+function invalidateTerrainCaches() {
+  bridgeCos = new Float64Array(0);
+  bridgeSin = new Float64Array(0);
+}
+
+function refreshTerrainCaches() {
+  const n = BRIDGES.length;
+  if (bridgeCos.length !== n) {
+    bridgeCos = new Float64Array(n);
+    bridgeSin = new Float64Array(n);
+  }
+  for (let i = 0; i < n; i++) {
+    // rotation by -angle, precomputed once
+    bridgeCos[i] = Math.cos(BRIDGES[i].angle);
+    bridgeSin[i] = -Math.sin(BRIDGES[i].angle);
+  }
 }
 
 export function onBridge(x: number, z: number): Bridge | null {
-  for (const b of BRIDGES) {
+  for (let i = 0; i < BRIDGES.length; i++) {
+    const b = BRIDGES[i];
     const dx = x - b.x;
     const dz = z - b.z;
-    const cos = Math.cos(-b.angle);
-    const sin = Math.sin(-b.angle);
+    const cos = bridgeCos[i] ?? Math.cos(-b.angle);
+    const sin = bridgeSin[i] ?? Math.sin(-b.angle);
     const u = dx * cos - dz * sin;
     const v = dx * sin + dz * cos;
     if (Math.abs(u) <= b.length / 2 + 1.2 && Math.abs(v) <= b.width / 2) {
@@ -479,7 +539,9 @@ export function onBridge(x: number, z: number): Bridge | null {
 function flatMask(x: number, z: number) {
   let m = 1;
   for (const f of FLATS) {
-    const d = Math.max(0, Math.hypot(x - f.x, z - f.z) - f.r);
+    const dx = x - f.x;
+    const dz = z - f.z;
+    const d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - f.r);
     m = Math.min(m, Math.min(1, d / 14));
     if (m === 0) break;
   }
@@ -500,32 +562,48 @@ export function heightAt(x: number, z: number) {
     const d2 = (dx * dx + dz * dz) / (hl.r * hl.r);
     if (d2 < 4) h += hl.h * Math.exp(-d2 * 1.6);
   }
-  const d = Math.hypot(x, z);
   const rim = WORLD_RADIUS - 70;
-  if (d > rim) h += smoothstep(Math.min(1, (d - rim) / 70)) * 18;
+  const d2 = x * x + z * z;
+  if (d2 > rim * rim) {
+    const d = Math.sqrt(d2);
+    h += smoothstep(Math.min(1, (d - rim) / 70)) * 18;
+  }
   const fm = flatMask(x, z);
   if (fm > 0) h += (Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.038 - 0.7) + Math.sin((x + z) * 0.021) * 0.6) * 0.9 * fm;
-  for (const w of WATER) {
-    const wd = Math.hypot((x - w.x) / w.rx, (z - w.z) / w.rz);
+  for (let i = 0; i < WATER.length; i++) {
+    const w = WATER[i];
+    const wdx = (x - w.x) / w.rx;
+    const wdz = (z - w.z) / w.rz;
+    const wd = Math.sqrt(wdx * wdx + wdz * wdz);
     if (wd < 1.2) {
       const blend = smoothstep(Math.max(0, Math.min(1, (1.2 - wd) / 0.28)));
       h += (w.level - 0.35 - h) * blend;
     }
   }
-  const rd = riverDist(x, z);
-  if (rd.seg && rd.dist < rd.seg.width * 1.3) {
-    const rLimit = rd.seg.width * 1.3;
-    const blend = smoothstep(Math.max(0, Math.min(1, (rLimit - rd.dist) / (rd.seg.width * 0.5))));
-    h += (rd.seg.level - 0.42 - h) * blend;
+  if (RIVERS.length) {
+    const rd = sampleRiver(x, z);
+    const seg = rd.seg;
+    if (seg && rd.dist < seg.width * 1.3) {
+      const rLimit = seg.width * 1.3;
+      const blend = smoothstep(Math.max(0, Math.min(1, (rLimit - rd.dist) / (seg.width * 0.5))));
+      h += (seg.level - 0.42 - h) * blend;
+    }
   }
   return h;
 }
 
 export function inWater(x: number, z: number) {
-  if (onBridge(x, z)) return false;
-  for (const w of WATER) if (Math.hypot((x - w.x) / w.rx, (z - w.z) / w.rz) < 0.9) return true;
-  const rd = riverDist(x, z);
-  if (rd.seg && rd.dist < rd.seg.width * 0.52) return true;
+  if (BRIDGES.length && onBridge(x, z)) return false;
+  for (let i = 0; i < WATER.length; i++) {
+    const w = WATER[i];
+    const wdx = (x - w.x) / w.rx;
+    const wdz = (z - w.z) / w.rz;
+    if (wdx * wdx + wdz * wdz < 0.81) return true;
+  }
+  if (RIVERS.length) {
+    const rd = sampleRiver(x, z);
+    if (rd.seg && rd.dist < rd.seg.width * 0.52) return true;
+  }
   return false;
 }
 

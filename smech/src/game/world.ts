@@ -17,6 +17,7 @@ export {
   inWater,
   zoneRadius,
   onBridge,
+  riverDist,
   archStyleForDistrict,
   ARCH_STYLES,
   BRIDGES,
@@ -26,5 +27,5 @@ export type { District, DistrictType, Layout, Theme, Bridge, RiverSegment, Archi
 export { randomSeedCode, seedFromString, stageSeedCode } from './rng';
 export { nearObstacles, obsCorners, obsDist, obsResolve } from './colliders';
 export type { Obstacle } from './colliders';
-export { buildMap } from './mapBuilder';
+export { buildMap, disposeSectorTextures } from './mapBuilder';
 export type { ExplosiveBarrel, MapResult } from './mapBuilder';

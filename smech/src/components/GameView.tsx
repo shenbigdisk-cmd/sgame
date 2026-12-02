@@ -3,9 +3,11 @@ import { Game } from '../game/engine';
 import type { AudioManager } from '../game/audio';
 import type { ControlMode, GameStats, HudState, VehicleType } from '../game/types';
 import type { Settings } from '../game/settings';
-import type { CampaignMission, CampaignObjective, RadioTransmission } from '../game/campaign';
+import { optionalBonusCredits } from '../game/campaign';
+import type { CampaignMission, CampaignObjective, MissionThreat, RadioTransmission } from '../game/campaign';
 import { CampaignEngine } from '../game/campaignEngine';
 import { CampaignWorldManager, type ObjectiveWaypoint } from '../game/campaignWorld';
+import type { PilotSkillRanks } from '../game/pilotSkills';
 import type { SoundtrackDirector } from '../game/soundtrack';
 import HUD from './HUD';
 import CampaignHUD from './CampaignHUD';
@@ -38,7 +40,13 @@ interface Props {
   onGameOver: (s: GameStats) => void;
   onAbort: () => void;
   campaignMission?: CampaignMission | null;
-  onCampaignVictory?: (mission: CampaignMission) => void;
+  /** earned campaign skill ranks; wired into the sim only while a mission runs */
+  pilotSkills?: PilotSkillRanks;
+  /** mission threat rating, scaled into hostile hull and damage */
+  threat?: MissionThreat;
+  /** fraction of max hull the mech deploys with after earlier losses */
+  startHullMul?: number;
+  onCampaignVictory?: (mission: CampaignMission, bonusCredits: number) => void;
   soundtrack?: SoundtrackDirector | null;
 }
 
@@ -64,11 +72,19 @@ export default function GameView({
   onGameOver,
   onAbort,
   campaignMission,
+  pilotSkills,
+  threat,
+  startHullMul,
   onCampaignVictory,
   soundtrack,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
+  // Skill ranks are locked for the sortie: the Game reads them once when it is
+  // built, so a mid-mission state update can never rebuild the world underfoot.
+  const initialPilotSkills = useRef(pilotSkills);
+  const initialThreat = useRef(threat);
+  const initialHullMul = useRef(startHullMul);
   const [game, setGame] = useState<Game | null>(null);
   const [hud, setHud] = useState<HudState | null>(null);
   const [paused, setPaused] = useState(true);
@@ -117,7 +133,7 @@ export default function GameView({
         }
       },
       onMissionSuccess: () => {
-        onCampaignVictory?.(campaignMission);
+        onCampaignVictory?.(campaignMission, optionalBonusCredits(engine.objectives));
       },
     });
     campaignEngineRef.current = engine;
@@ -171,6 +187,10 @@ export default function GameView({
           audio,
           settings: settingsRef.current,
           campaignMode: Boolean(campaignMission),
+          pilotSkills: initialPilotSkills.current,
+          threat: initialThreat.current,
+          startHullMul: initialHullMul.current,
+          squadCallins: Boolean(campaignMission),
           onEnemyKilled: (e) => {
             campaignEngineRef.current?.onEnemyKilled(e.kind, e.pos, e.boss);
           },
@@ -311,6 +331,8 @@ export default function GameView({
       )}
       {campaignMission && (
         <CampaignHUD
+          squad={hud?.squad}
+          onCallin={(id) => gameRef.current?.callSquad(id)}
           objectives={objectives}
           stage={campaignStage}
           transmission={activeTransmission}

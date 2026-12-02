@@ -35,16 +35,27 @@ import {
   type SaltlineSkyController,
 } from './saltlineVisuals';
 import type { AudioManager } from './audio';
+import { deployHullFraction, type MissionThreat } from './campaign';
+import {
+  CALLINS,
+  addSquadCharge,
+  chargeForKill,
+  canCallCallin,
+  spendSquadCharge,
+  squadHudModel,
+  type CallinId,
+} from './squadCallins';
 import type { ControlMode, DropKind, EnemyKind, GameStats, HudState, HudWeapon, RadarBlip, UpgradeDef, VehicleType, WeaponId } from './types';
 import { defaultStats, offerName, rollOffer, weaponUpgradeInfo, type PlayerStats } from './upgrades';
 import { VEHICLES, WEAPON_INFO, socketForWeapon, type VehicleConfig } from './vehicles';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
-import { createBar, createEnemyMesh, createTankMesh, setShadows, type Palette, type MechMesh } from './enemyMeshes';
+import { NEUTRAL_PILOT_EFFECTS, pilotEffects, threatScale, type PilotEffects, type PilotSkillRanks } from './pilotSkills';
+import { createBar, createEnemyInstance, createTankMesh, disposeInstanceMaterials, setShadows, type EnemyMesh, type Palette, type MechMesh } from './enemyMeshes';
 import { Floaters } from './floaters';
 import { aimAssist, cooldownReadiness, secondaryReadiness, triggerReadiness } from './readiness';
 import { ParticleSystem } from './particles';
 import { WeaponEffects } from './weaponEffects';
-import { MAX_ZONE, START_RADIUS, WORLD_RADIUS, buildMap, districtAt, generateLayout, heightAt, inWater, nearObstacles, obsDist, obsResolve, randomSeedCode, stageSeedCode, zoneRadius, type ExplosiveBarrel, type Layout, type MapResult, type Obstacle } from './world';
+import { MAX_ZONE, START_RADIUS, WORLD_RADIUS, buildMap, disposeSectorTextures, districtAt, generateLayout, heightAt, inWater, nearObstacles, obsDist, obsResolve, randomSeedCode, stageSeedCode, zoneRadius, type ExplosiveBarrel, type Layout, type MapResult, type Obstacle } from './world';
 
 // ---------------------------------------------------------------------------
 // Constants & math helpers
@@ -85,6 +96,15 @@ interface EnemyConfig {
   burstCount: number;
   burstInterval: number;
   score: number;
+}
+
+/** A hostile that has been ordered onto the field but not built yet. */
+interface PendingSpawn {
+  kind: EnemyKind;
+  x?: number;
+  z?: number;
+  boss: boolean;
+  elite: boolean;
 }
 
 const ENEMIES: Record<EnemyKind, EnemyConfig> = {
@@ -322,6 +342,22 @@ interface FeedItem {
   time: number;
 }
 
+/**
+ * Skill effects for a game instance, tolerant of partially-built instances: test
+ * harnesses drive real methods on bare objects, and a missing pilot has to read
+ * as an untouched one rather than crash the fight.
+ */
+/** Threat multiplier, tolerant of bare test instances (defaults to a flat 1). */
+function skillThreat(game: unknown): number {
+  const mul = (game as { threatMul?: number } | null | undefined)?.threatMul;
+  return typeof mul === 'number' && Number.isFinite(mul) ? mul : 1;
+}
+
+function skillEffects(game: unknown): PilotEffects {
+  const pilot = (game as { pilot?: PilotEffects } | null | undefined)?.pilot;
+  return pilot ?? NEUTRAL_PILOT_EFFECTS;
+}
+
 export interface GameOptions {
   canvas: HTMLCanvasElement;
   vehicle: VehicleType;
@@ -347,6 +383,14 @@ export interface GameOptions {
   onPause: (paused: boolean) => void;
   /** Campaign mode: disables random wave survival loop & expands play area to full sector */
   campaignMode?: boolean;
+  /** Campaign pilot skill ranks; each rank turns into a real modifier (see pilotSkills.ts). */
+  pilotSkills?: PilotSkillRanks;
+  /** Campaign mission threat: scales hostile hull and incoming damage. */
+  threat?: MissionThreat;
+  /** Fraction of max hull the mech deploys with (campaign losses leave scars). */
+  startHullMul?: number;
+  /** Campaign only: Raven Squad call-ins charged by kills. */
+  squadCallins?: boolean;
   /** Called whenever a hostile is removed, including non-awarded self-detonations. */
   onEnemyKilled?: (e: { kind: EnemyKind; pos: { x: number; z: number }; boss?: boolean; elite?: boolean }) => void;
   onCheckInstallationHit?: (start: THREE.Vector3, end: THREE.Vector3, damage: number, splash: number) => boolean;
@@ -406,6 +450,14 @@ export class Game {
   private lean = 0;
   private controls: ControlMode = 'arcade';
   private enemyDmgMul = 1;
+  /** Mission threat multiplier for hostile hull and damage; 1 outside the campaign. */
+  threatMul = 1;
+  /** Command charge banked by the squad call-ins (campaign only). */
+  squadCharge = 0;
+  /** Whether this sortie has Raven Squad on the radio. */
+  squadCallins = false;
+  /** Ghost's overwatch sweep keeps the sector lit for a while. */
+  overwatchUntil = -1;
   private shellDrop = SHELL_GRAVITY;
   /** injected input (touch controls / on-screen buttons) */
   private padMove = { x: 0, y: 0 };
@@ -438,6 +490,20 @@ export class Game {
   private wrecks: Wreck[] = [];
   private craters: Crater[] = [];
   private critTime = -10;
+  /**
+   * Campaign pilot skills, resolved to numbers once per sortie. Read through
+   * `skillEffects()` so a bare test instance without a pilot still fights.
+   */
+  pilot: PilotEffects = pilotEffects();
+
+  /** core_shielding: the breaker fires once per sortie. */
+  private breakerUsed = false;
+  /** orbital_beacon: the uplink fires once per sortie. */
+  private beaconUsed = false;
+  /** dash_vector: forward-tap edge tracking for the emergency burst. */
+  private dashTapAt = -10;
+  private dashCd = 0;
+  private dashTapHeld = false;
   private streak = 0;
   private streakTime = -10;
   // temporary combat buffs from supply drops / signature upgrades
@@ -669,6 +735,7 @@ export class Game {
   constructor(opts: GameOptions) {
     const buildStart = performance.now();
     this.opts = opts;
+    this.pilot = pilotEffects(opts.pilotSkills);
     this.baseSeed = opts.seed && opts.seed.trim() ? opts.seed.trim().toUpperCase() : randomSeedCode();
     this.seedCode = this.baseSeed;
     this.layout = generateLayout(this.seedCode);
@@ -684,9 +751,9 @@ export class Game {
     this.vehicle = opts.vehicle;
     this.cfg = opts.config ?? VEHICLES[opts.vehicle];
     this.mobility = new MobilityController(this.vehicle, opts.equipped?.drive);
-    this.ordnance = new Ordnance(this.cfg.loadout);
+    this.ordnance = new Ordnance(this.cfg.loadout, skillEffects(this).rackBonus);
     this.mechName = opts.mechName?.trim() || this.cfg.name;
-    this.hp = this.cfg.maxHp;
+    this.hp = Math.max(1, Math.round(this.cfg.maxHp * deployHullFraction(opts.startHullMul)));
     this.power = this.cfg.powerCapacity;
     this.stats.shieldMax = this.cfg.shield;
     this.shieldHp = this.cfg.shield;
@@ -699,6 +766,8 @@ export class Game {
     // friendlier handling for the easy mode: flatter shots, softer incoming fire
     this.shellDrop = this.controls === 'arcade' ? SHELL_GRAVITY * 0.35 : SHELL_GRAVITY;
     this.enemyDmgMul = this.controls === 'arcade' ? 0.7 : 1;
+    this.threatMul = threatScale(opts.threat);
+    this.squadCallins = !!opts.squadCallins;
     if (this.controls === 'arcade') {
       this.cfg = {
         ...this.cfg,
@@ -714,7 +783,10 @@ export class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    enablePCSSShadows(280, 280, 490, 16, 8);
+    // The loop refreshes the shadow map explicitly (every other frame).
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
+    enablePCSSShadows(280, 280, 490, 8, 8);
     // AGX_GRADE_SHADER handles filmic tone mapping & sRGB output in the post-pass
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.toneMappingExposure = this.layout.theme.exposure;
@@ -833,7 +905,8 @@ export class Game {
     scene.add(hemi, ambient);
     const sun = new THREE.DirectionalLight(theme.sunColor, theme.sunIntensity);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    const shadowSize = this.settings.quality === 'high' ? 2048 : 1024;
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.4;
     scene.add(sun, sun.target);
@@ -898,7 +971,9 @@ export class Game {
     this.worldRoot.traverse((o) => {
       const m = o as THREE.Mesh & { isPoints?: boolean; isLine?: boolean };
       if (m.isMesh || m.isPoints || m.isLine) {
-        m.geometry?.dispose();
+        // Cached lump geometries are shared with the next sector, so they
+        // must outlive this teardown.
+        if (!m.geometry?.userData?.shared) m.geometry?.dispose();
         const mat = m.material as THREE.Material | THREE.Material[] | undefined;
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
         else mat?.dispose();
@@ -910,9 +985,17 @@ export class Game {
     this.explosiveBarrels = [];
     if (this.waterTexture) this.waterTexture.dispose();
     this.waterTexture = null;
+    // Hand back the sector's painted canvases before the next one is built.
+    disposeSectorTextures();
 
     // ---- clear the leftovers of the fight ----------------------------
-    for (const e of this.enemies) this.scene.remove(e.group ?? new THREE.Group());
+    this.spawnQueue.length = 0;
+    for (const e of this.enemies) {
+      this.scene.remove(e.group ?? new THREE.Group());
+      // Chassis geometry is shared with the cached templates; only the
+      // per-unit material copies belong to this hostile.
+      disposeInstanceMaterials(e.group);
+    }
     this.enemies.length = 0;
     for (const p of this.projectiles) this.scene.remove(p.mesh);
     this.projectiles.length = 0;
@@ -936,7 +1019,10 @@ export class Game {
     this.strikes.length = 0;
     for (const w of this.wrecks) this.disposeWreck(w);
     this.wrecks.length = 0;
-    for (const c of this.craters) this.scene.remove(c.mesh);
+    for (const c of this.craters) {
+      this.scene.remove(c.mesh);
+      (c.mesh.material as THREE.Material).dispose();
+    }
     this.craters.length = 0;
 
     // ---- build the next sector ---------------------------------------
@@ -974,6 +1060,9 @@ export class Game {
     if (this.sun) {
       this.scene.remove(this.sun);
       this.scene.remove(this.sun.target);
+      // A directional light owns a shadow render target. Without this every
+      // sector rebuild leaked another one (and its GPU memory).
+      this.sun.shadow.dispose();
     }
     for (const l of this.worldLights) this.scene.remove(l);
     this.worldLights.length = 0;
@@ -1056,7 +1145,41 @@ export class Game {
     this.playerMech.visible = false;
     this.scene.add(this.playerMech);
     this.renderer.compile(this.scene, this.camera);
+    this.prewarmHostileShaders();
     this.loop();
+  }
+
+  /**
+   * Compile every hostile chassis while the loading screen is still up.
+   *
+   * The first time a chassis kind is drawn, three.js has to build and link its
+   * shader programs. Doing that lazily meant a visible stall the first time a
+   * wave brought a new kind onto the field. The templates are cached, so later
+   * waves (and later deployments) reuse them for free.
+   */
+  private prewarmHostileShaders() {
+    const stage = new THREE.Group();
+    stage.position.set(0, -4000, 0);
+    const meshes: EnemyMesh[] = [];
+    for (const kind of Object.keys(ENEMIES) as EnemyKind[]) {
+      const mesh = createEnemyInstance(kind, { palette: PALETTES[kind] });
+      meshes.push(mesh);
+      stage.add(mesh.group);
+    }
+    const boss = createEnemyInstance('heavy', { boss: true, palette: BOSS_PALETTE });
+    meshes.push(boss);
+    stage.add(boss.group);
+    this.scene.add(stage);
+    // weapon effect shaders (beams, domes, shockwaves, scorch decals) are also
+    // created on demand during a fight
+    this.weaponFx.prewarm(this.renderer, this.camera);
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      /* a warm cache is never worth failing a deployment over */
+    }
+    this.scene.remove(stage);
+    for (const mesh of meshes) disposeInstanceMaterials(mesh.group);
   }
 
   requestPointerLock() {
@@ -1185,6 +1308,7 @@ export class Game {
 
   dispose() {
     this.running = false;
+    this.spawnQueue.length = 0;
     cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
@@ -1211,12 +1335,15 @@ export class Game {
       }
     });
     this.weaponFx.dispose();
+    this.sun?.shadow.dispose();
     this.ambientDust?.destroy(this.scene);
     this.weather?.destroy(this.scene);
     this.composer.dispose();
     this.environmentTarget?.dispose();
     this.environmentTarget = undefined;
     disposeMech(this.playerMech);
+    disposeSectorTextures();
+    this.renderer.forceContextLoss();
     this.renderer.dispose();
   }
 
@@ -1242,6 +1369,11 @@ export class Game {
     if (e.code === 'KeyM' && !e.repeat) this.audio.toggleMusic();
     if (!e.repeat && e.code === 'KeyQ' && this.cfg.loadout.abilityQ) this.useWeapon(this.cfg.loadout.abilityQ);
     if (!e.repeat && e.code === 'KeyE' && this.cfg.loadout.abilityE) this.useWeapon(this.cfg.loadout.abilityE);
+    if (!e.repeat && this.squadCallins) {
+      if (e.code === 'KeyG') this.callSquad('havoc_barrage');
+      if (e.code === 'KeyH') this.callSquad('ghost_overwatch');
+      if (e.code === 'KeyJ') this.callSquad('doc_repair');
+    }
     if (e.code === 'Digit1' || e.code === 'Numpad1') this.pickUpgrade(0);
     if (e.code === 'Digit2' || e.code === 'Numpad2') this.pickUpgrade(1);
     if (e.code === 'Digit3' || e.code === 'Numpad3') this.pickUpgrade(2);
@@ -1339,6 +1471,10 @@ export class Game {
   // -------------------------------------------------------------------------
   private perfSamples = 0;
   private perfSlow = 0;
+  /** free-running frame counter, used to pace the shadow pass */
+  private frameTick = 0;
+  private fpsAccum = 0;
+  private fpsFrames = 0;
   private quality = 2; // 2 = bloom full, 1 = bloom low-res, 0 = bloom off
   private fps = 60;
 
@@ -1349,6 +1485,17 @@ export class Game {
       : 1;
     this.renderer.setPixelRatio(ratio);
     this.renderer.shadowMap.enabled = quality > 0;
+    // Shadow maps are resolution-tied to the tier; the render target has to be
+    // released for a new size to take effect.
+    if (this.sun) {
+      const size = this.settings.quality === 'high' ? 2048 : 1024;
+      if (this.sun.shadow.mapSize.x !== size) {
+        this.sun.shadow.mapSize.set(size, size);
+        this.sun.shadow.map?.dispose();
+        this.sun.shadow.map = null;
+      }
+    }
+    this.renderer.shadowMap.needsUpdate = true;
     this.onResize();
   }
 
@@ -1356,6 +1503,16 @@ export class Game {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.loop);
     const raw = this.clock.getDelta();
+    // smoothed frame rate for the cockpit readout (tab stalls excluded)
+    if (raw < 0.25) {
+      this.fpsAccum += raw;
+      this.fpsFrames++;
+      if (this.fpsAccum >= 0.5) {
+        this.fps = this.fpsFrames / this.fpsAccum;
+        this.fpsAccum = 0;
+        this.fpsFrames = 0;
+      }
+    }
     if ((!this.paused && !this.upgrading) || !this.alive) {
       let remaining = Math.min(raw, 0.1);
       while (remaining > 0) {
@@ -1366,8 +1523,16 @@ export class Game {
       }
     }
     const t0 = performance.now();
-    if (this.quality > 0) this.composer.render();
-    else this.renderer.render(this.scene, this.camera);
+    if (this.quality > 0) {
+      // The shadow pass re-renders every caster in the sector. Moving the
+      // refresh to every other frame halves that cost and is invisible at
+      // speed; nothing in the arena moves slowly enough to show the lag.
+      this.frameTick = (this.frameTick + 1) & 1;
+      this.renderer.shadowMap.needsUpdate = this.frameTick === 0;
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     // Only adapt the automatic preset, and ignore tab/pause stalls. Two
     // sustained windows reduce resolution/bloom and then disable shadows.
     const frameMs = performance.now() - t0;
@@ -1565,7 +1730,25 @@ export class Game {
       const r = rightOf(this.turretYaw, this.tmpB);
       const wish = this.tmpC.set(0, 0, 0).addScaledVector(f, my).addScaledVector(r, mx);
       const wishLen = wish.length();
-      const maxSpd = c.maxSpeed * (my < -0.05 ? 0.62 : 1);
+      const maxSpd = c.maxSpeed * (my < -0.05 ? 0.62 * skillEffects(this).reverseMul : 1);
+      if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - dt);
+      // dash_vector: a second forward tap inside 0.35s fires an emergency burst
+      if (skillEffects(this).dash) {
+        if (my > 0.35 && !this.dashTapHeld) {
+          this.dashTapHeld = true;
+          if (this.dashCd <= 0 && this.time - this.dashTapAt < 0.35) {
+            const burst = this.tmpD.copy(wish).normalize();
+            if (burst.lengthSq() > 0.5) {
+              this.vel.addScaledVector(burst, c.maxSpeed * 0.55);
+              this.dashCd = 3.2;
+              this.addFeed('VECTOR THRUSTERS - BURST');
+            }
+          }
+          this.dashTapAt = this.time;
+        } else if (my < 0.2) {
+          this.dashTapHeld = false;
+        }
+      }
       const target = wishLen > 0.001 ? wish.multiplyScalar(maxSpd / wishLen) : this.tmpC.set(0, 0, 0);
       // accelerate toward the desired velocity
       const dv = this.tmpD.subVectors(target, this.vel);
@@ -1637,7 +1820,7 @@ export class Game {
         this.speed = moveToward(this.speed, 0, c.accel * decelMul * dt);
       }
 
-      this.hullYaw += turn * c.turnRate * dt * (1 - (0.25 * Math.abs(this.speed)) / c.maxSpeed);
+      this.hullYaw += turn * c.turnRate * skillEffects(this).turnMul * dt * (1 - (0.25 * Math.abs(this.speed)) / c.maxSpeed);
       const f = fwd(this.hullYaw, this.tmpA);
       const x = this.pos.x,
         z = this.pos.z;
@@ -1912,7 +2095,8 @@ export class Game {
     }
     // Cooling happens only after releasing the trigger, or during a full overheat.
     if (!priHeld || this.mgOverheat) {
-      this.mgHeat = Math.max(0, this.mgHeat - dt * this.condition.cooling * (this.mgOverheat ? 0.3 : 0.5));
+      const cooling = this.condition.cooling * skillEffects(this).heatDissipation;
+      this.mgHeat = Math.max(0, this.mgHeat - dt * cooling * (this.mgOverheat ? 0.3 : 0.5));
       if (this.mgOverheat && this.mgHeat <= 0.15) this.mgOverheat = false;
     }
     // Secondary weapon auto-fires continuously with proper gap as long as held & powered
@@ -1929,7 +2113,8 @@ export class Game {
       if (this.secHeat >= 1) this.secOverheat = true;
     }
     if (!secHeld || this.secOverheat) {
-      this.secHeat = Math.max(0, this.secHeat - dt * this.condition.cooling * (this.secOverheat ? 0.28 : 0.45));
+      const cooling = this.condition.cooling * skillEffects(this).heatDissipation;
+      this.secHeat = Math.max(0, this.secHeat - dt * cooling * (this.secOverheat ? 0.28 : 0.45));
       if (this.secOverheat && this.secHeat <= 0.15) this.secOverheat = false;
     }
     this.recoil *= Math.exp(-dt * 9);
@@ -2502,7 +2687,7 @@ export class Game {
     const spawnOrigin = convergence.pointBlank
       ? convergence.origin.clone().addScaledVector(dir, 0.4)
       : muzzle;
-    const bulletSpeed = coil ? 340 : 270;
+    const bulletSpeed = this.primaryBulletSpeed(coil);
     const assist =
       convergence.enemy ??
       this.assistTarget(convergence.origin, dir, c.primaryRange, convergence.camBackSkip);
@@ -2660,14 +2845,25 @@ export class Game {
     return this.stats.lastStand > 0 && this.hp > 0 && this.hp < this.maxHp * 0.35 ? 1 + 0.35 * this.stats.lastStand : 1;
   }
 
+  /**
+   * The critical roll. A crit is 2x damage, scaled by the pilot's Deadly Aim.
+   */
+  private rollCrit(dmg: number): { dmg: number; crit: boolean } {
+    if (this.stats.critChance <= 0 || Math.random() >= this.stats.critChance) return { dmg, crit: false };
+    this.critTime = this.time;
+    return { dmg: dmg * 2 * skillEffects(this).critMul, crit: true };
+  }
+
+  /** Primary bullet muzzle speed, before Hyper-Velocity Slugs. */
+  private primaryBulletSpeed(coil: boolean) {
+    return (coil ? 340 : 270) * skillEffects(this).projectileSpeed;
+  }
+
   private beamHit(e: Enemy, dmg: number) {
     if (!e.alive) return;
-    let wasCrit = false;
-    if (this.stats.critChance > 0 && Math.random() < this.stats.critChance) {
-      dmg *= 2;
-      wasCrit = true;
-      this.critTime = this.time;
-    }
+    const crit = this.rollCrit(dmg);
+    dmg = crit.dmg;
+    const wasCrit = crit.crit;
     dmg *= this.lastStandMul();
     if (e.brittleTime > 0) dmg *= 1.25;
     const dealt = dmg * this.firepower;
@@ -3669,7 +3865,14 @@ export class Game {
     this.shieldBroken = true;
     this.audio.playShieldDown();
     this.addFeed('SHIELD DEPLETED - TAKE COVER');
+    if (!this.beaconUsed && skillEffects(this).resupply) {
+      // orbital_beacon: the uplink drops a crate on the spot the shield died
+      this.beaconUsed = true;
+      this.spawnDrop(this.pos.x, this.pos.z);
+      this.addFeed('ORDNANCE UPLINK - SUPPLY DROP ON YOUR MARK');
+    }
   }
+
 
   private lockWarning() {
     let best = 0;
@@ -4189,6 +4392,7 @@ export class Game {
       if (c.life < 6) (c.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, c.life / 6) * 0.55;
       if (c.life <= 0) {
         this.scene.remove(c.mesh);
+        (c.mesh.material as THREE.Material).dispose();
         this.craters.splice(i, 1);
       }
     }
@@ -4207,6 +4411,7 @@ export class Game {
     if (this.craters.length > 40) {
       const old = this.craters.shift()!;
       this.scene.remove(old.mesh);
+      (old.mesh.material as THREE.Material).dispose();
     }
   }
 
@@ -4214,7 +4419,8 @@ export class Game {
     if (!this.alive || this.buffT.aegis > 0) return;
     this.lastEnemyCombatTime = this.time;
     const ramArmorMul = (this.mobility?.ramTimer ?? 0) > 0 ? 0.45 : 1;
-    let dmg = dmgIn * (1 - this.stats.armor) * ramArmorMul;
+    // cushion_plating soaks collisions, rams and splash alike
+    let dmg = dmgIn * (1 - this.stats.armor) * ramArmorMul * skillEffects(this).damageTakenMul;
     if (this.stats.reactive > 0 && this.time - this.reactiveCd > 4) {
       this.reactiveCd = this.time;
       const radius = 13;
@@ -4246,9 +4452,124 @@ export class Game {
     if (this.damageDirs.length > 6) this.damageDirs.shift();
     this.audio.playPlayerHit();
     if (this.hp <= 0) {
+      if (skillEffects(this).breaker && !this.breakerUsed) {
+        // core_shielding: one fatal blow per sortie leaves the rig at 1 HP and
+        // dumps an EMP into everything close enough to finish it off.
+        this.breakerUsed = true;
+        this.hp = 1;
+        this.burstEmp(26);
+        this.addFeed('EMERGENCY BREAKER - HULL HELD AT 1%');
+        this.damageFlash = 1;
+        this.shake = Math.max(this.shake, 0.6);
+        return;
+      }
       this.hp = 0;
       this.die();
     }
+  }
+
+  /**
+   * Kill-triggered pilot skills: overclock trims every live weapon cooldown and
+   * the siphon capacitor pours charge back into the shield.
+   */
+  private onKillSkills() {
+    if (skillEffects(this).cooldownCut > 0) {
+      for (const id of Object.keys(this.weaponCd) as WeaponId[]) {
+        if (this.weaponCd[id] > 0) this.weaponCd[id] = Math.max(0, this.weaponCd[id] - skillEffects(this).cooldownCut);
+      }
+      this.mgBurstPauseTimer = Math.max(0, this.mgBurstPauseTimer - skillEffects(this).cooldownCut);
+      this.secCd = Math.max(0, this.secCd - skillEffects(this).cooldownCut);
+    }
+    if (skillEffects(this).shieldOnKill > 0 && !this.shieldBroken) {
+      this.shieldHp = Math.min(this.stats.shieldMax, this.shieldHp + skillEffects(this).shieldOnKill);
+    }
+  }
+
+  /** Shove every nearby hostile into stun and freeze the rounds already in the air. */
+  /** Every kill banks command charge for the squad call-ins. */
+  private bankSquadCharge(boss: boolean) {
+    if (!this.squadCallins) return;
+    this.squadCharge = addSquadCharge(this.squadCharge, chargeForKill(boss));
+  }
+
+  /** Whether the squad call-in is ready to fire (HUD + tests). */
+  canCallSquad(id: CallinId): boolean {
+    const def = CALLINS[id];
+    return !!def && canCallCallin(this.squadCharge, id);
+  }
+
+  /**
+   * Raven Squad call-in. Spends command charge and fires the effect; returns
+   * whether it actually went out.
+   */
+  callSquad(id: CallinId): boolean {
+    if (!this.squadCallins) return false;
+    if (!this.canCallSquad(id)) {
+      this.setMessage('NO COMMAND CHARGE');
+      return false;
+    }
+    this.squadCharge = spendSquadCharge(this.squadCharge, id);
+    if (id === 'havoc_barrage') this.havocBarrage();
+    else if (id === 'ghost_overwatch') this.ghostOverwatch();
+    else this.docRepair();
+    return true;
+  }
+
+  /** Havoc walks a barrage onto the ground ahead of the mech. */
+  private havocBarrage() {
+    const px = this.pos.x + Math.sin(this.hullYaw) * 55;
+    const pz = this.pos.z + Math.cos(this.hullYaw) * 55;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (Math.hypot(e.pos.x - px, e.pos.z - pz) > 32) continue;
+      this.damageEnemy(e, 130);
+    }
+    for (let i = 0; i < 3; i++) {
+      this.explosion(this.tmpA.set(px + (i - 1) * 9, 0.6, pz + (i - 1) * 5), 1.6);
+    }
+    this.audio.playExplosion(0, true);
+    this.setMessage('HAVOC — BARRAGE WALKING IN');
+    this.addFeed('HAVOC: BARRAGE');
+  }
+
+  /** Ghost takes the weakest hostile off the board and lights the sector. */
+  private ghostOverwatch() {
+    let target: Enemy | null = null;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (!target || e.hp < target.hp) target = e;
+    }
+    this.overwatchUntil = this.time + 20;
+    if (target) {
+      this.damageEnemy(target, 600);
+      this.setMessage('GHOST — TARGET DOWN, SECTOR LIT');
+    } else {
+      this.setMessage('GHOST — SECTOR LIT, NO CONTACTS');
+    }
+    this.addFeed('GHOST: OVERWATCH');
+    this.audio.playNova();
+  }
+
+  /** Doc patches the hull and dumps a fresh shield cell into the bus. */
+  private docRepair() {
+    const before = this.hp;
+    this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.35);
+    this.shieldHp = Math.max(this.shieldHp, this.stats.shieldMax);
+    if (this.shieldBroken && this.shieldHp >= this.stats.shieldMax) this.shieldBroken = false;
+    this.setMessage(`DOC — FIELD REPAIR +${Math.round(this.hp - before)} HULL`);
+    this.addFeed('DOC: HULL PATCHED');
+    this.audio.playNova();
+  }
+
+  private burstEmp(radius: number) {
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      if (Math.hypot(enemy.pos.x - this.pos.x, enemy.pos.z - this.pos.z) > radius) continue;
+      enemy.stunTime = Math.max(enemy.stunTime, enemy.boss ? 1.1 : 2.4);
+      this.elementBurst(this.enemyCenter(enemy), 'ice', 8);
+    }
+    this.weaponFx?.empDome?.(new THREE.Vector3(this.pos.x, this.pos.y + 1.1, this.pos.z), radius, 0x8beeff, 0.5);
+    this.audio.playNova();
   }
 
   private die() {
@@ -4667,7 +4988,7 @@ export class Game {
       z = Math.cos(a) * 150;
     }
     const palette = boss ? BOSS_PALETTE : PALETTES[kind];
-    const built = createEnemyMesh(kind, { boss, elite, palette });
+    const built = createEnemyInstance(kind, { boss, elite, palette });
     // capture structural parts up front — later narrowing branches would otherwise poison these types
     const turretOf = 'turret' in built ? built.turret : null;
     const torsoOf = 'torso' in built ? built.torso : null;
@@ -4684,7 +5005,7 @@ export class Game {
     const { bar, fg } = createBar();
     if (kind === 'heavy') bar.scale.setScalar(boss ? 2.4 : 1.6);
     const yaw = Math.atan2(this.pos.x - x, this.pos.z - z);
-    const scale = (1 + (this.wave - 1) * 0.065) * (boss ? 1.85 : 1) * (elite ? 1.7 : 1);
+    const scale = (1 + (this.wave - 1) * 0.065) * (boss ? 1.85 : 1) * (elite ? 1.7 : 1) * skillThreat(this);
     const e: Enemy = {
       kind,
       cfg: boss ? { ...cfg, name: BOSS_NAME, score: cfg.score * 4, cooldown: cfg.cooldown * 0.85, burstCount: cfg.burstCount + 1, speed: cfg.speed * 1.05 } : elite ? { ...cfg, name: `ELITE ${cfg.name}`, score: Math.round(cfg.score * 2.5), cooldown: cfg.cooldown * 0.85 } : cfg,
@@ -4857,7 +5178,7 @@ export class Game {
     dir.y += rand(-spread, spread) * 0.6;
     dir.z += rand(-spread, spread);
     dir.normalize().multiplyScalar(speed);
-    const dm = e.dmgMul * this.enemyDmgMul;
+    const dm = e.dmgMul * this.enemyDmgMul * skillThreat(this);
     const normDir = this.tmpA.copy(dir).normalize();
     if (e.kind === 'tank' || e.kind === 'bastion' || e.kind === 'mammoth') {
       this.spawnProjectile('enemy', 'shell', muzzle, dir, 17 * dm, 5, gravity, 6, 0);
@@ -5308,11 +5629,11 @@ export class Game {
     }
     this.alertUnit(e, 4);
     for (const o of this.enemies) if (o !== e && !o.aware && o.pos.distanceTo(e.pos) < 45) this.alertUnit(o, 4);
+    const crit = this.rollCrit(dmg);
     let wasCrit = false;
-    if (this.stats.critChance > 0 && Math.random() < this.stats.critChance) {
-      dmg *= 2;
+    if (crit.crit) {
+      dmg = crit.dmg;
       wasCrit = true;
-      this.critTime = this.time;
       this.audio.playCrit();
       this.sparks(this.tmpA.set(e.pos.x, e.pos.y + e.height * 0.5, e.pos.z), 1.5);
     } else {
@@ -5348,6 +5669,8 @@ export class Game {
     if (!e.alive) return;
     e.alive = false;
     this.killTime = this.time;
+    this.bankSquadCharge(e.boss);
+    if (skillEffects(this).cooldownCut > 0 || skillEffects(this).shieldOnKill > 0) this.onKillSkills();
     if (e.kind === 'sapper') this.sapperBlast(e, award ? 0.72 : 1);
     if (e.burnTime > 0 && this.evolved('flame')) {
       const point = this.enemyCenter(e);
@@ -5498,6 +5821,9 @@ export class Game {
 
   private updateWaves(dt: number) {
     if (!this.alive) return;
+    // Hostiles ordered onto the field arrive over the next few frames instead
+    // of all at once, so the wave never blocks a frame.
+    if (this.spawnQueue.length) this.drainSpawnQueue();
     // In campaign mode, random wave survival loops are disabled. Tactical military objectives control encounters.
     if (this.opts.campaignMode) return;
     // The reward draft waits for the celebration to land: the arena stays
@@ -5508,21 +5834,27 @@ export class Game {
       if (this.victoryTimer <= 0) {
         this.victoryPending = false;
         this.victoryTimer = 0;
-        // A new sector is generated for every stage that is won.
+        // One paused upgrade pick per wave, or two after a boss.
+        this.grantOffer();
+        if (this.wave % 5 === 0) this.grantOffer();
+        // A new sector is generated for every stage that is won. Generating it
+        // is a few hundred milliseconds of work, so it happens *behind the
+        // draft screen* — the simulation is frozen and the player is reading
+        // cards — instead of stalling the live arena right after the kill.
         if (this.pendingArena > 0) {
           const stage = this.pendingArena;
           this.pendingArena = 0;
           this.rebuildArena(stage);
         }
-        // One paused upgrade pick per wave, or two after a boss.
-        this.grantOffer();
-        if (this.wave % 5 === 0) this.grantOffer();
       }
       return;
     }
     if (!this.waveActive) {
       this.waveTimer -= dt;
       if (this.waveTimer <= 0 && !this.victoryPending) this.startWave();
+    } else if (this.enemies.length === 0 && this.spawnQueue.length > 0) {
+      // Hostiles are still rolling in: this wave is anything but clear.
+      this.drainSpawnQueue();
     } else if (this.enemies.length === 0) {
       this.waveActive = false;
       this.waveTimer = 6 - STAGE_CLEAR_DELAY;
@@ -5579,8 +5911,35 @@ export class Game {
     return nextAt - this.wave + (this.waveActive ? 1 : 0);
   }
 
+  /**
+   * Hostiles still waiting to enter the arena.
+   *
+   * A whole wave used to be assembled inside `startWave`, which blocked the
+   * frame that should have been the most exciting of the stage. Spawns are
+   * queued instead and drained a few per frame, which keeps the frame budget
+   * flat without the player seeing hostiles pop in (they arrive at 100m+).
+   */
+  private spawnQueue: PendingSpawn[] = [];
+
+  private requestSpawn(kind: EnemyKind, x?: number, z?: number, boss = false, elite = false) {
+    this.spawnQueue.push({ kind, x, z, boss, elite });
+  }
+
+  /** Spawn queued hostiles, staying inside a small slice of the frame budget. */
+  private drainSpawnQueue(budgetMs = 4) {
+    const queue = this.spawnQueue;
+    if (!queue.length) return;
+    const started = performance.now();
+    while (queue.length) {
+      const next = queue.shift()!;
+      this.spawnEnemy(next.kind, next.x, next.z, next.boss, next.elite);
+      if (performance.now() - started >= budgetMs) break;
+    }
+  }
+
   private startWave() {
     this.wave++;
+    this.spawnQueue.length = 0;
     // The crew reloads both mounted racks and prepares them for the next stage.
     const neededRearm = this.ordnance.missing;
     this.ordnance.refill();
@@ -5622,23 +5981,28 @@ export class Game {
       if (tail < 0.74) return 'apc';
       return tail < 0.88 ? 'tank' : 'mammoth';
     };
+    // Where hostiles have been ordered to, including those still queued: the
+    // spacing checks below must see the whole formation, not just what has
+    // already been wheeled onto the sand.
+    const ordered: { x: number; z: number }[] = [];
+    let convoyLead: { x: number; z: number } | null = null;
     for (let i = 0; i < count; i++) {
       const kind = tag === 'salvage' && i === 0 ? 'jackal' : tag === 'convoy' ? (i === 0 ? 'mender' : i % 2 ? 'bastion' : 'tank') : pickKind();
       if (tag === 'convoy' && i > 0) {
         // Form up on the lead repair walker, not at unrelated spawn points.
-        const lead = this.enemies[this.enemies.length - i];
         let placed = false;
         for (let t = 0; t < 20; t++) {
           const a = rand(0, TWO_PI), r = rand(12, 35);
-          const x = lead.pos.x + Math.sin(a) * r, z = lead.pos.z + Math.cos(a) * r;
+          const x = (convoyLead?.x ?? this.pos.x) + Math.sin(a) * r, z = (convoyLead?.z ?? this.pos.z) + Math.cos(a) * r;
           if (Math.hypot(x, z) > this.arenaR - 14 || Math.hypot(x-this.pos.x,z-this.pos.z) < 70) continue;
           if (nearObstacles(x, z, 8).some(o => obsDist(o, x, z) < 6)) continue;
-          if (this.enemies.some(o => Math.hypot(o.pos.x-x,o.pos.z-z) < 10)) continue;
-          this.spawnEnemy(kind, x, z);
+          if (ordered.some(o => Math.hypot(o.x-x,o.z-z) < 10)) continue;
+          this.requestSpawn(kind, x, z);
+          ordered.push({ x, z });
           placed = true;
           break;
         }
-        if (!placed) this.spawnEnemy(kind);
+        if (!placed) this.requestSpawn(kind);
       } else if (tag === 'ambush') {
         // hostiles close in from every direction
         const a = (i / count) * TWO_PI + rand(-0.25, 0.25);
@@ -5649,12 +6013,22 @@ export class Game {
           const z = this.pos.z + Math.cos(a) * d;
           if (Math.hypot(x, z) > this.arenaR - 16) continue;
           if (nearObstacles(x, z, 8).some((o) => obsDist(o, x, z) < 6)) continue;
-          this.spawnEnemy(kind, x, z);
+          this.requestSpawn(kind, x, z);
+          ordered.push({ x, z });
           placed = true;
         }
-        if (!placed) this.spawnEnemy(kind);
-      } else {
+        if (!placed) this.requestSpawn(kind);
+      } else if ((tag === 'convoy' && i === 0) || (tag === 'salvage' && i === 0)) {
+        // The lead walker (and the cache runner) must exist as soon as the wave
+        // is announced: the rest of the formation and the cargo are built from it.
         this.spawnEnemy(kind);
+        const lead = this.enemies[this.enemies.length - 1];
+        if (lead) {
+          convoyLead = { x: lead.pos.x, z: lead.pos.z };
+          ordered.push({ x: lead.pos.x, z: lead.pos.z });
+        }
+      } else {
+        this.requestSpawn(kind);
       }
     }
     if (tag === 'salvage') {
@@ -5668,11 +6042,11 @@ export class Game {
     // an elite champion drops a supply pod when destroyed
     const elite = !bossWave && this.wave >= 3 && Math.random() < 0.35 + Math.min(0.3, this.wave * 0.02);
     if (elite) {
-      this.spawnEnemy(Math.random() < 0.5 ? 'tank' : 'mech', undefined, undefined, false, true);
+      this.requestSpawn(Math.random() < 0.5 ? 'tank' : 'mech', undefined, undefined, false, true);
       this.addFeed('ELITE CHAMPION DETECTED');
     }
     if (bossWave) {
-      this.spawnEnemy('heavy', undefined, undefined, true);
+      this.requestSpawn('heavy', undefined, undefined, true);
       this.setMessage(`STAGE ${this.wave}  —  ${BOSS_NAME} ENTERS THE ARENA`);
       this.addFeed('PRIORITY TARGET: HEAVY TITAN CHASSIS');
       // The only scripted sky delivery in a boss fight is a repair kit.
@@ -6368,7 +6742,14 @@ export class Game {
     if (this.feed.length > 5) this.feed.shift();
   }
 
+  /** Radar detection radius in metres: base sensor plus the Sensor Suite skill. */
+  private radarRange() {
+    const overwatch = this.time < (Number.isFinite(this.overwatchUntil) ? this.overwatchUntil : -1) ? 70 : 0;
+    return 180 + skillEffects(this).radarBonus + overwatch;
+  }
+
   private buildHud(): HudState {
+    const squad = this.squadCallins ? squadHudModel(this.squadCharge) : undefined;
     const sy = Math.sin(this.turretYaw);
     const cy = Math.cos(this.turretYaw);
     const blips: RadarBlip[] = [];
@@ -6383,7 +6764,7 @@ export class Game {
       if (!e.alive) continue;
       const r = rel(e.pos.x, e.pos.z);
       if (e.boss) boss = { name: e.cfg.name, hp: e.hp / e.maxHp };
-      if (r.d < 180) {
+      if (r.d < this.radarRange()) {
         blips.push({ x: r.x, y: r.y, kind: e.boss ? 'boss' : e.kind, alert: e.aware, dist: r.d });
       } else if (showEdgeEnemies || e.boss) {
         const inv = 1 / Math.max(1, r.d);
@@ -6561,7 +6942,7 @@ export class Game {
       score: this.score,
       kills: this.kills,
       wave: this.wave,
-      enemiesLeft: this.enemies.length,
+      enemiesLeft: this.enemies.length + this.spawnQueue.length,
       turretYaw: this.turretYaw,
       hullYaw: this.hullYaw,
       pitch: this.pitch,
@@ -6586,6 +6967,7 @@ export class Game {
       time: this.time,
       zoom: this.zoom,
       thirdPerson: this.thirdPerson,
+      squad,
       aimedEnemy,
       lockedTarget,
       vehicleName: this.mechName,

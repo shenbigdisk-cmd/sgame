@@ -1,4 +1,5 @@
 import type { VehicleType } from './types';
+import { VoiceBudget, governorGain, type VoicePriority } from './audioMix';
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const rr = (a: number, b: number) => a + Math.random() * (b - a);
@@ -78,6 +79,8 @@ const BASS_PATTERN = [55, 0, 0, 55, 0, 0, 65.41, 0, 55, 0, 0, 82.41, 0, 73.42, 0
 export class AudioManager {
   ctx: AudioContext;
   private master: GainNode;
+  /** Fixed mix headroom, ahead of the limiter and the user volume. */
+  private mixBus: GainNode;
   private sfx: GainNode;
   private musicGain: GainNode;
   private reverbIn: GainNode;
@@ -91,29 +94,52 @@ export class AudioManager {
   private musicVolume = 0.6;
   private lastSound: Partial<Record<LimitedSound, number>> = {};
   private mgCount = 0;
+  /** Concurrency ledger: a wall of noise must not starve the audio thread. */
+  private voices = new VoiceBudget();
+  /** Priority stamped on the voices built by the sound currently playing. */
+  private voicePriority: VoicePriority = 1;
+  /** Voices currently believed to be sounding (diagnostics + tests). */
+  liveVoices = 0;
+  /** Last governor target actually pushed to the bus. */
+  private governorTarget = 1;
+  /** Source nodes by voice id, so an evicted voice can actually be stopped. */
+  private voiceSources = new Map<number, AudioScheduledSourceNode>();
+  /** Last engine telemetry push, to keep 60 fps updates off the audio thread. */
+  private enginePush = { time: -1, speed: -1, throttle: false };
 
   constructor() {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new AC();
     const ctx = this.ctx;
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.knee.value = 18;
-    comp.ratio.value = 5;
-    comp.attack.value = 0.004;
-    comp.release.value = 0.22;
-    comp.connect(ctx.destination);
+    // Peak limiter, not a mix leveller. The effects bus is kept livable by the
+    // voice governor, so this stage only has to stop transients from clipping.
+    // The old setting (-14 dB threshold, 5:1) pulled 20 dB out of every shot
+    // cluster, which is what made the mix duck and smear under fire.
+    comp.threshold.value = -5;
+    comp.knee.value = 6;
+    comp.ratio.value = 12;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.15;
+    // Signal order matters: buses -> mix bus -> limiter -> user volume -> out.
+    // The limiter used to sit *after* the user volume, so turning the volume
+    // down changed how hard the mix was being compressed. Now the character of
+    // the mix is fixed and the master volume is only a volume.
     this.master = ctx.createGain();
     this.master.gain.value = 0.75;
-    this.master.connect(comp);
+    this.master.connect(ctx.destination);
+    comp.connect(this.master);
+    this.mixBus = ctx.createGain();
+    this.mixBus.gain.value = 0.6;
+    this.mixBus.connect(comp);
     this.sfx = ctx.createGain();
-    this.sfx.connect(this.master);
+    this.sfx.connect(this.mixBus);
     this.musicGain = ctx.createGain();
     this.musicGain.gain.value = 0.17;
-    this.musicGain.connect(this.master);
+    this.musicGain.connect(this.mixBus);
 
     // procedural reverb impulse: decaying stereo noise with a few early reflections
-    const len = Math.floor(ctx.sampleRate * 2.4);
+    const len = Math.floor(ctx.sampleRate * 1.8);
     const impulse = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const data = impulse.getChannelData(ch);
@@ -127,7 +153,7 @@ export class AudioManager {
     wet.gain.value = 0.42;
     this.reverbIn.connect(conv);
     conv.connect(wet);
-    wet.connect(this.master);
+    wet.connect(this.mixBus);
 
     const n = ctx.sampleRate * 2;
     this.noise = ctx.createBuffer(1, n, ctx.sampleRate);
@@ -162,8 +188,14 @@ export class AudioManager {
     return this.musicOn;
   }
 
-  /** gain -> [lowpass] -> [pan] -> sfx (+ reverb send) */
-  private route(pan = 0, wet = 0.2, cutoff = 20000, gain = 1): GainNode {
+  /**
+   * gain -> [lowpass] -> [pan] -> sfx (+ reverb send)
+   *
+   * `priority` stamps every voice this sound builds; 2 is player-critical,
+   * 1 is normal, 0 is flavour that may be dropped when the fight is saturated.
+   */
+  private route(pan = 0, wet = 0.2, cutoff = 20000, gain = 1, priority: VoicePriority = 1): GainNode {
+    this.voicePriority = priority;
     const ctx = this.ctx;
     const g = ctx.createGain();
     g.gain.value = gain;
@@ -199,12 +231,47 @@ export class AudioManager {
     };
   }
 
+  /**
+   * Ask the ledger for a voice. Returns the stop time when admitted, or null
+   * when the mix is saturated and this voice should be skipped.
+   */
+  private admitVoice(t: number, dur: number, src: AudioScheduledSourceNode | null): number | null {
+    const stopAt = t + dur + 0.05;
+    if (!src) return null;
+    const admit = this.voices.register(this.ctx.currentTime, stopAt, this.voicePriority);
+    if (!admit.admitted) return null;
+    this.voiceSources.set(admit.id, src);
+    this.retuneGovernor();
+    return stopAt;
+  }
+
+  /** Update the effects bus from the live voice count, without spamming automation. */
+  private retuneGovernor() {
+    this.voices.prune(this.ctx.currentTime);
+    // Forget handles for voices that finished, so the map cannot grow forever.
+    for (const id of this.voiceSources.keys()) {
+      if (!this.voices.has(id)) this.voiceSources.delete(id);
+    }
+    const live = this.voices.active;
+    this.liveVoices = live;
+    const target = governorGain(live);
+    // Compare against the intent, not the ramping value: reading gain.value
+    // mid-ramp would make a burst of voices re-issue the same automation.
+    if (Math.abs(target - this.governorTarget) < 0.02) return;
+    this.governorTarget = target;
+    this.sfx.gain.setTargetAtTime(target, this.ctx.currentTime, 0.06);
+  }
+
   private noiseAt(dest: AudioNode, t0: number, o: NoiseOpts) {
     const ctx = this.ctx;
-    const t = t0 + (o.delay ?? 0);
+    // A few milliseconds of start jitter decorrelates identical voices; without
+    // it a burst of same-pitch shots sums coherently and spikes the bus.
+    const t = t0 + (o.delay ?? 0) + Math.random() * 0.003;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
     src.loop = true;
+    const stopAt = this.admitVoice(t, o.dur, src);
+    if (stopAt === null) return;
     const filt = ctx.createBiquadFilter();
     filt.type = o.type;
     filt.frequency.setValueAtTime(o.f0, t);
@@ -216,12 +283,12 @@ export class AudioManager {
     g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
     src.connect(filt).connect(g).connect(dest);
     src.start(t, Math.random() * 1.2);
-    src.stop(t + o.dur + 0.05);
+    src.stop(stopAt);
   }
 
   private toneAt(dest: AudioNode, t0: number, o: ToneOpts) {
     const ctx = this.ctx;
-    const t = t0 + (o.delay ?? 0);
+    const t = t0 + (o.delay ?? 0) + Math.random() * 0.003;
     const osc = ctx.createOscillator();
     osc.type = o.type;
     osc.frequency.setValueAtTime(o.f0, t);
@@ -230,9 +297,11 @@ export class AudioManager {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(o.gain, t + (o.attack ?? 0.005));
     g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
+    const stopAt = this.admitVoice(t, o.dur, osc);
+    if (stopAt === null) return;
     osc.connect(g).connect(dest);
     osc.start(t);
-    osc.stop(t + o.dur + 0.05);
+    osc.stop(stopAt);
   }
 
   /** Coalesce extremely dense events without silencing a different weapon. */
@@ -298,7 +367,8 @@ export class AudioManager {
   playMG(kind: 'autocannon' | 'coil' | 'beam' | 'vulcan' | 'bushmaster' = 'autocannon') {
     if (!this.allowSound(kind, 0.035)) return;
     this.mgCount++;
-    const d = this.route(0, 0.09);
+    // Wet reverb on rapid fire only adds mud and convolution work.
+    const d = this.route(0, 0, 20000, 1, 2);
     const pitch = rr(0.92, 1.08);
     if (kind === 'beam') {
       // A quick capacitor chirp, focused energy pulse and soft mechanical body.
@@ -523,7 +593,7 @@ export class AudioManager {
     const range = dist < 100 ? 'near' : 'far';
     const side = pan < -0.3 ? 'left' : pan > 0.3 ? 'right' : 'center';
     if (!this.allowSound(`enemyShot:${kind}:${range}:${side}`, 0.07)) return;
-    const d = this.route(pan, 0.2 + dist / 700, s.cutoff, s.g);
+    const d = this.route(pan, 0.2 + dist / 700, s.cutoff, s.g, dist < 90 ? 2 : 1);
     const t = this.ctx.currentTime + s.delay;
     if (kind === 'sniper') {
       this.noiseAt(d, t, { dur: 0.3, type: 'highpass', f0: 1200, f1: 300, gain: 0.5 });
@@ -551,7 +621,7 @@ export class AudioManager {
     const range = dist < 45 ? 'near' : dist < 140 ? 'mid' : 'far';
     const side = pan < -0.3 ? 'left' : pan > 0.3 ? 'right' : 'center';
     if (gain < 0.015 || !this.allowSound(`explosion:${big ? 'big' : 'small'}:${range}:${side}`, 0.065)) return;
-    const d = this.route(pan, big ? 0.42 : 0.3, s.cutoff, gain);
+    const d = this.route(pan, big ? 0.42 : 0.3, s.cutoff, gain, dist < 90 ? 2 : 1);
     const t = this.ctx.currentTime + s.delay;
     const pitch = rr(0.88, 1.12);
     this.noiseAt(d, t, { dur: 0.1, type: 'highpass', f0: 1600 * pitch, f1: 420, gain: 0.4 });
@@ -752,6 +822,16 @@ export class AudioManager {
     if (!e) return;
     const t = this.ctx.currentTime;
     const f = clamp(speedFactor, 0, 1);
+    // The engine is telemetry, not a weapon: pushing eight audible-parameter
+    // changes every frame (480 automation events a second at 60 fps) is pure
+    // audio-thread load for movement nobody can hear. 20 Hz with a dead band
+    // tracks speed just as smoothly for a fraction of the traffic.
+    const last = this.enginePush;
+    const moved = Math.abs(f - last.speed) > 0.015 || throttle !== last.throttle;
+    if (!moved || t - last.time < 0.05) return;
+    last.time = t;
+    last.speed = f;
+    last.throttle = throttle;
     const boost = throttle ? 0.12 : 0;
     const p = PROFILES[e.type];
     e.oscs[0].frequency.setTargetAtTime(p.base * (1 + f * 1.25), t, 0.15);
@@ -1016,6 +1096,8 @@ export class AudioManager {
   }
 
   dispose() {
+    this.voices.clear();
+    this.voiceSources.clear();
     this.stopEngine();
     this.stopAmbience();
     this.stopMusic();

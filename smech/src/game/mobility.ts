@@ -43,12 +43,20 @@ export function backpackThrustStrength(state: Pick<MobilityStepResult, 'thrustin
  * factory chassis class when using stock struts.
  */
 export function resolveMobilityMode(vehicle: VehicleType, driveId?: string): MobilityMode {
+  // Sustained vernier flight is the Gundam airframe's signature and nobody
+  // else's. Fitting humanoid field-motor legs to a Warden gives it the drive's
+  // speed and damping, but it still leaves the ground on jump jets — a lighter
+  // chassis must not buy its way into the flight profile.
+  const canFly = vehicle === 'gundam';
+
   if (driveId === 'd_heavy_tracks' || driveId === 'd_6x6_wheels') return 'siege_ram';
-  if (driveId === 'd_mobile_suit' || driveId === 'd_skimmer') return 'vernier_flight';
+  if (driveId === 'd_mobile_suit' || driveId === 'd_skimmer') {
+    return canFly ? 'vernier_flight' : 'jump_jets';
+  }
   if (driveId === 'd_atlas' || driveId === 'd_anvil') return 'heavy_jump';
   if (driveId === 'd_sprint') return 'jump_jets';
 
-  if (vehicle === 'gundam') return 'vernier_flight';
+  if (canFly) return 'vernier_flight';
   if (vehicle === 'type61' || vehicle === 'stryker') return 'siege_ram';
   if (vehicle === 'pyre') return 'heavy_jump';
   return 'jump_jets';
@@ -201,8 +209,11 @@ export class MobilityController {
         this.rechargeDelay = 0.3;
         thrusting = true;
       } else {
+        // Refuel only on the deck. Recharging while airborne is what used to
+        // let a Mobile Suit hover forever: glide down, top the tank back up in
+        // the air, thrust again. Flight is a budget, not a state.
         if (this.rechargeDelay > 0) this.rechargeDelay = Math.max(0, this.rechargeDelay - dt);
-        else this.fuel = Math.min(1, this.fuel + dt * 0.42);
+        else if (!this.airborne) this.fuel = Math.min(1, this.fuel + dt * 0.42);
       }
 
       if (this.airborne) {
@@ -276,8 +287,9 @@ export class MobilityController {
     }
 
     if (!thrusting) {
+      // Jump jets refill on the ground only; you cannot air-refuel a jump.
       if (this.rechargeDelay > 0) this.rechargeDelay = Math.max(0, this.rechargeDelay - dt);
-      else this.fuel = Math.min(1, this.fuel + dt * (heavy ? 0.36 : 0.45));
+      else if (!this.airborne) this.fuel = Math.min(1, this.fuel + dt * (heavy ? 0.36 : 0.45));
     }
 
     if (this.airborne) {

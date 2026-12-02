@@ -6,6 +6,7 @@ import {
   buildSmoothOrganicLoft,
 } from './saltlineVisuals';
 import { makeHullDecalMesh } from './mechDecals';
+import { weldParts } from './geometryWeld';
 import type { EnemyKind } from './types';
 
 /**
@@ -1679,12 +1680,21 @@ export function attachWarlordRegalia(
   }
 }
 
-export function createEnemyMesh(
-  kind: EnemyKind,
-  opts: { boss?: boolean; elite?: boolean; palette?: Palette } = {},
-): TankMesh | SapperMesh | MechMesh {
-  const palette = opts.palette ?? (opts.boss ? WARLORD_PALETTE : ENEMY_PALETTES[kind]);
-  let built: TankMesh | SapperMesh | MechMesh;
+export interface EnemyMeshOptions {
+  boss?: boolean;
+  elite?: boolean;
+  palette?: Palette;
+}
+
+export type EnemyMesh = TankMesh | SapperMesh | MechMesh;
+
+function resolvePalette(kind: EnemyKind, opts: EnemyMeshOptions): Palette {
+  return opts.palette ?? (opts.boss ? WARLORD_PALETTE : ENEMY_PALETTES[kind]);
+}
+
+export function createEnemyMesh(kind: EnemyKind, opts: EnemyMeshOptions = {}): EnemyMesh {
+  const palette = resolvePalette(kind, opts);
+  let built: EnemyMesh;
 
   if (kind === 'skimmer') {
     built = createSkimmerMesh(palette);
@@ -1715,6 +1725,273 @@ export function createEnemyMesh(
 
   return built;
 }
+
+// ---------------------------------------------------------------------------
+// Instanced spawns: cached templates
+// ---------------------------------------------------------------------------
+/**
+ * Spawning a hostile used to rebuild its whole chassis from scratch — 60 to 90
+ * meshes, geometries and materials — in the frame the wave appeared. With a
+ * full wave that was a hundred-millisecond freeze right when the fight started.
+ *
+ * Each chassis shape is now built once per (kind, boss/elite, palette) and kept
+ * as a template. A spawn clones the template: the clone shares the template's
+ * geometries (no CPU work, no GPU upload, no extra draw-call state) and gets
+ * its own copies of the handful of materials, because hit flashes and wreck
+ * charring tint them per unit.
+ */
+interface EnemyTemplate {
+  built: EnemyMesh;
+  /** node -> pre-order index, so a clone's nodes can be matched exactly */
+  index: Map<THREE.Object3D, number>;
+}
+
+const TEMPLATES = new Map<string, EnemyTemplate>();
+const PALETTE_IDS = new WeakMap<Palette, number>();
+let nextPaletteId = 1;
+
+function templateKey(kind: EnemyKind, opts: EnemyMeshOptions): string {
+  const palette = resolvePalette(kind, opts);
+  let id = PALETTE_IDS.get(palette);
+  if (id === undefined) {
+    id = nextPaletteId++;
+    PALETTE_IDS.set(palette, id);
+  }
+  return `${kind}|${opts.boss ? 'b' : ''}${opts.elite ? 'e' : ''}|${id}`;
+}
+
+/**
+ * Template geometry is shared by every spawned clone, so it must survive the
+ * death of any single unit. The engine's disposal helpers skip geometry marked
+ * this way; materials are always owned per unit.
+ */
+function markShared(obj: THREE.Object3D) {
+  obj.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.userData = { ...mesh.geometry.userData, shared: true };
+  });
+}
+
+/** Release the per-unit material copies of a spawned chassis (geometry is shared). */
+export function disposeInstanceMaterials(root: THREE.Object3D) {
+  const seen = new Set<THREE.Material>();
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of materials) {
+      if (!material || seen.has(material)) continue;
+      seen.add(material);
+      material.dispose();
+    }
+  });
+}
+
+/**
+ * Collapse a chassis into one draw per material per moving part.
+ *
+ * A hostile is 40-90 separate meshes, but only four kinds of node ever move:
+ * the root, the torso or turret, and each leg's hip / knee / ankle. Everything
+ * hanging off a moving node holds still relative to it, so those meshes are
+ * welded per material and drawn once. Templates are built once per chassis and
+ * cloned, so a 90-mesh mech ends up costing a dozen draw calls per spawn with
+ * no per-frame work added.
+ *
+ * Parts are welded in their bone's space, so hinged legs still articulate; a
+ * part that cannot be welded (multi-material, mixed attributes) is left alone.
+ */
+function weldBones(built: EnemyMesh) {
+  const bones = new Set<THREE.Object3D>([built.group]);
+  if ('turret' in built && built.turret) bones.add(built.turret);
+  if ('torso' in built && built.torso) bones.add(built.torso);
+  if ('legs' in built) {
+    for (const leg of built.legs) {
+      bones.add(leg);
+      const knee = leg.userData.knee as THREE.Object3D | undefined;
+      const ankle = leg.userData.ankle as THREE.Object3D | undefined;
+      if (knee) bones.add(knee);
+      if (ankle) bones.add(ankle);
+    }
+  }
+
+  const boneOf = (mesh: THREE.Object3D): THREE.Object3D | null => {
+    let cur = mesh.parent;
+    while (cur) {
+      if (bones.has(cur)) return cur;
+      cur = cur.parent;
+    }
+    return null;
+  };
+
+  built.group.updateMatrixWorld(true);
+  const byBone = new Map<THREE.Object3D, Map<THREE.Material, THREE.Mesh[]>>();
+  built.group.traverse((node) => {
+    const mesh = node as THREE.Mesh & { isInstancedMesh?: boolean };
+    if (!mesh.isMesh || mesh.visible === false) return;
+    // an InstancedMesh already draws many copies in one call; welding it would
+    // collapse those copies into the single matrix of the base geometry
+    if (mesh.isInstancedMesh) return;
+    if (Array.isArray(mesh.material)) return;
+    const bone = boneOf(mesh);
+    if (!bone) return;
+    let byMaterial = byBone.get(bone);
+    if (!byMaterial) byBone.set(bone, (byMaterial = new Map()));
+    const list = byMaterial.get(mesh.material) ?? [];
+    list.push(mesh);
+    byMaterial.set(mesh.material, list);
+  });
+
+  for (const [bone, byMaterial] of byBone) {
+    const inverse = new THREE.Matrix4().copy(bone.matrixWorld).invert();
+    for (const [material, list] of byMaterial) {
+      if (list.length < 2) continue;
+      const parts = list.map((mesh) => ({
+        geo: mesh.geometry,
+        local: new THREE.Matrix4().multiplyMatrices(inverse, mesh.matrixWorld),
+      }));
+      const welded = weldParts(parts);
+      if (!welded) continue;
+      const merged = new THREE.Mesh(welded, material);
+      merged.castShadow = list.every((mesh) => mesh.castShadow);
+      merged.receiveShadow = list.every((mesh) => mesh.receiveShadow);
+      merged.name = 'welded';
+      bone.add(merged);
+      for (const mesh of list) mesh.parent?.remove(mesh);
+    }
+  }
+}
+
+function getTemplate(kind: EnemyKind, opts: EnemyMeshOptions): EnemyTemplate {
+  const key = templateKey(kind, opts);
+  let template = TEMPLATES.get(key);
+  if (!template) {
+    const built = createEnemyMesh(kind, opts);
+    weldBones(built);
+    markShared(built.group);
+    const index = new Map<THREE.Object3D, number>();
+    let next = 0;
+    built.group.traverse((node) => index.set(node, next++));
+    template = { built, index };
+    TEMPLATES.set(key, template);
+  }
+  return template;
+}
+
+/**
+ * Materials carry hand-written shader patches (`onBeforeCompile`) that
+ * `Material.clone()` does not copy, so they are re-attached explicitly.
+ */
+function cloneEnemyMaterial<T extends THREE.Material>(source: T): T {
+  const copy = source.clone() as T & {
+    onBeforeCompile?: THREE.Material['onBeforeCompile'];
+    customProgramCacheKey?: () => string;
+  };
+  const origin = source as unknown as {
+    onBeforeCompile?: THREE.Material['onBeforeCompile'];
+    customProgramCacheKey?: () => string;
+  };
+  if (origin.onBeforeCompile) copy.onBeforeCompile = origin.onBeforeCompile;
+  if (origin.customProgramCacheKey) copy.customProgramCacheKey = origin.customProgramCacheKey;
+  return copy;
+}
+
+/**
+ * Structural clone of a chassis node tree.
+ *
+ * `Object3D.clone()` is not usable here: it deep-copies `userData` through
+ * `JSON.stringify`, and the walker rigs keep direct references to their knee
+ * and ankle joints in `userData`. Serialising those walks the whole scene graph
+ * (including canvas textures) and took tens of milliseconds per hostile. This
+ * copy shares geometry and materials by reference and re-links object
+ * references afterwards, which is what a spawn actually needs.
+ */
+function cloneEnemyNode(source: THREE.Object3D, links: { node: THREE.Object3D; key: string; from: THREE.Object3D }[]): THREE.Object3D {
+  const Ctor = source.constructor as new () => THREE.Object3D;
+  const node = new Ctor();
+  node.name = source.name;
+  node.position.copy(source.position);
+  node.quaternion.copy(source.quaternion);
+  node.scale.copy(source.scale);
+  node.visible = source.visible;
+  node.castShadow = source.castShadow;
+  node.receiveShadow = source.receiveShadow;
+  node.frustumCulled = source.frustumCulled;
+  node.renderOrder = source.renderOrder;
+  node.layers.mask = source.layers.mask;
+
+  const mesh = node as THREE.Mesh;
+  const sourceMesh = source as THREE.Mesh;
+  if (sourceMesh.isMesh) {
+    mesh.geometry = sourceMesh.geometry;
+    mesh.material = sourceMesh.material;
+    mesh.morphTargetInfluences = sourceMesh.morphTargetInfluences;
+  }
+
+  for (const [key, value] of Object.entries(source.userData)) {
+    if (value && typeof value === 'object' && (value as THREE.Object3D).isObject3D) {
+      // re-linked from the template once the whole tree exists
+      links.push({ node, key, from: value as THREE.Object3D });
+      node.userData[key] = null;
+    } else if (typeof value !== 'function') {
+      node.userData[key] = value;
+    }
+  }
+
+  for (const child of source.children) node.add(cloneEnemyNode(child, links));
+  return node;
+}
+
+/**
+ * A spawnable hostile: a clone of the cached template with per-unit materials.
+ * Carries the same shape as `createEnemyMesh` returns.
+ */
+export function createEnemyInstance(kind: EnemyKind, opts: EnemyMeshOptions = {}): EnemyMesh {
+  const { built, index } = getTemplate(kind, opts);
+  const links: { node: THREE.Object3D; key: string; from: THREE.Object3D }[] = [];
+  const group = cloneEnemyNode(built.group, links) as THREE.Group;
+
+  const copies: THREE.Object3D[] = [];
+  group.traverse((node) => copies.push(node));
+  for (const link of links) {
+    const at = index.get(link.from);
+    link.node.userData[link.key] = at === undefined ? null : copies[at];
+  }
+
+  const materials = new Map<THREE.Material, THREE.Material>();
+  const instanceMaterial = (source: THREE.Material): THREE.Material => {
+    let copy = materials.get(source);
+    if (!copy) {
+      copy = cloneEnemyMaterial(source);
+      materials.set(source, copy);
+    }
+    return copy;
+  };
+  for (const node of copies) {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) continue;
+    const material = mesh.material as THREE.Material | THREE.Material[];
+    mesh.material = Array.isArray(material) ? material.map(instanceMaterial) : instanceMaterial(material);
+  }
+
+  const pick = <T extends THREE.Object3D>(node: T | null | undefined): T | null => {
+    if (!node) return null;
+    const i = index.get(node);
+    return i === undefined ? null : ((copies[i] ?? null) as T | null);
+  };
+  const flashMats = built.flashMats.map(
+    (material) => instanceMaterial(material) as THREE.MeshStandardMaterial,
+  );
+  if ('legs' in built) {
+    const legs = built.legs.map((leg) => pick(leg)).filter((leg): leg is THREE.Object3D => Boolean(leg));
+    return { group, torso: pick(built.torso) as THREE.Group, legs, flashMats };
+  }
+  if ('turret' in built) {
+    return { group, turret: pick(built.turret) as THREE.Group, flashMats };
+  }
+  return { group, torso: pick(built.torso) as THREE.Group, flashMats };
+}
+
 
 // ---------------------------------------------------------------------------
 // Health Bar UI Billboard

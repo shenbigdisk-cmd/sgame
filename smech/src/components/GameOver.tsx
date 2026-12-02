@@ -1,12 +1,15 @@
 import type { GameStats } from '../game/types';
 import { VEHICLES } from '../game/vehicles';
 import type { RunRecord } from '../game/records';
+import type { CampaignSetback } from '../game/campaign';
 
 interface Props {
   stats: GameStats;
   records?: RunRecord[];
   onRetry: (freshSector: boolean) => void;
   onMenu: () => void;
+  /** Present only when a campaign operation was lost: what the next attempt costs. */
+  campaignSetback?: CampaignSetback | null;
 }
 
 const DISPLAY = "'Orbitron', 'Share Tech Mono', monospace";
@@ -22,7 +25,7 @@ function rank(score: number) {
   return { title: 'RECRUIT', color: '#c8c8c8' };
 }
 
-export default function GameOver({ stats, records = [], onRetry, onMenu }: Props) {
+export default function GameOver({ stats, records = [], onRetry, onMenu, campaignSetback = null }: Props) {
   const accent = VEHICLES[stats.vehicle].accent;
   const r = rank(stats.score);
   const mins = Math.floor(stats.timeSurvived / 60);
@@ -61,6 +64,30 @@ export default function GameOver({ stats, records = [], onRetry, onMenu }: Props
             </div>
           )}
         </div>
+
+        {/* Campaign loss: the price of the next attempt */}
+        {campaignSetback && (
+          <div
+            className="mt-3 mb-1 flex-shrink-0 rounded border border-red-500/40 bg-red-950/20 px-3 py-2 text-left"
+            style={{ fontFamily: MONO }}
+          >
+            <div className="text-[10px] tracking-[0.3em] text-red-300">
+              // OP-{campaignSetback.operationNumber} NOT SECURED — {campaignSetback.title.toUpperCase()}
+            </div>
+            <div className="mt-1 text-[11px] text-zinc-300">
+              Loss {campaignSetback.setbacks} · redeploy at{' '}
+              <span className="text-amber-300 font-bold">{Math.round(campaignSetback.hullMul * 100)}% hull</span>{' '}
+              · salvage at{' '}
+              <span className="text-amber-300 font-bold">{Math.round(campaignSetback.salvageMul * 100)}%</span>{' '}
+              · Command standing −5
+            </div>
+            {campaignSetback.breached && (
+              <div className="mt-1 text-[10px] text-red-400">
+                OPERATION BREACHED — salvage capped at 50%. The line has to be retaken.
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Scrollable Results Body: flex-1 min-h-0 overflow-y-auto */}
         <div className="gameover-body flex flex-col gap-2.5 sm:gap-4 my-2 sm:my-3 flex-1 min-h-0 overflow-y-auto px-1 sm:px-2">
