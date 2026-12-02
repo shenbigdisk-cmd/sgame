@@ -6,6 +6,7 @@ import type { Settings } from '../game/settings';
 import type { CampaignMission, CampaignObjective, RadioTransmission } from '../game/campaign';
 import { CampaignEngine } from '../game/campaignEngine';
 import { CampaignWorldManager, type ObjectiveWaypoint } from '../game/campaignWorld';
+import type { PilotSkillRanks } from '../game/pilotSkills';
 import type { SoundtrackDirector } from '../game/soundtrack';
 import HUD from './HUD';
 import CampaignHUD from './CampaignHUD';
@@ -38,6 +39,8 @@ interface Props {
   onGameOver: (s: GameStats) => void;
   onAbort: () => void;
   campaignMission?: CampaignMission | null;
+  /** earned campaign skill ranks; wired into the sim only while a mission runs */
+  pilotSkills?: PilotSkillRanks;
   onCampaignVictory?: (mission: CampaignMission) => void;
   soundtrack?: SoundtrackDirector | null;
 }
@@ -64,11 +67,15 @@ export default function GameView({
   onGameOver,
   onAbort,
   campaignMission,
+  pilotSkills,
   onCampaignVictory,
   soundtrack,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
+  // Skill ranks are locked for the sortie: the Game reads them once when it is
+  // built, so a mid-mission state update can never rebuild the world underfoot.
+  const initialPilotSkills = useRef(pilotSkills);
   const [game, setGame] = useState<Game | null>(null);
   const [hud, setHud] = useState<HudState | null>(null);
   const [paused, setPaused] = useState(true);
@@ -171,6 +178,7 @@ export default function GameView({
           audio,
           settings: settingsRef.current,
           campaignMode: Boolean(campaignMission),
+          pilotSkills: initialPilotSkills.current,
           onEnemyKilled: (e) => {
             campaignEngineRef.current?.onEnemyKilled(e.kind, e.pos, e.boss);
           },

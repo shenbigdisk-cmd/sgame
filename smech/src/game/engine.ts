@@ -39,6 +39,7 @@ import type { ControlMode, DropKind, EnemyKind, GameStats, HudState, HudWeapon, 
 import { defaultStats, offerName, rollOffer, weaponUpgradeInfo, type PlayerStats } from './upgrades';
 import { VEHICLES, WEAPON_INFO, socketForWeapon, type VehicleConfig } from './vehicles';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
+import { NEUTRAL_PILOT_EFFECTS, pilotEffects, type PilotEffects, type PilotSkillRanks } from './pilotSkills';
 import { createBar, createEnemyInstance, createTankMesh, disposeInstanceMaterials, setShadows, type EnemyMesh, type Palette, type MechMesh } from './enemyMeshes';
 import { Floaters } from './floaters';
 import { aimAssist, cooldownReadiness, secondaryReadiness, triggerReadiness } from './readiness';
@@ -331,6 +332,16 @@ interface FeedItem {
   time: number;
 }
 
+/**
+ * Skill effects for a game instance, tolerant of partially-built instances: test
+ * harnesses drive real methods on bare objects, and a missing pilot has to read
+ * as an untouched one rather than crash the fight.
+ */
+function skillEffects(game: unknown): PilotEffects {
+  const pilot = (game as { pilot?: PilotEffects } | null | undefined)?.pilot;
+  return pilot ?? NEUTRAL_PILOT_EFFECTS;
+}
+
 export interface GameOptions {
   canvas: HTMLCanvasElement;
   vehicle: VehicleType;
@@ -356,6 +367,8 @@ export interface GameOptions {
   onPause: (paused: boolean) => void;
   /** Campaign mode: disables random wave survival loop & expands play area to full sector */
   campaignMode?: boolean;
+  /** Campaign pilot skill ranks; each rank turns into a real modifier (see pilotSkills.ts). */
+  pilotSkills?: PilotSkillRanks;
   /** Called whenever a hostile is removed, including non-awarded self-detonations. */
   onEnemyKilled?: (e: { kind: EnemyKind; pos: { x: number; z: number }; boss?: boolean; elite?: boolean }) => void;
   onCheckInstallationHit?: (start: THREE.Vector3, end: THREE.Vector3, damage: number, splash: number) => boolean;
@@ -447,6 +460,20 @@ export class Game {
   private wrecks: Wreck[] = [];
   private craters: Crater[] = [];
   private critTime = -10;
+  /**
+   * Campaign pilot skills, resolved to numbers once per sortie. Read through
+   * `skillEffects()` so a bare test instance without a pilot still fights.
+   */
+  pilot: PilotEffects = pilotEffects();
+
+  /** core_shielding: the breaker fires once per sortie. */
+  private breakerUsed = false;
+  /** orbital_beacon: the uplink fires once per sortie. */
+  private beaconUsed = false;
+  /** dash_vector: forward-tap edge tracking for the emergency burst. */
+  private dashTapAt = -10;
+  private dashCd = 0;
+  private dashTapHeld = false;
   private streak = 0;
   private streakTime = -10;
   // temporary combat buffs from supply drops / signature upgrades
@@ -678,6 +705,7 @@ export class Game {
   constructor(opts: GameOptions) {
     const buildStart = performance.now();
     this.opts = opts;
+    this.pilot = pilotEffects(opts.pilotSkills);
     this.baseSeed = opts.seed && opts.seed.trim() ? opts.seed.trim().toUpperCase() : randomSeedCode();
     this.seedCode = this.baseSeed;
     this.layout = generateLayout(this.seedCode);
@@ -693,7 +721,7 @@ export class Game {
     this.vehicle = opts.vehicle;
     this.cfg = opts.config ?? VEHICLES[opts.vehicle];
     this.mobility = new MobilityController(this.vehicle, opts.equipped?.drive);
-    this.ordnance = new Ordnance(this.cfg.loadout);
+    this.ordnance = new Ordnance(this.cfg.loadout, skillEffects(this).rackBonus);
     this.mechName = opts.mechName?.trim() || this.cfg.name;
     this.hp = this.cfg.maxHp;
     this.power = this.cfg.powerCapacity;
@@ -1665,7 +1693,25 @@ export class Game {
       const r = rightOf(this.turretYaw, this.tmpB);
       const wish = this.tmpC.set(0, 0, 0).addScaledVector(f, my).addScaledVector(r, mx);
       const wishLen = wish.length();
-      const maxSpd = c.maxSpeed * (my < -0.05 ? 0.62 : 1);
+      const maxSpd = c.maxSpeed * (my < -0.05 ? 0.62 * skillEffects(this).reverseMul : 1);
+      if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - dt);
+      // dash_vector: a second forward tap inside 0.35s fires an emergency burst
+      if (skillEffects(this).dash) {
+        if (my > 0.35 && !this.dashTapHeld) {
+          this.dashTapHeld = true;
+          if (this.dashCd <= 0 && this.time - this.dashTapAt < 0.35) {
+            const burst = this.tmpD.copy(wish).normalize();
+            if (burst.lengthSq() > 0.5) {
+              this.vel.addScaledVector(burst, c.maxSpeed * 0.55);
+              this.dashCd = 3.2;
+              this.addFeed('VECTOR THRUSTERS - BURST');
+            }
+          }
+          this.dashTapAt = this.time;
+        } else if (my < 0.2) {
+          this.dashTapHeld = false;
+        }
+      }
       const target = wishLen > 0.001 ? wish.multiplyScalar(maxSpd / wishLen) : this.tmpC.set(0, 0, 0);
       // accelerate toward the desired velocity
       const dv = this.tmpD.subVectors(target, this.vel);
@@ -1737,7 +1783,7 @@ export class Game {
         this.speed = moveToward(this.speed, 0, c.accel * decelMul * dt);
       }
 
-      this.hullYaw += turn * c.turnRate * dt * (1 - (0.25 * Math.abs(this.speed)) / c.maxSpeed);
+      this.hullYaw += turn * c.turnRate * skillEffects(this).turnMul * dt * (1 - (0.25 * Math.abs(this.speed)) / c.maxSpeed);
       const f = fwd(this.hullYaw, this.tmpA);
       const x = this.pos.x,
         z = this.pos.z;
@@ -2012,7 +2058,8 @@ export class Game {
     }
     // Cooling happens only after releasing the trigger, or during a full overheat.
     if (!priHeld || this.mgOverheat) {
-      this.mgHeat = Math.max(0, this.mgHeat - dt * this.condition.cooling * (this.mgOverheat ? 0.3 : 0.5));
+      const cooling = this.condition.cooling * skillEffects(this).heatDissipation;
+      this.mgHeat = Math.max(0, this.mgHeat - dt * cooling * (this.mgOverheat ? 0.3 : 0.5));
       if (this.mgOverheat && this.mgHeat <= 0.15) this.mgOverheat = false;
     }
     // Secondary weapon auto-fires continuously with proper gap as long as held & powered
@@ -2029,7 +2076,8 @@ export class Game {
       if (this.secHeat >= 1) this.secOverheat = true;
     }
     if (!secHeld || this.secOverheat) {
-      this.secHeat = Math.max(0, this.secHeat - dt * this.condition.cooling * (this.secOverheat ? 0.28 : 0.45));
+      const cooling = this.condition.cooling * skillEffects(this).heatDissipation;
+      this.secHeat = Math.max(0, this.secHeat - dt * cooling * (this.secOverheat ? 0.28 : 0.45));
       if (this.secOverheat && this.secHeat <= 0.15) this.secOverheat = false;
     }
     this.recoil *= Math.exp(-dt * 9);
@@ -2602,7 +2650,7 @@ export class Game {
     const spawnOrigin = convergence.pointBlank
       ? convergence.origin.clone().addScaledVector(dir, 0.4)
       : muzzle;
-    const bulletSpeed = coil ? 340 : 270;
+    const bulletSpeed = this.primaryBulletSpeed(coil);
     const assist =
       convergence.enemy ??
       this.assistTarget(convergence.origin, dir, c.primaryRange, convergence.camBackSkip);
@@ -2760,14 +2808,25 @@ export class Game {
     return this.stats.lastStand > 0 && this.hp > 0 && this.hp < this.maxHp * 0.35 ? 1 + 0.35 * this.stats.lastStand : 1;
   }
 
+  /**
+   * The critical roll. A crit is 2x damage, scaled by the pilot's Deadly Aim.
+   */
+  private rollCrit(dmg: number): { dmg: number; crit: boolean } {
+    if (this.stats.critChance <= 0 || Math.random() >= this.stats.critChance) return { dmg, crit: false };
+    this.critTime = this.time;
+    return { dmg: dmg * 2 * skillEffects(this).critMul, crit: true };
+  }
+
+  /** Primary bullet muzzle speed, before Hyper-Velocity Slugs. */
+  private primaryBulletSpeed(coil: boolean) {
+    return (coil ? 340 : 270) * skillEffects(this).projectileSpeed;
+  }
+
   private beamHit(e: Enemy, dmg: number) {
     if (!e.alive) return;
-    let wasCrit = false;
-    if (this.stats.critChance > 0 && Math.random() < this.stats.critChance) {
-      dmg *= 2;
-      wasCrit = true;
-      this.critTime = this.time;
-    }
+    const crit = this.rollCrit(dmg);
+    dmg = crit.dmg;
+    const wasCrit = crit.crit;
     dmg *= this.lastStandMul();
     if (e.brittleTime > 0) dmg *= 1.25;
     const dealt = dmg * this.firepower;
@@ -3769,7 +3828,14 @@ export class Game {
     this.shieldBroken = true;
     this.audio.playShieldDown();
     this.addFeed('SHIELD DEPLETED - TAKE COVER');
+    if (!this.beaconUsed && skillEffects(this).resupply) {
+      // orbital_beacon: the uplink drops a crate on the spot the shield died
+      this.beaconUsed = true;
+      this.spawnDrop(this.pos.x, this.pos.z);
+      this.addFeed('ORDNANCE UPLINK - SUPPLY DROP ON YOUR MARK');
+    }
   }
+
 
   private lockWarning() {
     let best = 0;
@@ -4316,7 +4382,8 @@ export class Game {
     if (!this.alive || this.buffT.aegis > 0) return;
     this.lastEnemyCombatTime = this.time;
     const ramArmorMul = (this.mobility?.ramTimer ?? 0) > 0 ? 0.45 : 1;
-    let dmg = dmgIn * (1 - this.stats.armor) * ramArmorMul;
+    // cushion_plating soaks collisions, rams and splash alike
+    let dmg = dmgIn * (1 - this.stats.armor) * ramArmorMul * skillEffects(this).damageTakenMul;
     if (this.stats.reactive > 0 && this.time - this.reactiveCd > 4) {
       this.reactiveCd = this.time;
       const radius = 13;
@@ -4348,9 +4415,49 @@ export class Game {
     if (this.damageDirs.length > 6) this.damageDirs.shift();
     this.audio.playPlayerHit();
     if (this.hp <= 0) {
+      if (skillEffects(this).breaker && !this.breakerUsed) {
+        // core_shielding: one fatal blow per sortie leaves the rig at 1 HP and
+        // dumps an EMP into everything close enough to finish it off.
+        this.breakerUsed = true;
+        this.hp = 1;
+        this.burstEmp(26);
+        this.addFeed('EMERGENCY BREAKER - HULL HELD AT 1%');
+        this.damageFlash = 1;
+        this.shake = Math.max(this.shake, 0.6);
+        return;
+      }
       this.hp = 0;
       this.die();
     }
+  }
+
+  /**
+   * Kill-triggered pilot skills: overclock trims every live weapon cooldown and
+   * the siphon capacitor pours charge back into the shield.
+   */
+  private onKillSkills() {
+    if (skillEffects(this).cooldownCut > 0) {
+      for (const id of Object.keys(this.weaponCd) as WeaponId[]) {
+        if (this.weaponCd[id] > 0) this.weaponCd[id] = Math.max(0, this.weaponCd[id] - skillEffects(this).cooldownCut);
+      }
+      this.mgBurstPauseTimer = Math.max(0, this.mgBurstPauseTimer - skillEffects(this).cooldownCut);
+      this.secCd = Math.max(0, this.secCd - skillEffects(this).cooldownCut);
+    }
+    if (skillEffects(this).shieldOnKill > 0 && !this.shieldBroken) {
+      this.shieldHp = Math.min(this.stats.shieldMax, this.shieldHp + skillEffects(this).shieldOnKill);
+    }
+  }
+
+  /** Shove every nearby hostile into stun and freeze the rounds already in the air. */
+  private burstEmp(radius: number) {
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      if (Math.hypot(enemy.pos.x - this.pos.x, enemy.pos.z - this.pos.z) > radius) continue;
+      enemy.stunTime = Math.max(enemy.stunTime, enemy.boss ? 1.1 : 2.4);
+      this.elementBurst(this.enemyCenter(enemy), 'ice', 8);
+    }
+    this.weaponFx?.empDome?.(new THREE.Vector3(this.pos.x, this.pos.y + 1.1, this.pos.z), radius, 0x8beeff, 0.5);
+    this.audio.playNova();
   }
 
   private die() {
@@ -5410,11 +5517,11 @@ export class Game {
     }
     this.alertUnit(e, 4);
     for (const o of this.enemies) if (o !== e && !o.aware && o.pos.distanceTo(e.pos) < 45) this.alertUnit(o, 4);
+    const crit = this.rollCrit(dmg);
     let wasCrit = false;
-    if (this.stats.critChance > 0 && Math.random() < this.stats.critChance) {
-      dmg *= 2;
+    if (crit.crit) {
+      dmg = crit.dmg;
       wasCrit = true;
-      this.critTime = this.time;
       this.audio.playCrit();
       this.sparks(this.tmpA.set(e.pos.x, e.pos.y + e.height * 0.5, e.pos.z), 1.5);
     } else {
@@ -5450,6 +5557,7 @@ export class Game {
     if (!e.alive) return;
     e.alive = false;
     this.killTime = this.time;
+    if (skillEffects(this).cooldownCut > 0 || skillEffects(this).shieldOnKill > 0) this.onKillSkills();
     if (e.kind === 'sapper') this.sapperBlast(e, award ? 0.72 : 1);
     if (e.burnTime > 0 && this.evolved('flame')) {
       const point = this.enemyCenter(e);
@@ -6521,6 +6629,11 @@ export class Game {
     if (this.feed.length > 5) this.feed.shift();
   }
 
+  /** Radar detection radius in metres: base sensor plus the Sensor Suite skill. */
+  private radarRange() {
+    return 180 + skillEffects(this).radarBonus;
+  }
+
   private buildHud(): HudState {
     const sy = Math.sin(this.turretYaw);
     const cy = Math.cos(this.turretYaw);
@@ -6536,7 +6649,7 @@ export class Game {
       if (!e.alive) continue;
       const r = rel(e.pos.x, e.pos.z);
       if (e.boss) boss = { name: e.cfg.name, hp: e.hp / e.maxHp };
-      if (r.d < 180) {
+      if (r.d < this.radarRange()) {
         blips.push({ x: r.x, y: r.y, kind: e.boss ? 'boss' : e.kind, alert: e.aware, dist: r.d });
       } else if (showEdgeEnemies || e.boss) {
         const inv = 1 / Math.max(1, r.d);

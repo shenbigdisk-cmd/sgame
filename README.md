@@ -318,6 +318,12 @@ Warlord who killed your brother at Kestrel Ridge — and learning the truth
 about who really ordered it. Sequential unlocks, three acts, squad radio
 chatter, hold-the-line defenses, a citadel siege and a final duel.
 
+Earned pilot skills are not a menu: every rank resolves to a real modifier
+(critical damage, cooldown trims, projectile speed, drive response, damage
+soak, heat venting, shield-on-kill, radar range, extra ordnance, a
+once-per-sortie emergency breaker and a shield-collapse resupply drop) in
+`smech/src/game/pilotSkills.ts`. A pilot with no ranks resolves to neutral.
+
 Full story bible, squad dossiers and mission breakdown:
 [docs/CAMPAIGN.md](docs/CAMPAIGN.md). Campaign code lives in
 `smech/src/game/campaign.ts` (story + missions), `campaignEngine.ts`

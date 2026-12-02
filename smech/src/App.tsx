@@ -202,6 +202,7 @@ export default function App() {
           onGameOver={handleGameOver}
           onAbort={() => setScreen(campaignMission ? 'campaign' : 'menu')}
           campaignMission={campaignMission}
+          pilotSkills={campaignMission ? campaign.skills : undefined}
           onCampaignVictory={handleCampaignVictory}
           soundtrack={null}
         />

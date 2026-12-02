@@ -92,6 +92,17 @@ someone to hold the square.
   worth Forge credits and a piece of the story.
 - **Pilot progression.** XP and skill points carry across operations and
   into the Forge. Faction standing rises with the Allies and the Militia.
+- **Skills change the fight, not just the menu.** Every rank in the war room
+  resolves to a real modifier before the mech rolls out
+  (`smech/src/game/pilotSkills.ts`): Deadly Aim deepens crits, Overclock
+  trims every live cooldown on a kill, Hyper-Velocity Slugs speed the rounds
+  up, Anchor Stride backs up and turns faster, Cushion Dampeners soak a
+  quarter of the damage, Auxiliary Coolant vents heat, the Siphon Capacitor
+  refills the shield per kill, Sensor Suite widens the radar, Reserve
+  Magazines load extra cartridges, Vector Thrusters add a double-tap burst,
+  the Emergency Breaker survives one fatal blow per sortie, and the Ordnance
+  Uplink drops a crate when the shield collapses. A fresh pilot resolves to
+  neutral, so an unspecialised campaign plays exactly like the sandbox.
 
 ## Design rules (enforced by tests)
 
@@ -109,6 +120,7 @@ someone to hold the square.
 | File | Role |
 | --- | --- |
 | `smech/src/game/campaign.ts` | Story bible, squad, missions, skills, progression |
+| `smech/src/game/pilotSkills.ts` | Skill ranks → the numbers the sim actually applies |
 | `smech/src/game/campaignEngine.ts` | Stage progression, hold zones, optional objectives |
 | `smech/src/game/campaignWorld.ts` | 3D installations, extraction pad, waypoints |
 | `smech/src/components/CampaignMap.tsx` | War room: operations, squad, skills, factions |
