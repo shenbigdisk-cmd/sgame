@@ -91,6 +91,11 @@ someone to hold the square.
   mode disables the wave loop that scales hostiles, so every mission fielded
   1.0x opposition. TACTICAL now runs flat, SEVERE scales hostile hull and
   incoming damage by 1.15, CRITICAL by 1.3.
+- **Losing costs something.** A failed deployment is a committed loss: the
+  next attempt on that operation launches at 85% hull, then 70%, and salvage
+  pays 80%, 60%, then a 50% floor. Command standing drops 5 a loss and the
+  Syndicate notices. Three losses mark the operation BREACHED in the war
+  room. Progress is never lost — the operation stays open, it just costs.
 - **Story salvage.** Every debrief offers a choice of three artifacts —
   Daniel's dog tags, the Syndicate ledger, Kane's final recording — each
   worth Forge credits and a piece of the story.

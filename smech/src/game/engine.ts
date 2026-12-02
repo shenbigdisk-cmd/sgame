@@ -35,7 +35,7 @@ import {
   type SaltlineSkyController,
 } from './saltlineVisuals';
 import type { AudioManager } from './audio';
-import type { MissionThreat } from './campaign';
+import { deployHullFraction, type MissionThreat } from './campaign';
 import type { ControlMode, DropKind, EnemyKind, GameStats, HudState, HudWeapon, RadarBlip, UpgradeDef, VehicleType, WeaponId } from './types';
 import { defaultStats, offerName, rollOffer, weaponUpgradeInfo, type PlayerStats } from './upgrades';
 import { VEHICLES, WEAPON_INFO, socketForWeapon, type VehicleConfig } from './vehicles';
@@ -378,6 +378,8 @@ export interface GameOptions {
   pilotSkills?: PilotSkillRanks;
   /** Campaign mission threat: scales hostile hull and incoming damage. */
   threat?: MissionThreat;
+  /** Fraction of max hull the mech deploys with (campaign losses leave scars). */
+  startHullMul?: number;
   /** Called whenever a hostile is removed, including non-awarded self-detonations. */
   onEnemyKilled?: (e: { kind: EnemyKind; pos: { x: number; z: number }; boss?: boolean; elite?: boolean }) => void;
   onCheckInstallationHit?: (start: THREE.Vector3, end: THREE.Vector3, damage: number, splash: number) => boolean;
@@ -734,7 +736,7 @@ export class Game {
     this.mobility = new MobilityController(this.vehicle, opts.equipped?.drive);
     this.ordnance = new Ordnance(this.cfg.loadout, skillEffects(this).rackBonus);
     this.mechName = opts.mechName?.trim() || this.cfg.name;
-    this.hp = this.cfg.maxHp;
+    this.hp = Math.max(1, Math.round(this.cfg.maxHp * deployHullFraction(opts.startHullMul)));
     this.power = this.cfg.powerCapacity;
     this.stats.shieldMax = this.cfg.shield;
     this.shieldHp = this.cfg.shield;

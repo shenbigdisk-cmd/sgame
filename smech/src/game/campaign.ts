@@ -1183,8 +1183,14 @@ export interface CampaignState {
   completedMissionIds: string[];
   activeMissionId: string | null;
   salvageInventory: SalvageItem[];
+  /** Failed deployments per operation. A loss is committed: it costs hull and salvage. */
+  setbacks: Record<string, number>;
 }
 
+/**
+ * Save key. It still says v3 on purpose: bumping the key would orphan every
+ * existing save. The payload version moved to 4, and loadCampaign migrates 3.
+ */
 export const CAMPAIGN_STORAGE_KEY = 'steel-horizon:campaign:v3';
 
 export function xpForLevel(level: number): number {
@@ -1204,7 +1210,7 @@ export function missionAct(mission: CampaignMission): number {
 
 export function createFreshCampaign(pilotName = 'Raven', callsign = 'RAVEN-1'): CampaignState {
   return {
-    version: 3,
+    version: 4,
     pilotName,
     callsign,
     xp: 0,
@@ -1233,7 +1239,92 @@ export function createFreshCampaign(pilotName = 'Raven', callsign = 'RAVEN-1'): 
     completedMissionIds: [],
     activeMissionId: CAMPAIGN_MISSIONS[0].id,
     salvageInventory: [],
+    setbacks: {},
   };
+}
+
+/** What a lost sortie costs the next attempt, shown on the game-over screen. */
+export interface CampaignSetback {
+  operationNumber: number;
+  title: string;
+  setbacks: number;
+  hullMul: number;
+  salvageMul: number;
+  breached: boolean;
+}
+
+/** Each failed deployment raises the stakes for the next one. */
+export const HULL_PENALTY_PER_SETBACK = 0.15;
+/** Hull penalties stack twice: 100% -> 85% -> 70%, and stay there. */
+export const MAX_HULL_SETBACKS = 2;
+export const SALVAGE_PENALTY_PER_SETBACK = 0.2;
+export const SALVAGE_FLOOR = 0.5;
+/** At this many losses the operation is marked BREACHED in the war room. */
+export const BREACH_SETBACKS = 3;
+
+function sanitizeSetbacks(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    const n = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0;
+    if (n > 0) out[id] = Math.min(n, 99);
+  }
+  return out;
+}
+
+/**
+ * Clamp a hull fraction for deployment. Never below 20% (you always fly) and
+ * never above 100%; junk resolves to a full hull.
+ */
+export function deployHullFraction(mul: unknown): number {
+  if (typeof mul !== 'number' || !Number.isFinite(mul)) return 1;
+  return Math.min(1, Math.max(0.2, mul));
+}
+
+/** Failed deployments recorded against one operation. */
+export function missionSetbacks(state: CampaignState, missionId: string): number {
+  return sanitizeSetbacks(state.setbacks)[missionId] ?? 0;
+}
+
+/** Fraction of max hull the mech rolls out with: 1, 0.85, then 0.7. */
+export function redeployHullMul(state: CampaignState, missionId: string): number {
+  const steps = Math.min(missionSetbacks(state, missionId), MAX_HULL_SETBACKS);
+  return Number((1 - HULL_PENALTY_PER_SETBACK * steps).toFixed(2));
+}
+
+/** Fraction of the operation's credits still on the table. */
+export function salvageCreditsMul(state: CampaignState, missionId: string): number {
+  const steps = missionSetbacks(state, missionId);
+  return Math.max(SALVAGE_FLOOR, Number((1 - SALVAGE_PENALTY_PER_SETBACK * steps).toFixed(2)));
+}
+
+/** Credits a cleared operation actually pays out at its current setback count. */
+export function missionRewardCredits(state: CampaignState, mission: CampaignMission): number {
+  return Math.round(mission.rewards.credits * salvageCreditsMul(state, mission.id));
+}
+
+export function missionIsBreached(state: CampaignState, missionId: string): boolean {
+  return missionSetbacks(state, missionId) >= BREACH_SETBACKS;
+}
+
+/**
+ * Record a lost sortie. Losing costs something: the next deployment is thinner
+ * on hull and the operation pays less, and Command notices.
+ */
+export function recordCampaignFailure(state: CampaignState, missionId: string): CampaignState {
+  if (!CAMPAIGN_MISSIONS.some((m) => m.id === missionId)) return state;
+  const next = missionSetbacks(state, missionId) + 1;
+  const updated: CampaignState = {
+    ...state,
+    setbacks: { ...state.setbacks, [missionId]: next },
+    factions: {
+      ...state.factions,
+      allied_command: Math.max(0, (state.factions.allied_command || 0) - 5),
+      syndicate_black: (state.factions.syndicate_black || 0) + 5,
+    },
+  };
+  saveCampaign(updated);
+  return updated;
 }
 
 export function loadCampaign(): CampaignState {
@@ -1242,7 +1333,10 @@ export function loadCampaign(): CampaignState {
     const raw = localStorage.getItem(CAMPAIGN_STORAGE_KEY);
     if (!raw) return createFreshCampaign();
     const parsed = JSON.parse(raw) as Partial<CampaignState>;
-    if (parsed.version !== 3) return createFreshCampaign(parsed.pilotName, parsed.callsign);
+    // v3 saves predate committed losses; they keep their progress and start clean.
+    if (parsed.version !== 3 && parsed.version !== 4) {
+      return createFreshCampaign(parsed.pilotName, parsed.callsign);
+    }
     const base = createFreshCampaign(parsed.pilotName, parsed.callsign);
     return {
       ...base,
@@ -1251,6 +1345,7 @@ export function loadCampaign(): CampaignState {
       factions: { ...base.factions, ...(parsed.factions || {}) },
       completedMissionIds: Array.isArray(parsed.completedMissionIds) ? parsed.completedMissionIds : [],
       salvageInventory: Array.isArray(parsed.salvageInventory) ? parsed.salvageInventory : [],
+      setbacks: sanitizeSetbacks(parsed.setbacks),
     };
   } catch {
     return createFreshCampaign();

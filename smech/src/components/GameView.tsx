@@ -43,6 +43,8 @@ interface Props {
   pilotSkills?: PilotSkillRanks;
   /** mission threat rating, scaled into hostile hull and damage */
   threat?: MissionThreat;
+  /** fraction of max hull the mech deploys with after earlier losses */
+  startHullMul?: number;
   onCampaignVictory?: (mission: CampaignMission) => void;
   soundtrack?: SoundtrackDirector | null;
 }
@@ -71,6 +73,7 @@ export default function GameView({
   campaignMission,
   pilotSkills,
   threat,
+  startHullMul,
   onCampaignVictory,
   soundtrack,
 }: Props) {
@@ -80,6 +83,7 @@ export default function GameView({
   // built, so a mid-mission state update can never rebuild the world underfoot.
   const initialPilotSkills = useRef(pilotSkills);
   const initialThreat = useRef(threat);
+  const initialHullMul = useRef(startHullMul);
   const [game, setGame] = useState<Game | null>(null);
   const [hud, setHud] = useState<HudState | null>(null);
   const [paused, setPaused] = useState(true);
@@ -184,6 +188,7 @@ export default function GameView({
           campaignMode: Boolean(campaignMission),
           pilotSkills: initialPilotSkills.current,
           threat: initialThreat.current,
+          startHullMul: initialHullMul.current,
           onEnemyKilled: (e) => {
             campaignEngineRef.current?.onEnemyKilled(e.kind, e.pos, e.boss);
           },
