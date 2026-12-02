@@ -3,6 +3,7 @@ import { Game } from '../game/engine';
 import type { AudioManager } from '../game/audio';
 import type { ControlMode, GameStats, HudState, VehicleType } from '../game/types';
 import type { Settings } from '../game/settings';
+import { optionalBonusCredits } from '../game/campaign';
 import type { CampaignMission, CampaignObjective, MissionThreat, RadioTransmission } from '../game/campaign';
 import { CampaignEngine } from '../game/campaignEngine';
 import { CampaignWorldManager, type ObjectiveWaypoint } from '../game/campaignWorld';
@@ -45,7 +46,7 @@ interface Props {
   threat?: MissionThreat;
   /** fraction of max hull the mech deploys with after earlier losses */
   startHullMul?: number;
-  onCampaignVictory?: (mission: CampaignMission) => void;
+  onCampaignVictory?: (mission: CampaignMission, bonusCredits: number) => void;
   soundtrack?: SoundtrackDirector | null;
 }
 
@@ -132,7 +133,7 @@ export default function GameView({
         }
       },
       onMissionSuccess: () => {
-        onCampaignVictory?.(campaignMission);
+        onCampaignVictory?.(campaignMission, optionalBonusCredits(engine.objectives));
       },
     });
     campaignEngineRef.current = engine;

@@ -24,6 +24,7 @@ import {
   missionIsBreached,
   missionRewardCredits,
   missionSetbacks,
+  optionalBonusCredits,
   recordCampaignFailure,
   redeployHullMul,
   salvageCreditsMul,
@@ -54,6 +55,8 @@ export default function App() {
   const [debriefMission, setDebriefMission] = useState<CampaignMission | null>(null);
   // What the last lost sortie cost, shown on the game-over screen.
   const [setbackNotice, setSetbackNotice] = useState<CampaignSetback | null>(null);
+  // Bonus credits earned by optional objectives in the sortie just flown.
+  const [debriefBonus, setDebriefBonus] = useState(0);
 
   // The built configuration must keep a stable identity: the simulation
   // rebuilds itself whenever it changes, and a fresh object every render
@@ -100,8 +103,9 @@ export default function App() {
     setScreen('playing');
   }, [ensureAudio, garage.equipped]);
 
-  const handleCampaignVictory = useCallback((mission: CampaignMission) => {
+  const handleCampaignVictory = useCallback((mission: CampaignMission, bonusCredits = 0) => {
     setDebriefMission(mission);
+    setDebriefBonus(bonusCredits);
     setScreen('debrief');
   }, []);
 
@@ -111,7 +115,7 @@ export default function App() {
       setCampaign(updatedCampaign);
       saveCampaign(updatedCampaign);
       const bonusScrap = chosenSalvage?.kind === 'scrap' ? chosenSalvage.value : 0;
-      const totalCreditsEarned = missionRewardCredits(campaign, debriefMission) + bonusScrap;
+      const totalCreditsEarned = missionRewardCredits(campaign, debriefMission) + debriefBonus + bonusScrap;
       setGarage((current) => {
         const nextGarage = grantCredits(current, totalCreditsEarned);
         saveGarage(nextGarage);
@@ -120,8 +124,9 @@ export default function App() {
     }
     setDebriefMission(null);
     setCampaignMission(null);
+    setDebriefBonus(0);
     setScreen('campaign');
-  }, [campaign, debriefMission]);
+  }, [campaign, debriefMission, debriefBonus]);
 
   const updateSettings = useCallback((next: Settings) => {
     setSettings(next);
@@ -240,6 +245,8 @@ export default function App() {
           mission={debriefMission}
           credits={missionRewardCredits(campaign, debriefMission)}
           setbacks={missionSetbacks(campaign, debriefMission.id)}
+          bonusCredits={debriefBonus}
+          bonusAvailable={optionalBonusCredits(debriefMission.objectives)}
           onConfirmDebrief={handleConfirmDebrief}
         />
       )}

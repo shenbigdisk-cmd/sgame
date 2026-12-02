@@ -91,6 +91,12 @@ someone to hold the square.
   mode disables the wave loop that scales hostiles, so every mission fielded
   1.0x opposition. TACTICAL now runs flat, SEVERE scales hostile hull and
   incoming damage by 1.15, CRITICAL by 1.3.
+- **One bonus objective per operation.** Each operation carries a single
+  optional objective worth extra credits — a memorial register to recover,
+  a canal lock to flood, an aid station to secure, a shield yard to hold, a
+  fuel depot to burn, a Warlord's command log to pull. They never block
+  stage advance; clear it in the stage it lives in or it is gone. The
+  debrief says which way it went.
 - **Losing costs something.** A failed deployment is a committed loss: the
   next attempt on that operation launches at 85% hull, then 70%, and salvage
   pays 80%, 60%, then a 50% floor. Command standing drops 5 a loss and the
@@ -123,6 +129,10 @@ someone to hold the square.
 - Installation names drive the 3D mesh: `GENERATOR` → reactor,
   `ROADBLOCK` → barrier wall, `FOB`/`BASE` → command post, else flak tower.
 - Every mission ends with a `reach_extraction` stage.
+- Every mission carries exactly **one** optional objective, and it never
+  shares a stage with a main objective of the same consuming type
+  (kill/demolish), because the engine credits each kill to a single
+  objective.
 
 ## Code map
 

@@ -293,6 +293,8 @@ export interface CampaignObjective {
   holdSeconds?: number;
   /** Optional objectives never block stage advance (bonus intel / salvage). */
   optional?: boolean;
+  /** Credits paid at debrief when this optional objective is cleared. */
+  bonusCredits?: number;
 }
 
 export interface TacticalSpawn {
@@ -435,6 +437,20 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         pos: [180, -140],
         radius: 30,
       },
+      {
+        id: 'bonus_kestrel_register',
+        stage: 2,
+        type: 'infiltrate_zone',
+        title: 'Recover the Ridge Memorial Register',
+        desc: "Break off the ambush and pull the memorial register from the cenotaph. It carries the names of who was paid that day.",
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [-70, 40],
+        radius: 28,
+        bonusCredits: 120,
+      },
     ],
     tacticalSpawns: [
       { kind: 'skimmer', pos: [-8, -72], stage: 1 },
@@ -568,6 +584,21 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         pos: [-120, -80],
         radius: 30,
       },
+      {
+        id: 'bonus_cold_trail_lock',
+        stage: 2,
+        type: 'demolish_installation',
+        title: 'Blow the Canal Lock',
+        desc: "Flood the canal and cut the Syndicate barge route. The lock house sits west of the relay firefight.",
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [95, -55],
+        radius: 22,
+        bonusCredits: 150,
+        installationName: 'CANAL LOCK',
+      },
     ],
     tacticalSpawns: [
       { kind: 'sniper', pos: [30, 110], stage: 2 },
@@ -698,6 +729,20 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         completed: false,
         pos: [-100, 120],
         radius: 30,
+      },
+      {
+        id: 'bonus_harvest_aid',
+        stage: 2,
+        type: 'infiltrate_zone',
+        title: 'Secure the Militia Aid Station',
+        desc: "The Vessk aid station is still holding civilians. Get inside the perimeter so Doc can bring them out.",
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [-105, 20],
+        radius: 26,
+        bonusCredits: 140,
       },
     ],
     tacticalSpawns: [
@@ -846,6 +891,21 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         pos: [0, -140],
         radius: 30,
       },
+      {
+        id: 'bonus_ghost_yard',
+        stage: 3,
+        type: 'hold_zone',
+        title: 'Hold the Shield Yard',
+        desc: "Kane's shield yard crews are trying to relight the grid. Hold the yard long enough to keep it dark.",
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [-90, -85],
+        radius: 30,
+        bonusCredits: 180,
+        holdSeconds: 20,
+      },
     ],
     tacticalSpawns: [
       { kind: 'bastion', pos: [70, 90], stage: 1 },
@@ -981,6 +1041,21 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         pos: [0, -100],
         radius: 30,
       },
+      {
+        id: 'bonus_reckon_depot',
+        stage: 1,
+        type: 'demolish_installation',
+        title: 'Demolish the Syndicate Fuel Depot',
+        desc: "The broker fleet runs on this depot. Burn it and half of Kane's armour never leaves the caldera.",
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [105, 65],
+        radius: 22,
+        bonusCredits: 200,
+        installationName: 'FUEL DEPOT',
+      },
     ],
     tacticalSpawns: [
       { kind: 'heavy', pos: [-75, 10], stage: 1 },
@@ -1114,6 +1189,20 @@ export const CAMPAIGN_MISSIONS: CampaignMission[] = [
         pos: [0, -60],
         radius: 35,
       },
+      {
+        id: 'bonus_bane_log',
+        stage: 3,
+        type: 'infiltrate_zone',
+        title: 'Recover Aegis Bane Command Log',
+        desc: "The Warlord's command log names every client he ever armed. Pull it out of the wreck before the broker fleet does.",
+        targetCount: 1,
+        currentCount: 0,
+        completed: false,
+        optional: true,
+        pos: [75, -75],
+        radius: 26,
+        bonusCredits: 250,
+      },
     ],
     tacticalSpawns: [
       { kind: 'bastion', pos: [70, 70], stage: 1 },
@@ -1241,6 +1330,19 @@ export function createFreshCampaign(pilotName = 'Raven', callsign = 'RAVEN-1'): 
     salvageInventory: [],
     setbacks: {},
   };
+}
+
+/** Bonus credits earned by optional objectives the pilot actually cleared. */
+export function optionalBonusCredits(objectives: CampaignObjective[]): number {
+  return objectives.reduce(
+    (sum, o) => (o.optional && o.completed ? sum + Math.max(0, o.bonusCredits ?? 0) : sum),
+    0,
+  );
+}
+
+/** Bonus credits that were on the table at all, cleared or not. */
+export function optionalBonusAvailable(objectives: CampaignObjective[]): number {
+  return objectives.reduce((sum, o) => (o.optional ? sum + Math.max(0, o.bonusCredits ?? 0) : sum), 0);
 }
 
 /** What a lost sortie costs the next attempt, shown on the game-over screen. */

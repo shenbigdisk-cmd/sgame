@@ -7,6 +7,10 @@ interface CampaignDebriefProps {
   credits?: number;
   /** Failed deployments booked against this operation. */
   setbacks?: number;
+  /** Bonus credits earned by optional objectives this sortie. */
+  bonusCredits?: number;
+  /** Bonus credits the operation offered in total. */
+  bonusAvailable?: number;
   onConfirmDebrief: (chosenSalvage?: SalvageItem) => void;
 }
 
@@ -14,6 +18,8 @@ export default function CampaignDebrief({
   mission,
   credits,
   setbacks = 0,
+  bonusCredits = 0,
+  bonusAvailable = 0,
   onConfirmDebrief,
 }: CampaignDebriefProps) {
   const payout = credits ?? mission.rewards.credits;
@@ -56,6 +62,27 @@ export default function CampaignDebrief({
                 &gt; {line}
               </p>
             ))}
+          </div>
+        )}
+
+        {/* Bonus objectives */}
+        {bonusAvailable > 0 && (
+          <div
+            className={`mt-4 rounded border px-3 py-2 text-xs ${
+              bonusCredits > 0
+                ? 'border-cyan-700/60 bg-cyan-950/30 text-cyan-200'
+                : 'border-slate-700 bg-slate-900/40 text-slate-400'
+            }`}
+          >
+            {bonusCredits > 0 ? (
+              <span>
+                ◇ BONUS OBJECTIVE CLEARED — <span className="font-bold text-cyan-300">+{bonusCredits} CR</span> on top of mission pay
+              </span>
+            ) : (
+              <span>
+                ◇ BONUS OBJECTIVE MISSED — {bonusAvailable} CR left on the table
+              </span>
+            )}
           </div>
         )}
 

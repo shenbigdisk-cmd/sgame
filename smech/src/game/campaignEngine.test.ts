@@ -1,6 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CAMPAIGN_MISSIONS } from './campaign';
+import { CAMPAIGN_MISSIONS, optionalBonusCredits } from './campaign';
 import { CampaignEngine } from './campaignEngine';
+
+describe('CampaignEngine bonus objectives', () => {
+  it('credits a cleared optional objective and leaves a missed one open', () => {
+    const mission = CAMPAIGN_MISSIONS[0];
+    const optional = mission.objectives.find((o) => o.optional)!;
+    const engine = new CampaignEngine(mission);
+    const live = engine.objectives.find((o) => o.id === optional.id)!;
+
+    expect(live.completed).toBe(false);
+    expect(optionalBonusCredits(engine.objectives)).toBe(0);
+
+    live.completed = true;
+    expect(optionalBonusCredits(engine.objectives)).toBe(optional.bonusCredits);
+  });
+});
 
 describe('CampaignEngine Stage Progression', () => {
   it('fires stage 1 transmission on creation', () => {

@@ -15,6 +15,8 @@ import {
   missionIsBreached,
   missionRewardCredits,
   missionSetbacks,
+  optionalBonusAvailable,
+  optionalBonusCredits,
   recordCampaignFailure,
   redeployHullMul,
   salvageCreditsMul,
@@ -258,5 +260,40 @@ describe('Deployment hull fraction', () => {
     expect(deployHullFraction(undefined)).toBe(1);
     expect(deployHullFraction(Number.NaN)).toBe(1);
     expect(deployHullFraction('0.5')).toBe(1);
+  });
+});
+
+describe('Bonus objectives', () => {
+  it('every operation offers exactly one optional objective with a payout', () => {
+    for (const mission of CAMPAIGN_MISSIONS) {
+      const optional = mission.objectives.filter((o) => o.optional);
+      expect(optional, mission.id).toHaveLength(1);
+      expect(optional[0].bonusCredits ?? 0).toBeGreaterThan(0);
+    }
+  });
+
+  it('bonus objectives sit on a real stage and never hijack main-objective credit', () => {
+    const consuming = new Set(['neutralize_outpost', 'secure_fob', 'eliminate_warlord', 'demolish_installation']);
+    for (const mission of CAMPAIGN_MISSIONS) {
+      const stages = new Set(mission.objectives.map((o) => o.stage));
+      for (const optional of mission.objectives.filter((o) => o.optional)) {
+        expect(stages.has(optional.stage), mission.id).toBe(true);
+        // The engine credits each kill/demolition to one objective, so an
+        // optional objective of the same consuming type on the same stage
+        // could steal or starve the main objective.
+        const clashes = mission.objectives.filter(
+          (o) => !o.optional && o.stage === optional.stage && o.type === optional.type && consuming.has(o.type),
+        );
+        expect(clashes, `${mission.id}/${optional.id}`).toHaveLength(0);
+      }
+    }
+  });
+
+  it('pays only for optional objectives that were actually cleared', () => {
+    const template = CAMPAIGN_MISSIONS[0].objectives;
+    const cleared = template.map((o) => (o.optional ? { ...o, completed: true } : o));
+    expect(optionalBonusAvailable(template)).toBeGreaterThan(0);
+    expect(optionalBonusCredits(template)).toBe(0);
+    expect(optionalBonusCredits(cleared)).toBe(optionalBonusAvailable(template));
   });
 });
