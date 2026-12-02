@@ -18,6 +18,34 @@ import { BRIDGES, FLATS, HILLS, RIVERS, START_RADIUS, WATER, WORLD_RADIUS, heigh
 import { chance, pick, rand, rnd, shuffle } from './rng';
 
 const TWO_PI = Math.PI * 2;
+
+/**
+ * Textures painted for the sector currently in the world.
+ *
+ * A fresh sector paints about twenty canvases (512x512 RGBA each, so ~1 MB a
+ * piece). three.js only deletes the GPU copy of a texture when `dispose()` is
+ * called, so without this registry every sector transition stranded the whole
+ * set — roughly 20 MB of GPU memory and as much again on the CPU side.
+ */
+const sectorTextures: THREE.Texture[] = [];
+
+function ownTexture<T extends THREE.Texture>(tex: T): T {
+  sectorTextures.push(tex);
+  return tex;
+}
+
+/** Drop every texture painted for the sector that has just been torn down. */
+export function disposeSectorTextures() {
+  for (const tex of sectorTextures) tex.dispose();
+  sectorTextures.length = 0;
+  roadTexture = null;
+}
+
+/**
+ * The road skin is identical for every street in a sector, so it is painted
+ * once and shared instead of once per road mesh.
+ */
+let roadTexture: THREE.Texture | null = null;
 import { gridInsert, nearObstacles, obsDist, resetColliderGrid, type Obstacle } from './colliders';
 
 function makeGroundTexture(base: string) {
@@ -61,7 +89,7 @@ function makeGroundTexture(base: string) {
     }
     g.stroke();
   }
-  const tex = new THREE.CanvasTexture(c);
+  const tex = ownTexture(new THREE.CanvasTexture(c));
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(62, 62);
   tex.anisotropy = 8;
@@ -182,8 +210,8 @@ function makeFacadeTextures(base: string) {
       }
     }
   }
-  const map = new THREE.CanvasTexture(col);
-  const emissiveMap = new THREE.CanvasTexture(emi);
+  const map = ownTexture(new THREE.CanvasTexture(col));
+  const emissiveMap = ownTexture(new THREE.CanvasTexture(emi));
   for (const t of [map, emissiveMap]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.SRGBColorSpace;
@@ -192,7 +220,7 @@ function makeFacadeTextures(base: string) {
   return { map, emissiveMap };
 }
 
-function makeRoadTexture() {
+function paintRoadTexture() {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 512;
@@ -233,6 +261,12 @@ function makeRoadTexture() {
   return tex;
 }
 
+/** Shared road skin — see `roadTexture`. */
+function makeRoadTexture() {
+  if (!roadTexture) roadTexture = ownTexture(paintRoadTexture());
+  return roadTexture;
+}
+
 function makeStrataTexture() {
   const c = document.createElement('canvas');
   c.width = 64;
@@ -250,7 +284,7 @@ function makeStrataTexture() {
     g.fillStyle = `rgba(0,0,0,${rnd() * 0.12})`;
     g.fillRect(rnd() * 64, rnd() * 256, rand(1, 4), rand(1, 8));
   }
-  const tex = new THREE.CanvasTexture(c);
+  const tex = ownTexture(new THREE.CanvasTexture(c));
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -276,7 +310,7 @@ function makeContainerTexture() {
     g.fillStyle = `rgba(80,40,20,${rnd() * 0.2})`;
     g.fillRect(rnd() * 256, rnd() * 64, rand(1, 6), rand(1, 4));
   }
-  const tex = new THREE.CanvasTexture(c);
+  const tex = ownTexture(new THREE.CanvasTexture(c));
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -314,7 +348,7 @@ function makeFenceTexture() {
   mask.addColorStop(1, 'rgba(0,0,0,1)');
   g.fillStyle = mask;
   g.fillRect(0, 0, 128, 128);
-  const tex = new THREE.CanvasTexture(c);
+  const tex = ownTexture(new THREE.CanvasTexture(c));
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -1914,6 +1948,23 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     for (const a of animators) a(dt, t);
     for (const d of radarDishes) d.rotation.y += dt * 0.9;
   };
+
+  // ---- shadow budget ------------------------------------------------------
+  // The sun's shadow map covers the whole sector, so at that texel density a
+  // prop under a metre across is smaller than a couple of shadow texels: its
+  // silhouette reads as noise while still costing a draw call in every shadow
+  // pass. Over a thousand of the sector's props are that small, so they are
+  // dropped from the caster set and only the meaningful masses cast.
+  const MIN_CASTER_RADIUS = 1.2;
+  parent.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.castShadow) return;
+    const geo = m.geometry;
+    if (!geo) return;
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    const r = (geo.boundingSphere?.radius ?? 0) * Math.max(m.scale.x, m.scale.y, m.scale.z);
+    if (r < MIN_CASTER_RADIUS) m.castShadow = false;
+  });
 
   return { structures, relays, fires, barrels, waterTexture, setRadius, setBoundaryVisible, animate };
 }

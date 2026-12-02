@@ -274,6 +274,11 @@ export default function ThreatViewer({ kind, name, role }: Props) {
       outerRing.geometry.dispose();
       ringMat.dispose();
       envTex?.dispose();
+      // `dispose()` frees the render lists but not the WebGL context itself:
+      // browsers cap live contexts (~16), and this preview screen is mounted
+      // every time the bay is opened, so the old context has to be released
+      // explicitly or it eventually evicts the game's own context.
+      renderer.forceContextLoss();
       renderer.dispose();
       sceneRef.current = null;
     };

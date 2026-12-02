@@ -342,7 +342,54 @@ keep the simulation smooth:
 Shadows are refreshed every other frame at a tier-appropriate resolution
 (1024² normally, 2048² on the *high* preset) with an eight-tap soft shadow
 filter; the *auto* preset still steps resolution, bloom and shadows down on its
-own if frames start running long.
+own if frames start running long. Props under 1.2 m keep out of the shadow
+caster set: the map only has a few texels per metre, so they never visibly cast
+anything, but they used to cost ~1,000 draw calls per shadow pass.
+
+### Where the CPU actually goes
+
+Measured with a headless harness that boots the real `Game` against a stub
+renderer (`vitest`, 20 hostiles on the field, 600 simulated frames):
+
+| work | cost | thread |
+| --- | --- | --- |
+| `update()` — driving, AI, collision, ordnance, particles | **0.65–0.8 ms/frame** | main |
+| render submission, ~3.4k drawables + shadow pass | dominant | main (WebGL) |
+| one `rebuildArena` (new sector) | 250–450 ms | main, behind the draft |
+
+The simulation is cheap; the frame is bound by **draw calls**, not by game
+logic. A sector alone is ~1,565 props, each with its own mesh (containers and a
+few other crowds are pooled/instanced), plus ~68 parts per hostile and 173 on
+the player mech. That work cannot move to a Web Worker: WebGL commands must be
+issued on the thread that owns the context, and a busy main thread stalls the
+render loop either way. Cutting draw calls (merging static props per material,
+instancing more of the set dressing, trimming small parts on hostiles) is the
+lever that is actually worth pulling.
+
+Workers are therefore not used. The only worker-shaped task is painting the
+sector's canvas textures, and it is a fraction of the ~300 ms rebuild that
+already runs while the draft cards are on screen; moving it off-thread would buy
+a few tens of milliseconds behind an existing loading beat in exchange for a
+worker bundle, `OffscreenCanvas` feature detection, a synchronous fallback and a
+new failure mode on browsers without it.
+
+### Resource ownership
+
+Anything that allocates GPU state releases it:
+
+- `mapBuilder` registers every texture it paints (`ownTexture`) and
+  `disposeSectorTextures()` hands them all back when a sector is torn down.
+  Before that, each sector stranded ~22 canvases — roughly 22 MB of CPU and
+  22 MB of GPU memory per stage transition — because three.js only deletes a
+  texture when `dispose()` is called.
+- The road skin is painted once per sector instead of once per road mesh.
+- Crater decals own a material each (they fade independently) and both removal
+  paths dispose it.
+- Teardowns respect `geometry.userData.shared` so cached bevelled-box geometry
+  and pooled shapes survive the sector they were used in.
+- The mech bay and threat viewer call `renderer.forceContextLoss()` on unmount;
+  browsers only allow ~16 live WebGL contexts, and `renderer.dispose()` alone
+  does not free one.
 
 ## Project layout
 

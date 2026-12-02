@@ -44,7 +44,7 @@ import { Floaters } from './floaters';
 import { aimAssist, cooldownReadiness, secondaryReadiness, triggerReadiness } from './readiness';
 import { ParticleSystem } from './particles';
 import { WeaponEffects } from './weaponEffects';
-import { MAX_ZONE, START_RADIUS, WORLD_RADIUS, buildMap, districtAt, generateLayout, heightAt, inWater, nearObstacles, obsDist, obsResolve, randomSeedCode, stageSeedCode, zoneRadius, type ExplosiveBarrel, type Layout, type MapResult, type Obstacle } from './world';
+import { MAX_ZONE, START_RADIUS, WORLD_RADIUS, buildMap, disposeSectorTextures, districtAt, generateLayout, heightAt, inWater, nearObstacles, obsDist, obsResolve, randomSeedCode, stageSeedCode, zoneRadius, type ExplosiveBarrel, type Layout, type MapResult, type Obstacle } from './world';
 
 // ---------------------------------------------------------------------------
 // Constants & math helpers
@@ -911,7 +911,9 @@ export class Game {
     this.worldRoot.traverse((o) => {
       const m = o as THREE.Mesh & { isPoints?: boolean; isLine?: boolean };
       if (m.isMesh || m.isPoints || m.isLine) {
-        m.geometry?.dispose();
+        // Cached lump geometries are shared with the next sector, so they
+        // must outlive this teardown.
+        if (!m.geometry?.userData?.shared) m.geometry?.dispose();
         const mat = m.material as THREE.Material | THREE.Material[] | undefined;
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
         else mat?.dispose();
@@ -923,6 +925,8 @@ export class Game {
     this.explosiveBarrels = [];
     if (this.waterTexture) this.waterTexture.dispose();
     this.waterTexture = null;
+    // Hand back the sector's painted canvases before the next one is built.
+    disposeSectorTextures();
 
     // ---- clear the leftovers of the fight ----------------------------
     this.spawnQueue.length = 0;
@@ -955,7 +959,10 @@ export class Game {
     this.strikes.length = 0;
     for (const w of this.wrecks) this.disposeWreck(w);
     this.wrecks.length = 0;
-    for (const c of this.craters) this.scene.remove(c.mesh);
+    for (const c of this.craters) {
+      this.scene.remove(c.mesh);
+      (c.mesh.material as THREE.Material).dispose();
+    }
     this.craters.length = 0;
 
     // ---- build the next sector ---------------------------------------
@@ -1275,6 +1282,8 @@ export class Game {
     this.environmentTarget?.dispose();
     this.environmentTarget = undefined;
     disposeMech(this.playerMech);
+    disposeSectorTextures();
+    this.renderer.forceContextLoss();
     this.renderer.dispose();
   }
 
@@ -4280,6 +4289,7 @@ export class Game {
       if (c.life < 6) (c.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, c.life / 6) * 0.55;
       if (c.life <= 0) {
         this.scene.remove(c.mesh);
+        (c.mesh.material as THREE.Material).dispose();
         this.craters.splice(i, 1);
       }
     }
@@ -4298,6 +4308,7 @@ export class Game {
     if (this.craters.length > 40) {
       const old = this.craters.shift()!;
       this.scene.remove(old.mesh);
+      (old.mesh.material as THREE.Material).dispose();
     }
   }
 

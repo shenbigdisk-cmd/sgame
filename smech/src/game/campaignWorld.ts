@@ -44,6 +44,22 @@ export interface CampaignWorldCallbacks {
   onInstallationHit?: (name: string, hpRemaining: number) => void;
 }
 
+/**
+ * Installations reuse the shared bevelled-box geometry cache, so the teardown
+ * must only free the buffers that belong to this mission. Disposing a cached
+ * geometry would force every later user of that shape to re-upload its GPU
+ * buffers mid-fight.
+ */
+function disposeOwnedGeometry(mesh: THREE.Mesh) {
+  if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
+}
+
+function disposeOwnedMaterial(material: THREE.Material | THREE.Material[]) {
+  for (const mat of Array.isArray(material) ? material : [material]) {
+    if (!mat.userData?.shared) mat.dispose();
+  }
+}
+
 export class CampaignWorldManager {
   private scene: THREE.Scene;
   private mission: CampaignMission;
@@ -530,12 +546,8 @@ export class CampaignWorldManager {
       inst.group.traverse((obj) => {
         const m = obj as THREE.Mesh;
         if (m.isMesh) {
-          m.geometry?.dispose();
-          if (Array.isArray(m.material)) {
-            m.material.forEach((mat) => mat.dispose());
-          } else {
-            m.material?.dispose();
-          }
+          disposeOwnedGeometry(m);
+          disposeOwnedMaterial(m.material);
         }
       });
     }
@@ -546,12 +558,8 @@ export class CampaignWorldManager {
       this.extractionPad.traverse((obj) => {
         const m = obj as THREE.Mesh;
         if (m.isMesh) {
-          m.geometry?.dispose();
-          if (Array.isArray(m.material)) {
-            m.material.forEach((mat) => mat.dispose());
-          } else {
-            m.material?.dispose();
-          }
+          disposeOwnedGeometry(m);
+          disposeOwnedMaterial(m.material);
         }
       });
       this.extractionPad = null;
