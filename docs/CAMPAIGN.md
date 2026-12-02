@@ -87,6 +87,10 @@ someone to hold the square.
   dry, open ground.
 - **Hold-the-line defense.** OP-3 opens with a `hold_zone` stage: stay in
   the ring while the timer runs. Leaving pauses the hold; it never resets.
+- **Threat rating is real.** Operation labels used to be decoration: campaign
+  mode disables the wave loop that scales hostiles, so every mission fielded
+  1.0x opposition. TACTICAL now runs flat, SEVERE scales hostile hull and
+  incoming damage by 1.15, CRITICAL by 1.3.
 - **Story salvage.** Every debrief offers a choice of three artifacts —
   Daniel's dog tags, the Syndicate ledger, Kane's final recording — each
   worth Forge credits and a piece of the story.
@@ -120,7 +124,7 @@ someone to hold the square.
 | File | Role |
 | --- | --- |
 | `smech/src/game/campaign.ts` | Story bible, squad, missions, skills, progression |
-| `smech/src/game/pilotSkills.ts` | Skill ranks → the numbers the sim actually applies |
+| `smech/src/game/pilotSkills.ts` | Skill ranks and threat rating → the numbers the sim actually applies |
 | `smech/src/game/campaignEngine.ts` | Stage progression, hold zones, optional objectives |
 | `smech/src/game/campaignWorld.ts` | 3D installations, extraction pad, waypoints |
 | `smech/src/components/CampaignMap.tsx` | War room: operations, squad, skills, factions |

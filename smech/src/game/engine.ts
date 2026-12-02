@@ -35,11 +35,12 @@ import {
   type SaltlineSkyController,
 } from './saltlineVisuals';
 import type { AudioManager } from './audio';
+import type { MissionThreat } from './campaign';
 import type { ControlMode, DropKind, EnemyKind, GameStats, HudState, HudWeapon, RadarBlip, UpgradeDef, VehicleType, WeaponId } from './types';
 import { defaultStats, offerName, rollOffer, weaponUpgradeInfo, type PlayerStats } from './upgrades';
 import { VEHICLES, WEAPON_INFO, socketForWeapon, type VehicleConfig } from './vehicles';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
-import { NEUTRAL_PILOT_EFFECTS, pilotEffects, type PilotEffects, type PilotSkillRanks } from './pilotSkills';
+import { NEUTRAL_PILOT_EFFECTS, pilotEffects, threatScale, type PilotEffects, type PilotSkillRanks } from './pilotSkills';
 import { createBar, createEnemyInstance, createTankMesh, disposeInstanceMaterials, setShadows, type EnemyMesh, type Palette, type MechMesh } from './enemyMeshes';
 import { Floaters } from './floaters';
 import { aimAssist, cooldownReadiness, secondaryReadiness, triggerReadiness } from './readiness';
@@ -337,6 +338,12 @@ interface FeedItem {
  * harnesses drive real methods on bare objects, and a missing pilot has to read
  * as an untouched one rather than crash the fight.
  */
+/** Threat multiplier, tolerant of bare test instances (defaults to a flat 1). */
+function skillThreat(game: unknown): number {
+  const mul = (game as { threatMul?: number } | null | undefined)?.threatMul;
+  return typeof mul === 'number' && Number.isFinite(mul) ? mul : 1;
+}
+
 function skillEffects(game: unknown): PilotEffects {
   const pilot = (game as { pilot?: PilotEffects } | null | undefined)?.pilot;
   return pilot ?? NEUTRAL_PILOT_EFFECTS;
@@ -369,6 +376,8 @@ export interface GameOptions {
   campaignMode?: boolean;
   /** Campaign pilot skill ranks; each rank turns into a real modifier (see pilotSkills.ts). */
   pilotSkills?: PilotSkillRanks;
+  /** Campaign mission threat: scales hostile hull and incoming damage. */
+  threat?: MissionThreat;
   /** Called whenever a hostile is removed, including non-awarded self-detonations. */
   onEnemyKilled?: (e: { kind: EnemyKind; pos: { x: number; z: number }; boss?: boolean; elite?: boolean }) => void;
   onCheckInstallationHit?: (start: THREE.Vector3, end: THREE.Vector3, damage: number, splash: number) => boolean;
@@ -428,6 +437,8 @@ export class Game {
   private lean = 0;
   private controls: ControlMode = 'arcade';
   private enemyDmgMul = 1;
+  /** Mission threat multiplier for hostile hull and damage; 1 outside the campaign. */
+  threatMul = 1;
   private shellDrop = SHELL_GRAVITY;
   /** injected input (touch controls / on-screen buttons) */
   private padMove = { x: 0, y: 0 };
@@ -736,6 +747,7 @@ export class Game {
     // friendlier handling for the easy mode: flatter shots, softer incoming fire
     this.shellDrop = this.controls === 'arcade' ? SHELL_GRAVITY * 0.35 : SHELL_GRAVITY;
     this.enemyDmgMul = this.controls === 'arcade' ? 0.7 : 1;
+    this.threatMul = threatScale(opts.threat);
     if (this.controls === 'arcade') {
       this.cfg = {
         ...this.cfg,
@@ -4893,7 +4905,7 @@ export class Game {
     const { bar, fg } = createBar();
     if (kind === 'heavy') bar.scale.setScalar(boss ? 2.4 : 1.6);
     const yaw = Math.atan2(this.pos.x - x, this.pos.z - z);
-    const scale = (1 + (this.wave - 1) * 0.065) * (boss ? 1.85 : 1) * (elite ? 1.7 : 1);
+    const scale = (1 + (this.wave - 1) * 0.065) * (boss ? 1.85 : 1) * (elite ? 1.7 : 1) * skillThreat(this);
     const e: Enemy = {
       kind,
       cfg: boss ? { ...cfg, name: BOSS_NAME, score: cfg.score * 4, cooldown: cfg.cooldown * 0.85, burstCount: cfg.burstCount + 1, speed: cfg.speed * 1.05 } : elite ? { ...cfg, name: `ELITE ${cfg.name}`, score: Math.round(cfg.score * 2.5), cooldown: cfg.cooldown * 0.85 } : cfg,
@@ -5066,7 +5078,7 @@ export class Game {
     dir.y += rand(-spread, spread) * 0.6;
     dir.z += rand(-spread, spread);
     dir.normalize().multiplyScalar(speed);
-    const dm = e.dmgMul * this.enemyDmgMul;
+    const dm = e.dmgMul * this.enemyDmgMul * skillThreat(this);
     const normDir = this.tmpA.copy(dir).normalize();
     if (e.kind === 'tank' || e.kind === 'bastion' || e.kind === 'mammoth') {
       this.spawnProjectile('enemy', 'shell', muzzle, dir, 17 * dm, 5, gravity, 6, 0);

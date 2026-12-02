@@ -1,4 +1,4 @@
-import { PILOT_SKILLS, type PilotSkillId } from './campaign';
+import { PILOT_SKILLS, type MissionThreat, type PilotSkillId } from './campaign';
 
 /** Ranks earned in the campaign skill tree; a missing entry means rank 0. */
 export type PilotSkillRanks = Partial<Record<PilotSkillId, number>>;
@@ -127,4 +127,21 @@ export function spentSkillPoints(ranks: PilotSkillRanks | undefined): number {
   let spent = 0;
   for (const id of Object.keys(PILOT_SKILLS) as PilotSkillId[]) spent += rankOf(ranks, id);
   return spent;
+}
+
+/**
+ * How hard a mission's opposition hits and how much it takes.
+ *
+ * The war room labels every operation TACTICAL, SEVERE or CRITICAL, and that
+ * label used to be decoration: campaign mode disables the wave loop that scales
+ * hostiles, so every mission fielded 1.0x enemies. This is the curve.
+ */
+export const THREAT_SCALE: Record<MissionThreat, number> = {
+  TACTICAL: 1,
+  SEVERE: 1.15,
+  CRITICAL: 1.3,
+};
+
+export function threatScale(threat: MissionThreat | undefined): number {
+  return threat ? THREAT_SCALE[threat] ?? 1 : 1;
 }

@@ -3,7 +3,7 @@ import { Game } from '../game/engine';
 import type { AudioManager } from '../game/audio';
 import type { ControlMode, GameStats, HudState, VehicleType } from '../game/types';
 import type { Settings } from '../game/settings';
-import type { CampaignMission, CampaignObjective, RadioTransmission } from '../game/campaign';
+import type { CampaignMission, CampaignObjective, MissionThreat, RadioTransmission } from '../game/campaign';
 import { CampaignEngine } from '../game/campaignEngine';
 import { CampaignWorldManager, type ObjectiveWaypoint } from '../game/campaignWorld';
 import type { PilotSkillRanks } from '../game/pilotSkills';
@@ -41,6 +41,8 @@ interface Props {
   campaignMission?: CampaignMission | null;
   /** earned campaign skill ranks; wired into the sim only while a mission runs */
   pilotSkills?: PilotSkillRanks;
+  /** mission threat rating, scaled into hostile hull and damage */
+  threat?: MissionThreat;
   onCampaignVictory?: (mission: CampaignMission) => void;
   soundtrack?: SoundtrackDirector | null;
 }
@@ -68,6 +70,7 @@ export default function GameView({
   onAbort,
   campaignMission,
   pilotSkills,
+  threat,
   onCampaignVictory,
   soundtrack,
 }: Props) {
@@ -76,6 +79,7 @@ export default function GameView({
   // Skill ranks are locked for the sortie: the Game reads them once when it is
   // built, so a mid-mission state update can never rebuild the world underfoot.
   const initialPilotSkills = useRef(pilotSkills);
+  const initialThreat = useRef(threat);
   const [game, setGame] = useState<Game | null>(null);
   const [hud, setHud] = useState<HudState | null>(null);
   const [paused, setPaused] = useState(true);
@@ -179,6 +183,7 @@ export default function GameView({
           settings: settingsRef.current,
           campaignMode: Boolean(campaignMission),
           pilotSkills: initialPilotSkills.current,
+          threat: initialThreat.current,
           onEnemyKilled: (e) => {
             campaignEngineRef.current?.onEnemyKilled(e.kind, e.pos, e.boss);
           },

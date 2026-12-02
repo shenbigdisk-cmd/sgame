@@ -203,6 +203,7 @@ export default function App() {
           onAbort={() => setScreen(campaignMission ? 'campaign' : 'menu')}
           campaignMission={campaignMission}
           pilotSkills={campaignMission ? campaign.skills : undefined}
+          threat={campaignMission?.threatLevel}
           onCampaignVictory={handleCampaignVictory}
           soundtrack={null}
         />

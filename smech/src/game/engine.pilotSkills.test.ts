@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetColliderGrid } from './colliders';
 import { Game } from './engine';
 import { STARTER_EQUIPPED, buildConfig } from './forge';
-import { pilotEffects, type PilotSkillRanks } from './pilotSkills';
+import { pilotEffects, threatScale, type PilotSkillRanks } from './pilotSkills';
 import { defaultStats } from './upgrades';
 import { DEFAULT_SETTINGS } from './settings';
 
@@ -15,6 +15,7 @@ type Harness = Record<string, unknown> & {
   shieldHp: number;
   pilot: ReturnType<typeof pilotEffects>;
   stats: ReturnType<typeof defaultStats>;
+  threatMul: number;
   breakerUsed: boolean;
   weaponCd: Record<string, number>;
 };
@@ -155,6 +156,18 @@ describe('pilot skills in the simulation', () => {
     bare.shieldHp = 20;
     bare.damagePlayer(60, from);
     expect((bare as unknown as { spawnDrop: ReturnType<typeof vi.fn> }).spawnDrop).not.toHaveBeenCalled();
+  });
+
+  it('threat rating scales hostile hull and incoming fire', () => {
+    const threatOf = (threat?: 'TACTICAL' | 'SEVERE' | 'CRITICAL') => {
+      const g = pilot({});
+      g.threatMul = threatScale(threat);
+      return g;
+    };
+    expect(threatOf().threatMul).toBe(1);
+    expect(threatOf('TACTICAL').threatMul).toBe(1);
+    expect(threatOf('SEVERE').threatMul).toBeCloseTo(1.15, 6);
+    expect(threatOf('CRITICAL').threatMul).toBeCloseTo(1.3, 6);
   });
 
   it('reserve magazines load extra cartridges into every rack', async () => {

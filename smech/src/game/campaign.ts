@@ -265,6 +265,8 @@ export const PILOT_SKILLS: Record<PilotSkillId, PilotSkillDef> = {
 // Objectives, spawns, transmissions
 // ---------------------------------------------------------------------------
 
+export type MissionThreat = 'TACTICAL' | 'SEVERE' | 'CRITICAL';
+
 export type ObjectiveType =
   | 'infiltrate_zone'
   | 'demolish_installation'
@@ -327,7 +329,7 @@ export interface CampaignMission {
   briefingTranscript: string[];
   seed: string;
   themeName: string;
-  threatLevel: 'TACTICAL' | 'SEVERE' | 'CRITICAL';
+  threatLevel: MissionThreat;
   rewards: {
     credits: number;
     xp: number;
