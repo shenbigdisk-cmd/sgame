@@ -84,13 +84,23 @@ sockets do not fire.
 
 ---
 
-## The three chassis
+## The six chassis
 
-| Chassis | Role | Factory loadout | Reactor |
-| --- | --- | --- | --- |
-| **WARDEN-9 "Oathkeeper"** | Balanced veteran | Rotary autocannons · 60mm cannons · Homing missiles · Sentry turret | Standard Core |
-| **PYRE-12 "Crowd-Eater"** | Fire brawler | Scrap scattergun · Dragon's Breath · Skyfall orbital · Cinder mines | Fused Capacitor |
-| **GLACIER-7 "The Exile"** | Cryo duelist | Coil repeater · Cryo grenade · Longbow railgun · Veil smoke | Titan Reactor |
+| Chassis | Role | Factory loadout |
+| --- | --- | --- |
+| **WARDEN-9 "Oathkeeper"** | Balanced veteran | Rotary autocannons · 60mm cannons · Homing missiles · Sentry turret |
+| **PYRE-12 "Crowd-Eater"** | Fire brawler | Scrap scattergun · Dragon's Breath · Cinder mines · Skyfall orbital |
+| **GLACIER-7 "The Exile"** | Cryo duelist | Coil repeater · Cryo grenade · Longbow railgun · Veil smoke |
+| **RX-78 "Vanguard"** | Mobile suit | XBR beam rifle · Star Tower Shield · Longbow railgun · Overdrive verniers |
+| **M61A5 "Valkyrie"** | Heavy siege tank | Coaxial 30mm vulcan · Twin 155mm smoothbores · Incendiary mortars · IR smoke |
+| **LAV-88 "Stryker"** | 6x6 strike IFV | 35mm rail bushmaster · Volt EMP disruptor · Homing missiles · Sentry turret |
+
+Humanoid frames carry their weapons in articulated arms, so a mounted weapon is
+a physical part of the machine: the RX-78's Star Tower Shield hangs from a
+clamp on its left forearm with the hand closed on a grip bar, and its cannon
+fires from a port in the plate rather than from thin air.
+
+![Shield mount before and after](docs/shield-mount-before-after.png)
 
 Each factory blueprint is power-positive: its reactor output covers the
 sustained draw of the mounted loadout. Swapping in heavier toys can still run
