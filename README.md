@@ -95,6 +95,23 @@ sockets do not fire.
 | **M61A5 "Valkyrie"** | Heavy siege tank | Coaxial 30mm vulcan · Twin 155mm smoothbores · Incendiary mortars · IR smoke |
 | **LAV-88 "Stryker"** | 6x6 strike IFV | 35mm rail bushmaster · Volt EMP disruptor · Homing missiles · Sentry turret |
 
+### Mobility
+
+Each chassis leaves the ground its own way, and the fuel tank is the budget:
+
+| Mode | Chassis | What Space does |
+| --- | --- | --- |
+| Vernier flight | RX-78 only | Lifts off and holds altitude under thrust |
+| Jump jets | Warden, Glacier | A tactical hop with a short sustain |
+| Slam jet | Pyre | A heavy hop that can land as a seismic slam |
+| Siege ram | Valkyrie, Stryker | A ground charge along the hull, no air |
+
+Flight is the Mobile Suit airframe's signature and nobody else's: a humanoid or
+skid drive fitted to a lighter frame buys its speed and damping but not its
+wings. Fuel only refills **on the deck** — gliding in the air is not a refuel,
+so a suit cannot hover forever by pulsing thrust, and the RX-78 airframe is
+priced accordingly (2,200 CR, roughly the payout of two operations).
+
 Humanoid frames carry their weapons in articulated arms, so a mounted weapon is
 a physical part of the machine: the RX-78's Star Tower Shield hangs from a
 clamp on its left forearm with the hand closed on a grip bar, and its cannon

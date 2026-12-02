@@ -36,17 +36,25 @@ describe('Round 7 Mobility — Vernier Flight, Jump-Jets & Siege Ram', () => {
     expect(resolveMobilityMode('stryker')).toBe('siege_ram');
 
     // Forge drive overrides work cleanly on custom builds too:
-    expect(resolveMobilityMode('warden', 'd_mobile_suit')).toBe('vernier_flight');
     expect(resolveMobilityMode('warden', 'd_heavy_tracks')).toBe('siege_ram');
     expect(resolveMobilityMode('warden', 'd_6x6_wheels')).toBe('siege_ram');
     expect(resolveMobilityMode('warden', 'd_atlas')).toBe('heavy_jump');
     expect(resolveMobilityMode('warden', 'd_anvil')).toBe('heavy_jump');
     expect(resolveMobilityMode('type61', 'd_sprint')).toBe('jump_jets');
-    expect(resolveMobilityMode('type61', 'd_skimmer')).toBe('vernier_flight');
     expect(resolveMobilityMode('pyre', 'd_standard')).toBe('heavy_jump');
     expect(resolveMobilityMode('pyre', 'd_sprint')).toBe('jump_jets');
 
     expect(mobilityLabel('vernier_flight')).toBe('FLIGHT');
+
+    // Sustained flight is the Gundam airframe's alone. A humanoid or skid
+    // drive on any other chassis keeps its ground profile and jump jets.
+    for (const vehicle of ['warden', 'glacier', 'pyre', 'type61', 'stryker'] as const) {
+      for (const drive of ['d_mobile_suit', 'd_skimmer'] as const) {
+        expect(resolveMobilityMode(vehicle, drive), `${vehicle}/${drive}`).not.toBe('vernier_flight');
+      }
+    }
+    expect(resolveMobilityMode('gundam', 'd_mobile_suit')).toBe('vernier_flight');
+    expect(resolveMobilityMode('gundam', 'd_skimmer')).toBe('vernier_flight');
     expect(mobilityLabel('jump_jets')).toBe('JUMP JET');
     expect(mobilityLabel('heavy_jump')).toBe('SLAM JET');
     expect(mobilityLabel('siege_ram')).toBe('SIEGE RAM');
@@ -357,4 +365,103 @@ describe('Round 7 Mobility — Vernier Flight, Jump-Jets & Siege Ram', () => {
     // 40 * 0.45 = 18 absorbed by shield -> 82 shield remaining!
     expect(dmgHarness.shieldHp).toBeCloseTo(82, 4);
   });
+
+  it('never refuels in the air: flight is a budget, not a state', () => {
+    const mob = new MobilityController('gundam');
+    const flatTerrain = () => 0;
+    const step = (spaceHeld: boolean, justPressed: boolean, y: number, t: number) =>
+      mob.step({
+        dt: 0.05,
+        spaceHeld,
+        spaceJustPressed: justPressed,
+        moveRatio: 1,
+        time: t,
+        x: 0,
+        z: 0,
+        currentY: y,
+        radius: 1.9,
+        terrainAt: flatTerrain,
+      });
+
+    // Climb to the ceiling and burn most of the tank.
+    let res = step(true, true, 0, 0.1);
+    for (let i = 0; i < 60; i++) res = step(true, false, res.y, 0.2 + i * 0.05);
+    expect(res.airborne).toBe(true);
+    const spent = res.fuel;
+    expect(spent).toBeLessThan(0.9);
+
+    // Release Space while still in the air: it must glide down, not refuel.
+    let peak = spent;
+    let airborneSteps = 0;
+    for (let i = 0; i < 200 && res.airborne; i++) {
+      res = step(false, false, res.y, 20 + i * 0.05);
+      if (res.airborne) {
+        airborneSteps++;
+        expect(res.fuel, `fuel rose mid-air after ${i} steps`).toBeLessThanOrEqual(peak + 1e-9);
+        peak = Math.max(peak, res.fuel);
+      }
+    }
+
+    // It comes down, and only then does the tank start filling again.
+    expect(res.airborne).toBe(false);
+    expect(airborneSteps).toBeGreaterThan(10);
+    const onDeckFuel = res.fuel;
+    for (let i = 0; i < 20; i++) res = step(false, false, res.y, 60 + i * 0.05);
+    expect(res.fuel).toBeGreaterThan(onDeckFuel);
+  });
+
+  it('cannot hover indefinitely by pulsing thrust: the tank empties and the suit lands', () => {
+    const mob = new MobilityController('gundam');
+    const flatTerrain = () => 0;
+    let y = 0;
+    let time = 0;
+    let res = mob.step({
+      dt: 0.05, spaceHeld: true, spaceJustPressed: true, moveRatio: 1, time: 0,
+      x: 0, z: 0, currentY: y, radius: 1.9, terrainAt: flatTerrain,
+    });
+    y = res.y;
+    let minFuel = 1;
+    let everLanded = false;
+    // Pulse thrust the way the old recharge-in-air exploit rewarded.
+    for (let i = 0; i < 400; i++) {
+      time += 0.05;
+      const pulse = i % 4 === 0;
+      res = mob.step({
+        dt: 0.05, spaceHeld: pulse, spaceJustPressed: pulse, moveRatio: 1, time,
+        x: 0, z: 0, currentY: y, radius: 1.9, terrainAt: flatTerrain,
+      });
+      y = res.y;
+      minFuel = Math.min(minFuel, res.fuel);
+      if (!res.airborne) everLanded = true;
+    }
+    expect(minFuel).toBe(0);
+    expect(everLanded).toBe(true);
+  });
+
+  it('ground jump jets also only refuel on the deck', () => {
+    const mob = new MobilityController('warden');
+    const flatTerrain = () => 0;
+    const step = (spaceHeld: boolean, justPressed: boolean, y: number, t: number) =>
+      mob.step({
+        dt: 0.05, spaceHeld, spaceJustPressed: justPressed, moveRatio: 1, time: t,
+        x: 0, z: 0, currentY: y, radius: 1.9, terrainAt: flatTerrain,
+      });
+
+    let res = step(true, true, 0, 0);
+    for (let i = 0; i < 12; i++) res = step(true, false, res.y, 0.05 + i * 0.05);
+    expect(res.airborne).toBe(true);
+    const spent = res.fuel;
+
+    let peak = spent;
+    for (let i = 0; i < 200 && res.airborne; i++) {
+      res = step(false, false, res.y, 10 + i * 0.05);
+      if (res.airborne) {
+        expect(res.fuel).toBeLessThanOrEqual(peak + 1e-9);
+        peak = Math.max(peak, res.fuel);
+      }
+    }
+    expect(res.airborne).toBe(false);
+    expect(res.fuel).toBeLessThanOrEqual(1);
+  });
+
 });

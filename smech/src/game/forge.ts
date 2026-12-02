@@ -175,11 +175,16 @@ export interface ComponentDef {
  * Frames — base chassis for mech construction
  * ------------------------------------------------------------------ */
 
+/**
+ * Frame prices. The Gundam airframe is deliberately out of reach of a starting
+ * wallet: it is the only chassis that can sustain vernier flight, so buying it
+ * is the campaign's big purchase, not an early upgrade.
+ */
 const FRAME_COSTS: Record<VehicleType, number> = {
   warden: 250,
   pyre: 450,
   glacier: 600,
-  gundam: 750,
+  gundam: 2200,
   type61: 680,
   stryker: 540,
 };
@@ -190,7 +195,9 @@ const FRAMES: ComponentDef[] = (['warden', 'pyre', 'glacier', 'gundam', 'type61'
     id: `f_${id}`,
     slot: 'frame',
     name: `${v.shortName} FRAME`,
-    desc: `${v.role}. ${v.description}`,
+    desc: id === 'gundam'
+      ? `${v.role}. ${v.description} The only airframe that sustains vernier flight.`
+      : `${v.role}. ${v.description}`,
     cost: FRAME_COSTS[id],
     icon: 'armor',
     weight: v.mass,
@@ -414,9 +421,9 @@ const SYSTEMS: ComponentDef[] = [
   { id: 'd_standard', slot: 'drive', name: 'STANDARD STRUTS', desc: 'Factory legs. Honest and unremarkable.', cost: 180, icon: 'gear', model: 'd_standard', weight: 2.4, mods: {} },
   { id: 'd_sprint', slot: 'drive', name: 'SPRINT SERVOS', desc: 'Light servos. Half a tonne lighter and far quicker to answer.', cost: 420, icon: 'gear', model: 'd_sprint', weight: 1.6, mods: { maxSpeed: 2.4, accel: 3 } },
   { id: 'd_atlas', slot: 'drive', name: 'ATLAS LEGS', desc: 'Heavy stabilisers absorb 22% more movement spread; +30 hull but extra mass.', cost: 800, icon: 'gear', model: 'd_atlas', weight: 3.8, mods: { maxSpeed: 1.2, accel: 4, turnRate: 0.2, maxHp: 30, driveStability: 0.22 } },
-  { id: 'd_skimmer', slot: 'drive', name: 'SKIMMER LEGS', desc: 'Ground-effect skids. Fast in a straight line, vague in a turn.', cost: 560, icon: 'gear', model: 'd_skimmer', weight: 2.0, mods: { maxSpeed: 3.6, accel: 5, turnRate: -0.15 } },
+  { id: 'd_skimmer', slot: 'drive', name: 'SKIMMER LEGS', desc: 'Ground-effect skids. Fast in a straight line, vague in a turn. Skids hover, they do not fly.', cost: 560, icon: 'gear', model: 'd_skimmer', weight: 2.0, mods: { maxSpeed: 3.6, accel: 5, turnRate: -0.15 } },
   { id: 'd_anvil', slot: 'drive', name: 'ANVIL DRIVE', desc: 'Siege anchors absorb 30% more movement spread, with +55 hull and +25 shield. Heavy and slow.', cost: 960, icon: 'gear', model: 'd_anvil', weight: 4.6, mods: { maxSpeed: -1.6, accel: 2, turnRate: 0.25, maxHp: 55, shield: 25, driveStability: 0.3 } },
-  { id: 'd_mobile_suit', slot: 'drive', name: 'FIELD MOTOR LEGS', desc: 'Articulated humanoid Mobile Suit legs with agile response and 18% spread damping.', cost: 720, icon: 'gear', model: 'd_mobile_suit', weight: 2.2, mods: { maxSpeed: 2.0, accel: 3.5, turnRate: 0.2, driveStability: 0.18 } },
+  { id: 'd_mobile_suit', slot: 'drive', name: 'FIELD MOTOR LEGS', desc: 'Articulated humanoid Mobile Suit legs with agile response and 18% spread damping. Only the Gundam airframe turns these into sustained flight.', cost: 720, icon: 'gear', model: 'd_mobile_suit', weight: 2.2, mods: { maxSpeed: 2.0, accel: 3.5, turnRate: 0.2, driveStability: 0.18 } },
   { id: 'd_heavy_tracks', slot: 'drive', name: 'CATERPILLAR SIEGE TRACKS', desc: 'Wide torsion-bar tank treads with +45 hull and 28% firing stabilisation.', cost: 860, icon: 'gear', model: 'd_heavy_tracks', weight: 4.2, mods: { maxSpeed: -0.8, accel: 2.5, turnRate: 0.15, maxHp: 45, driveStability: 0.28 } },
   { id: 'd_6x6_wheels', slot: 'drive', name: '6X6 WISHBONE WHEELS', desc: 'High-speed run-flat 6x6 combat tires for rapid flanking and smooth fire-on-the-move.', cost: 640, icon: 'gear', model: 'd_6x6_wheels', weight: 1.8, mods: { maxSpeed: 4.2, accel: 5.5, turnRate: 0.3, driveStability: 0.2 } },
 ];

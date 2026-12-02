@@ -359,4 +359,20 @@ describe('frame helpers', () => {
     expect(new Set(weights).size).toBe(4);
     for (const w of weights) expect(w).toBeGreaterThan(0);
   });
+
+  it('prices the Gundam airframe as the campaign purchase it is', () => {
+    const frames = COMPONENTS.filter((c) => c.slot === 'frame');
+    const gundam = frames.find((c) => c.id === 'f_gundam')!;
+    const others = frames.filter((c) => c.id !== 'f_gundam');
+    for (const other of others) {
+      expect(gundam.cost, `${other.id} must be cheaper than the Mobile Suit`).toBeGreaterThan(other.cost * 2);
+    }
+    // It is the only chassis that sustains vernier flight, so the price has to
+    // read as a late-campaign goal rather than an early upgrade.
+    expect(gundam.cost).toBeGreaterThanOrEqual(2000);
+    expect(gundam.desc).toMatch(/flight/i);
+    for (const other of others) {
+      expect(other.desc ?? '', other.id).not.toMatch(/flight/i);
+    }
+  });
 });
