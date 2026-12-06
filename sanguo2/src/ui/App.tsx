@@ -304,6 +304,20 @@ export function App() {
               ))}
             </div>
 
+            {!isMine && pf && city.intel[pf.id] && (
+              <div class="intel" data-testid="city-intel">
+                <span class="mini-label">
+                  {isZh
+                    ? `情报（${Math.max(0, s.turnSerial - city.intel[pf.id]!.turn)} 月前）`
+                    : `Intel (${Math.max(0, s.turnSerial - city.intel[pf.id]!.turn)} mo ago)`}
+                </span>
+                <span>兵 {city.intel[pf.id]!.troops}</span>
+                <span>将 {city.intel[pf.id]!.generals}</span>
+                <span>米 {city.intel[pf.id]!.rice}</span>
+                <span>金 {city.intel[pf.id]!.gold}</span>
+              </div>
+            )}
+
             {isMine ? (
               <div class="commands">
                 <div class="tabs">

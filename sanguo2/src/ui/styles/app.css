@@ -860,3 +860,6 @@ input[type='range'] {
 .game-over .go-stats b {
   color: #ffe9a3;
 }
+
+.intel { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; background: #0f1c2f; border: 1px solid #23395c; padding: 5px 8px; color: #b5c7de; }
+.intel .mini-label { color: #8aa0bd; }

@@ -19,6 +19,7 @@ import {
   undoDepth,
   undoLastCommand,
   showHelp,
+  selectCity,
   startNewGame,
 } from '@client/store';
 import { cityGenerals } from '@core/selectors';
@@ -284,4 +285,29 @@ it('帮助面板列出单挑处置与包围规则', async () => {
   expect(text).toContain('包围');
   expect(text).toContain('继位');
   showHelp.value = false;
+});
+
+it('侦察过的敌城会显示情报', async () => {
+  startNewGame(0 as FactionId, 561);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const mineCity = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  const enemy = game.value.cities.find(
+    (c) =>
+      c.ownerId !== undefined && c.ownerId !== pf.id && cityGenerals(game.value, c.id).length > 0,
+  )!;
+  issueCommand({
+    type: 'scout',
+    cityId: mineCity.id,
+    generalId: cityGenerals(game.value, mineCity.id)[0]!.id,
+    targetCityId: enemy.id,
+  });
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  selectCity(enemy.id);
+  render(<App />, host);
+  await tick();
+  const intel = host.querySelector('[data-testid="city-intel"]');
+  expect(intel).not.toBeNull();
+  expect(intel!.textContent).toContain('兵');
+  expect(intel!.textContent).toContain('将');
 });
