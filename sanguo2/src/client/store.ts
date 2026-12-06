@@ -39,6 +39,7 @@ import { createInitialState, loadStaticContent, START_SCENARIO } from '@content/
 import { localName, setLocale, type Locale } from '@content/i18n';
 import { saveToSlot } from './save';
 import { playSfx, setSfxEnabled } from './sfx';
+import { applySoundSwitch, isMusicEnabled, toggleMusic } from './music';
 
 export type StaticContent = ReturnType<typeof loadStaticContent>;
 export const staticContent = loadStaticContent();
@@ -64,8 +65,18 @@ export const selectedDetailId = signal<GeneralId | null>(null);
 export const sfxOn = signal(true);
 export function toggleSfx(): void {
   sfxOn.value = !sfxOn.value;
-  setSfxEnabled(sfxOn.value);
+  applySoundSwitch(sfxOn.value);
   if (sfxOn.value) playSfx('click');
+}
+
+export const musicOn = signal(false);
+export function toggleBgMusic(): void {
+  if (!sfxOn.value) {
+    sfxOn.value = true;
+    setSfxEnabled(true);
+  }
+  musicOn.value = toggleMusic();
+  void isMusicEnabled;
 }
 
 export function closeGeneralDetail(): void {

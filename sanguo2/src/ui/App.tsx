@@ -32,7 +32,9 @@ import {
   showToast,
   toastKind,
   toastMessage,
+  musicOn,
   sfxOn,
+  toggleBgMusic,
   startNewGame,
   staticContent,
   toggleLocale,
@@ -223,6 +225,13 @@ export function App() {
           </button>
           <button class="btn small" onClick={toggleSfx}>
             {sfxOn.value ? (isZh ? '音效开' : 'SFX on') : isZh ? '音效关' : 'SFX off'}
+          </button>
+          <button
+            class="btn small"
+            onClick={toggleBgMusic}
+            title={isZh ? '五声音阶背景乐' : 'Pentatonic BGM'}
+          >
+            {musicOn.value ? (isZh ? '乐开' : 'BGM on') : isZh ? '乐关' : 'BGM off'}
           </button>
           <button class="btn small" onClick={() => (showNewGame.value = true)}>
             {isZh ? '新局' : 'New'}

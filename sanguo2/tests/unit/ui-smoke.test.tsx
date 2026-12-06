@@ -20,7 +20,9 @@ import {
   undoLastCommand,
   showHelp,
   selectCity,
+  musicOn,
   startNewGame,
+  toggleBgMusic,
 } from '@client/store';
 import { cityGenerals } from '@core/selectors';
 import type { FactionId } from '@core/types';
@@ -325,4 +327,20 @@ it('武将详情把称号翻译成数值加成', async () => {
   expect(note).not.toBeNull();
   expect(note!.textContent!.length).toBeGreaterThan(2);
   selectedDetailId.value = null;
+});
+
+it('顶栏有背景乐开关且可切换', async () => {
+  startNewGame(0 as FactionId, 563);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  await tick();
+  const btn = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('乐'));
+  expect(btn).toBeDefined();
+  expect(btn!.textContent).toContain('乐关');
+  btn!.dispatchEvent(new Event('click', { bubbles: true }));
+  await tick();
+  expect(musicOn.value).toBe(true);
+  toggleBgMusic();
+  expect(musicOn.value).toBe(false);
 });

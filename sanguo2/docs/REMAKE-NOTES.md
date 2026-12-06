@@ -92,7 +92,8 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - 长期对局：单条 480 个月模拟已能跑到「一家统一」（如种子 909 在 256 个月结束），
   其余种子收束到 2~3 强并在 30 城内互有易手；君主死亡与继承已实现（战场/单挑），
   但武将不会因年纪老死，故仍可能出现超长寿君主。
-- 只有合成音效，没有 BGM；美术为程序绘制，不复刻原版素材。
+- 音效与背景音乐都由 WebAudio 程序化合成（`src/client/sfx.ts`、`src/client/music.ts`，五声音阶循环），
+  顶栏可分别开关「音效 / 乐」；不含任何音频素材。美术同样为程序绘制，不复刻原版素材。
 
 ## 六、测试
 
@@ -107,6 +108,7 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 | `tests/unit/fieldai.test.ts`     | 玩家不动时 AI 逼近交战并分胜负、集火残兵、包围伤害、主将溃灭、战术持续、强弩射程、兵种×地形、伏兵               |
 | `tests/unit/skills.test.ts`      | 战术值随智力、战术消耗与拒绝、计策按地形/智力解锁、施计战果                                                     |
 | `tests/unit/aiattack.test.tsx`   | 困难难度 AI 主动来犯且玩家为守方；简单难度前 10 月不战                                                          |
+| `tests/unit/music.test.ts`       | 背景乐开关、toggle 返回值、无 AudioContext 时静默降级                                                           |
 | `tests/unit/sfx.test.ts`         | 音效开关、无声环境降级、音名合法                                                                                |
 | `tests/unit/traits.test.ts`      | 特性中性值、飞将攻/单挑加成、智力称号加战术值、数值不越界                                                       |
 | `tests/unit/content.test.ts`     | 30 城 / 76 将 / 道路连通 / 七君主 / 登场年表 / JSON 往返                                                        |
