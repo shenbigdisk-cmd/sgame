@@ -14,6 +14,7 @@ import {
   type SaveSummary,
 } from '@client/save';
 import { formatGameEvent } from '@client/formatEvent';
+import { formatCommandText } from '@client/formatCommand';
 import {
   activeDuel,
   applyLoadedState,
@@ -26,10 +27,10 @@ import {
   selectedCityId,
   showAdvisorModal,
   showNewGameModal,
+  showRoads,
   showSaveModal,
   showToast,
   skipDuel,
-  startDuel,
   startNewGame,
   staticContent,
   toastKind,
@@ -50,10 +51,16 @@ type CommandGroup = 'castle' | 'store' | 'army' | 'town';
 const activeGroup = signal<CommandGroup>('castle');
 const selectedGeneralId = signal<GeneralId | null>(null);
 const activeActionKind = signal<
-  'agri' | 'commerce' | 'defense' | 'pacify' | 'conscript' | 'train' | 'reward' | 'search' | 'march'
+  'agri' | 'commerce' | 'defense' | 'pacify' | 'conscript' | 'train' | 'reward' | 'search' | 'recruit' | 'march'
 >('agri');
 const marchTargetId = signal<CityId | null>(null);
+const recruitTargetId = signal<GeneralId | null>(null);
+const marchPercent = signal(60);
+const conscriptAmount = signal(500);
+const rewardGold = signal(100);
 const saveSlotsSignal = signal<SaveSummary[]>([]);
+const showGuide = signal(true);
+const showHistory = signal(false);
 
 async function refreshSaves(): Promise<void> {
   saveSlotsSignal.value = await listSaves();
@@ -98,6 +105,12 @@ export function App() {
   const activeTarget =
     adjacentCities.find((c) => c.id === marchTargetId.value) ?? adjacentCities[0] ?? null;
 
+  const recruitTargets = state.generals.filter((g) =>
+    (g.status === 'free' || g.status === 'employed') && g.factionId !== city?.ownerId &&
+    g.location.kind === 'city' && !state.factions.some((f) => f.alive && f.rulerId === g.id),
+  );
+  const recruitTarget = recruitTargets.find((g) => g.id === recruitTargetId.value) ?? recruitTargets[0] ?? null;
+
   const previewCmd: Command | null = (() => {
     if (!city || !activeGen || !isPlayerCity) return null;
     const kind = activeActionKind.value;
@@ -106,20 +119,21 @@ export function App() {
         type: 'conscript',
         cityId: city.id,
         generalId: activeGen.id,
-        amount: 500,
+        amount: conscriptAmount.value,
         troopType: 'spear',
       };
     }
     if (kind === 'train') return { type: 'train', cityId: city.id, generalId: activeGen.id };
     if (kind === 'reward') {
-      return { type: 'reward', cityId: city.id, generalId: activeGen.id, gold: 100 };
+      return { type: 'reward', cityId: city.id, generalId: activeGen.id, gold: rewardGold.value };
     }
     if (kind === 'search') return { type: 'search', cityId: city.id, generalId: activeGen.id };
+    if (kind === 'recruit') return recruitTarget ? { type: 'recruit', cityId: city.id, generalId: activeGen.id, targetId: recruitTarget.id, gift: 0 } : null;
     if (kind === 'march') {
       if (!activeTarget) return null;
-      const sendSpear = Math.floor((city.troops.spear ?? 0) * 0.6);
-      const sendCav = Math.floor((city.troops.cav ?? 0) * 0.6);
-      const sendXbow = Math.floor((city.troops.xbow ?? 0) * 0.6);
+      const sendSpear = Math.floor((city.troops.spear ?? 0) * marchPercent.value / 100);
+      const sendCav = Math.floor((city.troops.cav ?? 0) * marchPercent.value / 100);
+      const sendXbow = Math.floor((city.troops.xbow ?? 0) * marchPercent.value / 100);
       return {
         type: 'march',
         fromId: city.id,
@@ -160,6 +174,9 @@ export function App() {
           </span>
         </div>
         <div class="top-right">
+          <button class="btn" aria-pressed={showRoads.value} onClick={() => (showRoads.value = !showRoads.value)}>{isZh ? (showRoads.value ? '隐藏道路' : '显示道路') : (showRoads.value ? 'Hide roads' : 'Show roads')}</button>
+          <button class="btn" onClick={() => (showGuide.value = true)}>{isZh ? '玩法' : 'Help'}</button>
+          <button class="btn" onClick={() => (showHistory.value = true)}>{isZh ? '战报' : 'Chronicle'}</button>
           <button
             class="btn"
             onClick={() => {
@@ -199,6 +216,39 @@ export function App() {
       )}
 
       <BattleOverlay />
+
+      {showGuide.value && (
+        <div class="modal-backdrop" onClick={() => (showGuide.value = false)}>
+          <div class="modal-card fc-window guide-card" onClick={(e) => e.stopPropagation()}>
+            <div class="guide-art">
+            <div class="city-header">
+              <div><span class="guide-eyebrow">{isZh ? '群雄逐鹿 · 190' : 'THE WARLORDS · 190 AD'}</span><h2>{isZh ? '三国策略' : 'Three Kingdoms'}</h2></div>
+              <button class="close-btn" aria-label={isZh ? '关闭' : 'Close'} onClick={() => (showGuide.value = false)}>×</button>
+            </div>
+            <p class="guide-intro">{isZh ? '汉室倾颓，群雄并起。招贤练兵，经营城池，逐鹿中原。' : 'The Han dynasty falters. Build your cities, rally your officers and unite the realm.'}</p>
+            </div>
+            <div class="guide-steps">
+              <p><b>01</b><span>{isZh ? '点击地图上的城池查看详情；拖动地图、滚轮缩放，可用「显示道路」切换路线。' : 'Select a city on the map. Drag to pan, scroll to zoom and toggle roads from the toolbar.'}</span></p>
+              <p><b>02</b><span>{isZh ? '在自己的城池选择武将和指令，查看预估后下达。每城每月指令有限。' : 'Choose an officer and an order in your own city. Review its forecast; orders are limited each month.'}</span></p>
+              <p><b>03</b><span>{isZh ? '发展内政、征兵训练，向相邻城池出征。结束回合后处理行军与战斗。' : 'Develop, recruit and train, then march to adjacent cities. End the turn to resolve marches and battles.'}</span></p>
+              <p><b>04</b><span>{isZh ? '消灭其他势力，一统天下。每回合自动存档，也可在存档菜单手动保存。' : 'Unify the realm. The game autosaves each turn; manual saves are also available.'}</span></p>
+            </div>
+            <div class="guide-actions">
+              <button class="btn" onClick={() => { showGuide.value = false; showNewGameModal.value = true; }}>{isZh ? '选择君主' : 'Choose ruler'}</button>
+              <button class="btn btn-primary" onClick={() => (showGuide.value = false)}>{isZh ? '进入游戏' : 'Enter game'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showHistory.value && (
+        <div class="modal-backdrop" onClick={() => (showHistory.value = false)}>
+          <div class="modal-card fc-window" onClick={(e) => e.stopPropagation()}>
+            <div class="city-header"><h2>{isZh ? '天下战报' : 'Chronicle'}</h2><button class="close-btn" onClick={() => (showHistory.value = false)}>×</button></div>
+            {recentEvents.value.length ? <ul class="chronicle-list">{recentEvents.value.map((event, i) => <li key={i}>{formatGameEvent(event, state, staticContent, locale)}</li>)}</ul> : <p class="muted-note">{isZh ? '尚无战报。下达指令或结束回合后，事件将在此显示。' : 'No events yet. Orders and turn results will appear here.'}</p>}
+          </div>
+        </div>
+      )}
 
       {state.flags.gameOver && (
         <div class="modal-backdrop">
@@ -361,8 +411,13 @@ export function App() {
                   onChange={async (e) => {
                     const file = e.currentTarget.files?.[0];
                     if (!file) return;
-                    const text = await file.text();
-                    applyLoadedState(importSaveString(text));
+                    try {
+                      const text = await file.text();
+                      applyLoadedState(importSaveString(text));
+                    } catch {
+                      showToast(isZh ? '存档文件无效，无法读取' : 'Invalid save file');
+                    }
+                    e.currentTarget.value = '';
                   }}
                 />
               </label>
@@ -593,21 +648,46 @@ export function App() {
                         </>
                       )}
                       {activeGroup.value === 'store' && (
-                        <option value="reward">{isZh ? '赏赐 100金' : 'Reward 100g'}</option>
+                        <option value="reward">{isZh ? '赏赐' : 'Reward'}</option>
                       )}
                       {activeGroup.value === 'army' && (
                         <>
-                          <option value="conscript">{isZh ? '征兵 500' : 'Conscript 500'}</option>
+                          <option value="conscript">{isZh ? '征兵' : 'Conscript'}</option>
                           <option value="train">{isZh ? '训练' : 'Train'}</option>
                           <option value="march">{isZh ? '出征' : 'March'}</option>
                         </>
                       )}
                       {activeGroup.value === 'town' && (
-                        <option value="search">{isZh ? '探索' : 'Search'}</option>
+                        <>
+                          <option value="search">{isZh ? '探索' : 'Search'}</option>
+                          <option value="recruit">{isZh ? '招揽' : 'Recruit'}</option>
+                        </>
                       )}
                     </select>
                   </div>
 
+                  {activeActionKind.value === 'conscript' && (
+                    <label class="parameter-control">{isZh ? '征兵人数' : 'Recruits'}
+                      <input class="select" type="number" min="100" step="100" value={conscriptAmount.value} onInput={(e) => (conscriptAmount.value = Number(e.currentTarget.value))} />
+                    </label>
+                  )}
+                  {activeActionKind.value === 'reward' && (
+                    <label class="parameter-control">{isZh ? '赏赐金' : 'Gift gold'}
+                      <input class="select" type="number" min="1" step="10" value={rewardGold.value} onInput={(e) => (rewardGold.value = Number(e.currentTarget.value))} />
+                    </label>
+                  )}
+                  {activeActionKind.value === 'recruit' && (
+                    <label class="parameter-control">{isZh ? '招揽对象' : 'Target'}
+                      <select class="select" value={recruitTarget?.id ?? ''} onChange={(e) => (recruitTargetId.value = Number(e.currentTarget.value) as GeneralId)}>
+                        {recruitTargets.map((g) => <option key={g.id} value={g.id}>{localName(staticContent.generals[g.id]!.name)} · {g.status === 'free' ? (isZh ? '在野' : 'Free') : (isZh ? `忠 ${g.loyalty}` : `Loyalty ${g.loyalty}`)}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  {activeActionKind.value === 'march' && (
+                    <label class="parameter-control">{isZh ? `出征比例 ${marchPercent.value}%` : `Troops ${marchPercent.value}%`}
+                      <input type="range" min="10" max="100" step="10" value={marchPercent.value} onInput={(e) => (marchPercent.value = Number(e.currentTarget.value))} />
+                    </label>
+                  )}
                   {activeActionKind.value === 'march' && (
                     <div style="margin-bottom:6px;">
                       <select
@@ -631,8 +711,8 @@ export function App() {
 
                   {forecast && (
                     <div class="forecast-box">
-                      <div class="forecast-summary">{forecast.summary}</div>
-                      <div class="forecast-why">{forecast.why.join(' · ')}</div>
+                      <div class="forecast-summary">{formatCommandText(forecast.summary, isZh)}</div>
+                      <div class="forecast-why">{forecast.why.map((part) => formatCommandText(part, isZh)).join(' · ')}</div>
                     </div>
                   )}
                   <div style="display:flex;gap:6px;">
@@ -643,14 +723,7 @@ export function App() {
                     >
                       {isZh ? '下达指令' : 'Execute'}
                     </button>
-                    {activeGen && activeGroup.value === 'town' && (
-                      <button
-                        class="btn"
-                        onClick={() => startDuel(activeGen.id, 8 as GeneralId)}
-                      >
-                        {isZh ? '单挑' : 'Duel'}
-                      </button>
-                    )}
+
                   </div>
                 </>
               ) : (

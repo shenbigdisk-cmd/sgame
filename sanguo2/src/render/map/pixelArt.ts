@@ -19,11 +19,11 @@ export function createChinaMapTexture(): Texture {
   const [canvas, ctx] = createPixelCanvas(W, H);
 
   // 1. Base ocean
-  ctx.fillStyle = '#1b4785';
+  ctx.fillStyle = '#0010b8';
   ctx.fillRect(0, 0, W, H);
 
   // Ocean pixel wave pattern
-  ctx.fillStyle = '#24589c';
+  ctx.fillStyle = '#000060';
   for (let y = 0; y < H; y += 6) {
     for (let x = (y % 12 === 0 ? 0 : 4); x < W; x += 10) {
       ctx.fillRect(x, y, 4, 1);
@@ -52,21 +52,21 @@ export function createChinaMapTexture(): Texture {
   ];
 
   // Coastal foam outline
-  ctx.fillStyle = '#6eb4f0';
+  ctx.fillStyle = '#000000';
   ctx.beginPath();
   coast.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x + 2, y + 2) : ctx.lineTo(x + 2, y + 2)));
   ctx.closePath();
   ctx.fill();
 
   // Main land fill (rich FC olive-green)
-  ctx.fillStyle = '#487c38';
+  ctx.fillStyle = '#60e520';
   ctx.beginPath();
   coast.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
   ctx.closePath();
   ctx.fill();
 
   // Subtle pixel grassland dithering
-  ctx.fillStyle = '#558e40';
+  ctx.fillStyle = '#27a510';
   for (let y = 8; y < H - 8; y += 5) {
     for (let x = 8; x < 310; x += 7) {
       if ((x * 7 + y * 13) % 5 === 0) {
@@ -76,11 +76,21 @@ export function createChinaMapTexture(): Texture {
   }
 
   // Arid northwest steppe tint (Xiliang / Liangzhou)
-  ctx.fillStyle = '#8b7b48';
-  ctx.fillRect(0, 0, 108, 108);
-  ctx.fillStyle = '#736f3e';
+  ctx.fillStyle = '#e87810';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(65, 0);
+  ctx.lineTo(50, 20);
+  ctx.lineTo(68, 38);
+  ctx.lineTo(50, 57);
+  ctx.lineTo(42, 80);
+  ctx.lineTo(24, 99);
+  ctx.lineTo(0, 105);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#080800';
   for (let y = 4; y < 116; y += 4) {
-    for (let x = 4; x < 120; x += 6) {
+    for (let x = 4; x < Math.max(0, 62 - y * 0.42); x += 6) {
       if ((x + y) % 3 === 0) ctx.fillRect(x, y, 3, 2);
     }
   }
@@ -89,19 +99,19 @@ export function createChinaMapTexture(): Texture {
   const drawRiver = (pts: [number, number][], width: number) => {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#2d5c32';
+    ctx.strokeStyle = '#001050';
     ctx.lineWidth = width + 2;
     ctx.beginPath();
     pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.stroke();
 
-    ctx.strokeStyle = '#2972b8';
+    ctx.strokeStyle = '#0025d5';
     ctx.lineWidth = width;
     ctx.beginPath();
     pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.stroke();
 
-    ctx.strokeStyle = '#58a4e8';
+    ctx.strokeStyle = '#264bff';
     ctx.lineWidth = Math.max(1, width - 2);
     ctx.beginPath();
     pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
@@ -137,17 +147,17 @@ export function createChinaMapTexture(): Texture {
   // 4. Pixel Mountain Ranges
   const drawMountain = (mx: number, my: number, big = false) => {
     const h = big ? 9 : 6;
-    ctx.fillStyle = '#5a4228';
+    ctx.fillStyle = '#000000';
     for (let dy = 0; dy < h; dy++) {
       ctx.fillRect(mx - dy, my + dy, dy * 2 + 1, 1);
     }
     // Highlight left slope
-    ctx.fillStyle = '#8b6a42';
+    ctx.fillStyle = '#197700';
     for (let dy = 1; dy < h; dy++) {
       ctx.fillRect(mx - dy + 1, my + dy, Math.max(1, dy - 1), 1);
     }
     // Snow / rocky peak
-    ctx.fillStyle = big ? '#dcd4c0' : '#a88456';
+    ctx.fillStyle = big ? '#50d51c' : '#269f0b';
     ctx.fillRect(mx, my, 1, 2);
     if (big) ctx.fillRect(mx - 1, my + 2, 3, 1);
   };
@@ -171,10 +181,10 @@ export function createChinaMapTexture(): Texture {
 
   // 5. Pixel Forest clusters
   const drawTree = (tx: number, ty: number) => {
-    ctx.fillStyle = '#254a1c';
+    ctx.fillStyle = '#001900';
     ctx.fillRect(tx - 2, ty, 5, 3);
     ctx.fillRect(tx - 1, ty - 2, 3, 2);
-    ctx.fillStyle = '#366928';
+    ctx.fillStyle = '#138000';
     ctx.fillRect(tx - 1, ty - 1, 2, 2);
   };
   const trees: [number, number][] = [
@@ -187,7 +197,9 @@ export function createChinaMapTexture(): Texture {
     drawTree(tx, ty);
   }
 
-  return Texture.from(canvas);
+  const texture = Texture.from(canvas);
+  texture.source.scaleMode = 'nearest';
+  return texture;
 }
 
 /**
@@ -231,7 +243,9 @@ export function createCastleTexture(factionColor: number, isLarge: boolean): Tex
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(19, 2, 2, 2);
 
-  return Texture.from(canvas);
+  const texture = Texture.from(canvas);
+  texture.source.scaleMode = 'nearest';
+  return texture;
 }
 
 /**
@@ -257,5 +271,7 @@ export function createArmyTexture(factionColor: number): Texture {
   ctx.fillStyle = hexColor;
   ctx.fillRect(5, 12, 6, 3);
 
-  return Texture.from(canvas);
+  const texture = Texture.from(canvas);
+  texture.source.scaleMode = 'nearest';
+  return texture;
 }
