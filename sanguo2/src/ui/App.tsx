@@ -87,9 +87,16 @@ export function App() {
   const totalCities = pf ? factionCities(s, pf.id).length : 0;
   const totalGold = pf ? factionCities(s, pf.id).reduce((a, c) => a + c.gold, 0) : 0;
   const totalRice = pf ? factionCities(s, pf.id).reduce((a, c) => a + c.rice, 0) : 0;
-  const totalTroops = pf ? factionCities(s, pf.id).reduce((a, c) => a + cityGenerals(s, c.id).reduce((x, g) => x + g.troops, 0), 0) : 0;
+  const totalTroops = pf
+    ? factionCities(s, pf.id).reduce(
+        (a, c) => a + cityGenerals(s, c.id).reduce((x, g) => x + g.troops, 0),
+        0,
+      )
+    : 0;
 
-  const adj = city ? (getAdjacency()[city.id] ?? []).map((e) => s.cities[e.to]!).filter(Boolean) : [];
+  const adj = city
+    ? (getAdjacency()[city.id] ?? []).map((e) => s.cities[e.to]!).filter(Boolean)
+    : [];
   // 已征服的城池同样可以「调派武将 / 输送物资」，因此单独准备一份本方城池列表
   const ownCities = pf ? factionCities(s, pf.id).filter((c) => c.id !== city?.id) : [];
   const transferAction = ['moveGeneral', 'stockpile'].includes(action.value);
@@ -102,14 +109,18 @@ export function App() {
   const marchRice = Math.min(city?.rice ?? 0, Math.max(0, paramB.value));
   const activeGen =
     idle.find((g) => g.id === selectedGeneralId.value) ??
-    (selectedGeneralId.value !== null ? myGens.find((g) => g.id === selectedGeneralId.value) : undefined) ??
+    (selectedGeneralId.value !== null
+      ? myGens.find((g) => g.id === selectedGeneralId.value)
+      : undefined) ??
     idle[0] ??
     myGens[0] ??
     null;
   const captives = gens.filter((g) => g.status === 'captured');
   const isForeignTarget = ['alienate', 'woo'].includes(action.value);
   const enemyNearby = isForeignTarget
-    ? adj.flatMap((c) => cityGenerals(s, c.id).filter((g) => g.factionId !== undefined && g.factionId !== pf?.id))
+    ? adj.flatMap((c) =>
+        cityGenerals(s, c.id).filter((g) => g.factionId !== undefined && g.factionId !== pf?.id),
+      )
     : [];
   const targetPool = isForeignTarget
     ? enemyNearby
@@ -117,20 +128,34 @@ export function App() {
       ? captives
       : myGens.filter((g) => g.id !== activeGen?.id);
   const targetGen =
-    targetPool.find((g) => g.id === selectedTargetId.value) ??
-    targetPool[0] ??
-    null;
+    targetPool.find((g) => g.id === selectedTargetId.value) ?? targetPool[0] ?? null;
 
   const picks = marchPicks.value.length > 0 ? marchPicks.value : activeGen ? [activeGen.id] : [];
-  const cmd = isMine && city && activeGen ? buildCommand({
-    action: action.value, city, activeGen, targetGen, pf: pf ?? null, marchTarget,
-    marchPicks: picks, paramA: paramA.value, paramB: paramB.value, isZh,
-  }) : null;
+  const cmd =
+    isMine && city && activeGen
+      ? buildCommand({
+          action: action.value,
+          city,
+          activeGen,
+          targetGen,
+          pf: pf ?? null,
+          marchTarget,
+          marchPicks: picks,
+          paramA: paramA.value,
+          paramB: paramB.value,
+          isZh,
+        })
+      : null;
   const forecast = cmd ? previewCommand(cmd) : null;
   const blockReason = (() => {
     if (!isMine) return null;
     if (!pf) return null;
-    if (pf.commandBooksLeft <= 0 && cmd && cmd.type !== 'appointGovernor' && cmd.type !== 'captiveAction' ) {
+    if (
+      pf.commandBooksLeft <= 0 &&
+      cmd &&
+      cmd.type !== 'appointGovernor' &&
+      cmd.type !== 'captiveAction'
+    ) {
       return isZh ? '本月命令书已用尽' : 'No command books left';
     }
     if (!activeGen) return isZh ? '没有可行动的武将' : 'No officer available';
@@ -152,29 +177,68 @@ export function App() {
               <span>{nameGen(pf.rulerId)}</span>
             </span>
           )}
-          <span class="pill date">{s.date.year}年 {monthName(s.date.month)}</span>
+          <span class="pill date">
+            {s.date.year}年 {monthName(s.date.month)}
+          </span>
           <span class="pill books">
             {isZh ? '命令书' : 'Books'} <b>{pf?.commandBooksLeft ?? 0}</b>
           </span>
-          <span class="pill">{isZh ? '金' : 'Gold'} {totalGold}</span>
-          <span class="pill">{isZh ? '米' : 'Rice'} {totalRice}</span>
-          <span class="pill">{isZh ? '城' : 'Cities'} {totalCities}</span>
-          <span class="pill">{isZh ? '兵' : 'Troops'} {totalTroops}</span>
+          <span class="pill">
+            {isZh ? '金' : 'Gold'} {totalGold}
+          </span>
+          <span class="pill">
+            {isZh ? '米' : 'Rice'} {totalRice}
+          </span>
+          <span class="pill">
+            {isZh ? '城' : 'Cities'} {totalCities}
+          </span>
+          <span class="pill">
+            {isZh ? '兵' : 'Troops'} {totalTroops}
+          </span>
         </div>
         <div class="topbar-right">
           <button class="btn small" onClick={() => (showRoads.value = !showRoads.value)}>
             {isZh ? (showRoads.value ? '藏道' : '显道') : 'Roads'}
           </button>
-          <button class="btn small" onClick={() => (showHelp.value = true)}>{isZh ? '玩法' : 'Help'}</button>
-          <button class="btn small" onClick={() => (showChronicle.value = true)}>{isZh ? '战报' : 'Log'}</button>
-          <button class="btn small" onClick={() => (showRank.value = true)}>{isZh ? '势力' : 'Factions'}</button>
-          <button class="btn small" onClick={() => (showAdvisor.value = !showAdvisor.value)}>{isZh ? '军师' : 'Advisor'}</button>
-          <button class="btn small" onClick={async () => { showSaves.value = await listSaves(); showSaveModal.value = true; }}>{isZh ? '存档' : 'Save'}</button>
-          <button class="btn small" onClick={toggleSfx}>{sfxOn.value ? (isZh ? '音效开' : 'SFX on') : isZh ? '音效关' : 'SFX off'}</button>
-          <button class="btn small" onClick={() => (showNewGame.value = true)}>{isZh ? '新局' : 'New'}</button>
-          <button class="btn small" disabled={undoDepth.value === 0} onClick={undoLastCommand}>{isZh ? '撤销' : 'Undo'}</button>
-          <button class="btn small" onClick={toggleLocale}>{isZh ? 'EN' : '中'}</button>
-          <button data-testid="end-month" class="btn primary" disabled={s.phase !== 'orders'} onClick={() => issueCommand({ type: 'endTurn' })}>
+          <button class="btn small" onClick={() => (showHelp.value = true)}>
+            {isZh ? '玩法' : 'Help'}
+          </button>
+          <button class="btn small" onClick={() => (showChronicle.value = true)}>
+            {isZh ? '战报' : 'Log'}
+          </button>
+          <button class="btn small" onClick={() => (showRank.value = true)}>
+            {isZh ? '势力' : 'Factions'}
+          </button>
+          <button class="btn small" onClick={() => (showAdvisor.value = !showAdvisor.value)}>
+            {isZh ? '军师' : 'Advisor'}
+          </button>
+          <button
+            class="btn small"
+            onClick={async () => {
+              showSaves.value = await listSaves();
+              showSaveModal.value = true;
+            }}
+          >
+            {isZh ? '存档' : 'Save'}
+          </button>
+          <button class="btn small" onClick={toggleSfx}>
+            {sfxOn.value ? (isZh ? '音效开' : 'SFX on') : isZh ? '音效关' : 'SFX off'}
+          </button>
+          <button class="btn small" onClick={() => (showNewGame.value = true)}>
+            {isZh ? '新局' : 'New'}
+          </button>
+          <button class="btn small" disabled={undoDepth.value === 0} onClick={undoLastCommand}>
+            {isZh ? '撤销' : 'Undo'}
+          </button>
+          <button class="btn small" onClick={toggleLocale}>
+            {isZh ? 'EN' : '中'}
+          </button>
+          <button
+            data-testid="end-month"
+            class="btn primary"
+            disabled={s.phase !== 'orders'}
+            onClick={() => issueCommand({ type: 'endTurn' })}
+          >
             {isZh ? '结束本月' : 'End Month'}
           </button>
         </div>
@@ -195,7 +259,12 @@ export function App() {
             <div class="city-head">
               <div>
                 <h2>{cityDef ? localName(cityDef.name) : city.key}</h2>
-                <span class="owner" style={{ color: owner ? `#${owner.color.toString(16).padStart(6, '0')}` : '#9aa' }}>
+                <span
+                  class="owner"
+                  style={{
+                    color: owner ? `#${owner.color.toString(16).padStart(6, '0')}` : '#9aa',
+                  }}
+                >
                   {owner ? nameFaction(owner.id) : isZh ? '空城' : 'Empty'}
                 </span>
               </div>
@@ -208,11 +277,24 @@ export function App() {
               <Stat label={isZh ? '统治度' : 'Order'} value={city.order} max={100} />
               <Stat label={isZh ? '人口' : 'Pop'} value={city.pop} max={RULES.maxPop} plain />
               <Stat label={isZh ? '土地' : 'Land'} value={city.land} max={RULES.maxLand} />
-              <Stat label={isZh ? '产业' : 'Industry'} value={city.industry} max={RULES.maxIndustry} />
-              <Stat label={isZh ? '防灾' : 'Flood'} value={city.floodCtrl} max={RULES.maxFloodCtrl} />
+              <Stat
+                label={isZh ? '产业' : 'Industry'}
+                value={city.industry}
+                max={RULES.maxIndustry}
+              />
+              <Stat
+                label={isZh ? '防灾' : 'Flood'}
+                value={city.floodCtrl}
+                max={RULES.maxFloodCtrl}
+              />
               <Stat label={isZh ? '金' : 'Gold'} value={city.gold} max={RULES.maxGold} plain />
               <Stat label={isZh ? '米' : 'Rice'} value={city.rice} max={RULES.maxRice} plain />
-              <Stat label={isZh ? '宝' : 'Treasure'} value={city.treasure} max={RULES.maxTreasure} plain />
+              <Stat
+                label={isZh ? '宝' : 'Treasure'}
+                value={city.treasure}
+                max={RULES.maxTreasure}
+                plain
+              />
             </div>
 
             <div class="facilities">
@@ -225,28 +307,48 @@ export function App() {
             {isMine ? (
               <div class="commands">
                 <div class="tabs">
-                  {([
-                    ['govern', isZh ? '内政' : 'Govern'],
-                    ['army', isZh ? '军事' : 'Army'],
-                    ['store', isZh ? '仓库' : 'Store'],
-                    ['town', isZh ? '设施' : 'Town'],
-                  ] as const).map(([key, label]) => (
-                    <button class={`tab ${group.value === key ? 'active' : ''}`} onClick={() => { group.value = key; action.value = defaultAction(key); }}>
+                  {(
+                    [
+                      ['govern', isZh ? '内政' : 'Govern'],
+                      ['army', isZh ? '军事' : 'Army'],
+                      ['store', isZh ? '仓库' : 'Store'],
+                      ['town', isZh ? '设施' : 'Town'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      class={`tab ${group.value === key ? 'active' : ''}`}
+                      onClick={() => {
+                        group.value = key;
+                        action.value = defaultAction(key);
+                      }}
+                    >
                       {label}
                     </button>
                   ))}
                 </div>
 
                 {idle.length === 0 ? (
-                  <p class="muted">{isZh ? '本月已无可行动武将（无命令书或武将已行动）' : 'No officers available this month'}</p>
+                  <p class="muted">
+                    {isZh
+                      ? '本月已无可行动武将（无命令书或武将已行动）'
+                      : 'No officers available this month'}
+                  </p>
                 ) : (
                   <>
                     <div class="row">
                       <label class="lbl">{isZh ? '执行武将' : 'Officer'}</label>
-                      <select data-testid="officer" class="select" value={activeGen?.id ?? ''} onChange={(e) => (selectedGeneralId.value = Number(e.currentTarget.value) as GeneralId)}>
+                      <select
+                        data-testid="officer"
+                        class="select"
+                        value={activeGen?.id ?? ''}
+                        onChange={(e) =>
+                          (selectedGeneralId.value = Number(e.currentTarget.value) as GeneralId)
+                        }
+                      >
                         {myGens.map((g) => (
                           <option key={g.id} value={g.id} disabled={g.usedThisMonth}>
-                            {nameGen(g.id)} 智{g.int} 德{g.virtue} 兵{g.troops}{g.usedThisMonth ? (isZh ? '（已动）' : ' ✓') : ''}
+                            {nameGen(g.id)} 智{g.int} 德{g.virtue} 兵{g.troops}
+                            {g.usedThisMonth ? (isZh ? '（已动）' : ' ✓') : ''}
                           </option>
                         ))}
                       </select>
@@ -276,10 +378,27 @@ export function App() {
                     {needsTargetGen(action.value) && (
                       <div class="row">
                         <label class="lbl">{isZh ? '对象武将' : 'Target'}</label>
-                        <select data-testid="target-gen" class="select" value={targetGen?.id ?? ''} onChange={(e) => (selectedTargetId.value = Number(e.currentTarget.value) as GeneralId)}>
+                        <select
+                          data-testid="target-gen"
+                          class="select"
+                          value={targetGen?.id ?? ''}
+                          onChange={(e) =>
+                            (selectedTargetId.value = Number(e.currentTarget.value) as GeneralId)
+                          }
+                        >
                           {targetPool.map((g) => (
                             <option key={g.id} value={g.id}>
-                              {nameGen(g.id)} · {g.factionId === pf?.id ? (isZh ? '我方' : 'mine') : g.factionId === undefined ? (isZh ? '在野' : 'free') : nameFaction(g.factionId)} 忠{Math.round(g.loyalty)} 智{g.int} 德{g.virtue}
+                              {nameGen(g.id)} ·{' '}
+                              {g.factionId === pf?.id
+                                ? isZh
+                                  ? '我方'
+                                  : 'mine'
+                                : g.factionId === undefined
+                                  ? isZh
+                                    ? '在野'
+                                    : 'free'
+                                  : nameFaction(g.factionId)}{' '}
+                              忠{Math.round(g.loyalty)} 智{g.int} 德{g.virtue}
                             </option>
                           ))}
                         </select>
@@ -290,17 +409,39 @@ export function App() {
                       <>
                         <div class="row">
                           <label class="lbl">{isZh ? '目标城' : 'Target city'}</label>
-                          <select data-testid="target-city" class="select" value={marchTarget?.id ?? ''} onChange={(e) => (selectedTargetCity.value = Number(e.currentTarget.value) as CityId)}>
+                          <select
+                            data-testid="target-city"
+                            class="select"
+                            value={marchTarget?.id ?? ''}
+                            onChange={(e) =>
+                              (selectedTargetCity.value = Number(e.currentTarget.value) as CityId)
+                            }
+                          >
                             {transferTargets.map((c) => (
                               <option key={c.id} value={c.id}>
-                                {staticContent.cities[c.id] ? localName(staticContent.cities[c.id]!.name) : c.key} · {c.ownerId === undefined ? (isZh ? '空城' : 'empty') : c.ownerId === pf?.id ? (isZh ? '我方' : 'mine') : nameFaction(c.ownerId)} · {cityGenerals(s, c.id).reduce((a, g) => a + g.troops, 0)}兵
+                                {staticContent.cities[c.id]
+                                  ? localName(staticContent.cities[c.id]!.name)
+                                  : c.key}{' '}
+                                ·{' '}
+                                {c.ownerId === undefined
+                                  ? isZh
+                                    ? '空城'
+                                    : 'empty'
+                                  : c.ownerId === pf?.id
+                                    ? isZh
+                                      ? '我方'
+                                      : 'mine'
+                                    : nameFaction(c.ownerId)}{' '}
+                                · {cityGenerals(s, c.id).reduce((a, g) => a + g.troops, 0)}兵
                               </option>
                             ))}
                           </select>
                         </div>
                         {!transferAction && marchTarget && (
                           <div class="row">
-                            <label class="lbl">{isZh ? `随军米 ${marchRice}` : `Rice ${marchRice}`}</label>
+                            <label class="lbl">
+                              {isZh ? `随军米 ${marchRice}` : `Rice ${marchRice}`}
+                            </label>
                             <input
                               type="range"
                               min="0"
@@ -319,7 +460,9 @@ export function App() {
                                 class={`chip ${(marchPicks.value.length > 0 ? marchPicks.value : [activeGen?.id]).includes(g.id) ? 'on' : ''}`}
                                 onClick={() => {
                                   const cur = marchPicks.value;
-                                  marchPicks.value = cur.includes(g.id) ? cur.filter((x) => x !== g.id) : [...cur, g.id];
+                                  marchPicks.value = cur.includes(g.id)
+                                    ? cur.filter((x) => x !== g.id)
+                                    : [...cur, g.id];
                                 }}
                               >
                                 {nameGen(g.id)} {g.troops}
@@ -333,7 +476,13 @@ export function App() {
                     {action.value === 'develop' && (
                       <div class="row">
                         <label class="lbl">{isZh ? '开发项目' : 'Field'}</label>
-                        <select class="select" value={paramKind.value} onChange={(e) => (paramKind.value = e.currentTarget.value as "land" | "industry" | "pop")}>
+                        <select
+                          class="select"
+                          value={paramKind.value}
+                          onChange={(e) =>
+                            (paramKind.value = e.currentTarget.value as 'land' | 'industry' | 'pop')
+                          }
+                        >
                           <option value="land">{isZh ? '土地' : 'Land'}</option>
                           <option value="industry">{isZh ? '产业' : 'Industry'}</option>
                           <option value="pop">{isZh ? '人口' : 'Pop'}</option>
@@ -343,21 +492,48 @@ export function App() {
 
                     {action.value === 'conscript' && (
                       <div class="row">
-                        <label class="lbl">{isZh ? `征兵 ${paramA.value}` : `Recruit ${paramA.value}`}</label>
-                        <input type="range" min="100" max="1000" step="100" value={paramA.value} onInput={(e) => (paramA.value = Number(e.currentTarget.value))} />
+                        <label class="lbl">
+                          {isZh ? `征兵 ${paramA.value}` : `Recruit ${paramA.value}`}
+                        </label>
+                        <input
+                          type="range"
+                          min="100"
+                          max="1000"
+                          step="100"
+                          value={paramA.value}
+                          onInput={(e) => (paramA.value = Number(e.currentTarget.value))}
+                        />
                       </div>
                     )}
 
                     {(action.value === 'rewardGeneral' || action.value === 'appease') && (
                       <>
                         <div class="row">
-                          <label class="lbl">{isZh ? `金 ${paramA.value}` : `Gold ${paramA.value}`}</label>
-                          <input type="range" min="0" max="100" step="10" value={paramA.value} onInput={(e) => (paramA.value = Number(e.currentTarget.value))} />
+                          <label class="lbl">
+                            {isZh ? `金 ${paramA.value}` : `Gold ${paramA.value}`}
+                          </label>
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            step="10"
+                            value={paramA.value}
+                            onInput={(e) => (paramA.value = Number(e.currentTarget.value))}
+                          />
                         </div>
                         {action.value === 'appease' && (
                           <div class="row">
-                            <label class="lbl">{isZh ? `米 ${paramB.value}` : `Rice ${paramB.value}`}</label>
-                            <input type="range" min="0" max="100" step="10" value={paramB.value} onInput={(e) => (paramB.value = Number(e.currentTarget.value))} />
+                            <label class="lbl">
+                              {isZh ? `米 ${paramB.value}` : `Rice ${paramB.value}`}
+                            </label>
+                            <input
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="10"
+                              value={paramB.value}
+                              onInput={(e) => (paramB.value = Number(e.currentTarget.value))}
+                            />
                           </div>
                         )}
                       </>
@@ -366,39 +542,88 @@ export function App() {
                     {action.value === 'stockpile' && (
                       <>
                         <div class="row">
-                          <label class="lbl">{isZh ? `金 ${paramA.value}` : `Gold ${paramA.value}`}</label>
-                          <input type="range" min="0" max={Math.max(100, Math.min(city.gold, 1000))} step="50" value={Math.min(paramA.value, city.gold)} onInput={(e) => (paramA.value = Number(e.currentTarget.value))} />
+                          <label class="lbl">
+                            {isZh ? `金 ${paramA.value}` : `Gold ${paramA.value}`}
+                          </label>
+                          <input
+                            type="range"
+                            min="0"
+                            max={Math.max(100, Math.min(city.gold, 1000))}
+                            step="50"
+                            value={Math.min(paramA.value, city.gold)}
+                            onInput={(e) => (paramA.value = Number(e.currentTarget.value))}
+                          />
                         </div>
                         <div class="row">
-                          <label class="lbl">{isZh ? `米 ${paramB.value}` : `Rice ${paramB.value}`}</label>
-                          <input type="range" min="0" max={Math.max(100, Math.min(city.rice, 1000))} step="50" value={Math.min(paramB.value, city.rice)} onInput={(e) => (paramB.value = Number(e.currentTarget.value))} />
+                          <label class="lbl">
+                            {isZh ? `米 ${paramB.value}` : `Rice ${paramB.value}`}
+                          </label>
+                          <input
+                            type="range"
+                            min="0"
+                            max={Math.max(100, Math.min(city.rice, 1000))}
+                            step="50"
+                            value={Math.min(paramB.value, city.rice)}
+                            onInput={(e) => (paramB.value = Number(e.currentTarget.value))}
+                          />
                         </div>
                       </>
                     )}
 
                     {(action.value === 'buyRice' || action.value === 'sellRice') && (
                       <div class="row">
-                        <label class="lbl">{isZh ? `米 ${paramA.value}` : `Rice ${paramA.value}`}</label>
-                        <input type="range" min="100" max="2000" step="100" value={paramA.value} onInput={(e) => (paramA.value = Number(e.currentTarget.value))} />
+                        <label class="lbl">
+                          {isZh ? `米 ${paramA.value}` : `Rice ${paramA.value}`}
+                        </label>
+                        <input
+                          type="range"
+                          min="100"
+                          max="2000"
+                          step="100"
+                          value={paramA.value}
+                          onInput={(e) => (paramA.value = Number(e.currentTarget.value))}
+                        />
                       </div>
                     )}
 
                     {action.value === 'sellTreasure' && (
                       <div class="row">
-                        <label class="lbl">{isZh ? `宝 ${paramA.value}` : `Treasure ${paramA.value}`}</label>
-                        <input type="range" min="0" max={Math.max(1, city.treasure)} step="1" value={Math.min(paramA.value, city.treasure)} onInput={(e) => (paramA.value = Number(e.currentTarget.value))} />
+                        <label class="lbl">
+                          {isZh ? `宝 ${paramA.value}` : `Treasure ${paramA.value}`}
+                        </label>
+                        <input
+                          type="range"
+                          min="0"
+                          max={Math.max(1, city.treasure)}
+                          step="1"
+                          value={Math.min(paramA.value, city.treasure)}
+                          onInput={(e) => (paramA.value = Number(e.currentTarget.value))}
+                        />
                       </div>
                     )}
 
                     {action.value === 'buyWeapon' && (
                       <div class="row">
                         <label class="lbl">{isZh ? '装备' : 'Equipment'}</label>
-                        <select class="select" value={paramItem.value} onChange={(e) => (paramItem.value = Number(e.currentTarget.value))}>
+                        <select
+                          class="select"
+                          value={paramItem.value}
+                          onChange={(e) => (paramItem.value = Number(e.currentTarget.value))}
+                        >
                           {staticContent.items
-                            .filter((it) => it.price > 0 && it.price < 999 && (it.kind === 'weapon' ? (it.atk ?? 0) <= tierMax(city.facilities.weaponTier) : true))
+                            .filter(
+                              (it) =>
+                                it.price > 0 &&
+                                it.price < 999 &&
+                                (it.kind === 'weapon'
+                                  ? (it.atk ?? 0) <= tierMax(city.facilities.weaponTier)
+                                  : true),
+                            )
                             .map((it) => (
                               <option key={it.id} value={it.id}>
-                                {localName(it.name)} · {it.kind === 'weapon' ? `攻+${it.atk}` : `防+${it.def}`} · {it.price}金
+                                {localName(it.name)} ·{' '}
+                                {it.kind === 'weapon' ? `攻+${it.atk}` : `防+${it.def}`} ·{' '}
+                                {it.price}金
                               </option>
                             ))}
                         </select>
@@ -407,8 +632,17 @@ export function App() {
 
                     {action.value === 'alliance' && (
                       <div class="row">
-                        <label class="lbl">{isZh ? `礼金 ${paramA.value}` : `Gift ${paramA.value}`}</label>
-                        <input type="range" min="0" max="1000" step="100" value={paramA.value} onInput={(e) => (paramA.value = Number(e.currentTarget.value))} />
+                        <label class="lbl">
+                          {isZh ? `礼金 ${paramA.value}` : `Gift ${paramA.value}`}
+                        </label>
+                        <input
+                          type="range"
+                          min="0"
+                          max="1000"
+                          step="100"
+                          value={paramA.value}
+                          onInput={(e) => (paramA.value = Number(e.currentTarget.value))}
+                        />
                       </div>
                     )}
 
@@ -418,7 +652,12 @@ export function App() {
                         <select
                           class="select"
                           value={allianceTarget.value ?? ''}
-                          onChange={(e) => (allianceTarget.value = e.currentTarget.value === '' ? null : (Number(e.currentTarget.value) as FactionId))}
+                          onChange={(e) =>
+                            (allianceTarget.value =
+                              e.currentTarget.value === ''
+                                ? null
+                                : (Number(e.currentTarget.value) as FactionId))
+                          }
                         >
                           <option value="">—</option>
                           {s.factions
@@ -439,7 +678,17 @@ export function App() {
                             class={`chip ${captiveAction.value === a ? 'on' : ''}`}
                             onClick={() => (captiveAction.value = a)}
                           >
-                            {a === 'recruit' ? (isZh ? '招降' : 'Recruit') : a === 'release' ? (isZh ? '释放' : 'Release') : (isZh ? '处斩' : 'Execute')}
+                            {a === 'recruit'
+                              ? isZh
+                                ? '招降'
+                                : 'Recruit'
+                              : a === 'release'
+                                ? isZh
+                                  ? '释放'
+                                  : 'Release'
+                                : isZh
+                                  ? '处斩'
+                                  : 'Execute'}
                           </button>
                         ))}
                       </div>
@@ -449,8 +698,12 @@ export function App() {
                     {forecast && (
                       <div class="forecast">
                         <div class="fc-summary">{forecast.summary}</div>
-                        {forecast.why.length > 0 && <div class="fc-why">{forecast.why.join(' · ')}</div>}
-                        <div class="fc-cost">{isZh ? `消耗命令书 ${forecast.cost}` : `Cost ${forecast.cost} book`}</div>
+                        {forecast.why.length > 0 && (
+                          <div class="fc-why">{forecast.why.join(' · ')}</div>
+                        )}
+                        <div class="fc-cost">
+                          {isZh ? `消耗命令书 ${forecast.cost}` : `Cost ${forecast.cost} book`}
+                        </div>
                       </div>
                     )}
                     <button
@@ -460,8 +713,10 @@ export function App() {
                       onClick={() => {
                         if (!cmd) return;
                         if (cmd.type === 'march') {
-                          if (marchPicks.value.length === 0 && activeGen) marchPicks.value = [activeGen.id];
-                          const picks = marchPicks.value.length > 0 ? marchPicks.value : [activeGen!.id];
+                          if (marchPicks.value.length === 0 && activeGen)
+                            marchPicks.value = [activeGen.id];
+                          const picks =
+                            marchPicks.value.length > 0 ? marchPicks.value : [activeGen!.id];
                           playerMarch(cmd.fromId, cmd.toId, picks, cmd.rice, cmd.gold);
                         } else {
                           issueCommand(cmd);
@@ -474,11 +729,15 @@ export function App() {
                 )}
               </div>
             ) : (
-              <div class="neutral-note">{isZh ? '非己方城池，只能查看。可派兵出征占领。' : 'Not your city — view only.'}</div>
+              <div class="neutral-note">
+                {isZh ? '非己方城池，只能查看。可派兵出征占领。' : 'Not your city — view only.'}
+              </div>
             )}
 
             <div class="officers">
-              <h3>{isZh ? '武将' : 'Officers'} ({gens.length}/10)</h3>
+              <h3>
+                {isZh ? '武将' : 'Officers'} ({gens.length}/10)
+              </h3>
               <ul>
                 {gens.map((g) => (
                   <li
@@ -487,8 +746,13 @@ export function App() {
                     onClick={() => (selectedDetailId.value = g.id)}
                   >
                     <img class="portrait small" src={getPortraitUrl(g.key)} alt="" />
-                    <span class="gname">{nameGen(g.id)}{g.wounded ? ' ✚' : ''}</span>
-                    <span class="gstat">体{g.hp} 武{generalWar(g)} 智{g.int} 德{g.virtue}</span>
+                    <span class="gname">
+                      {nameGen(g.id)}
+                      {g.wounded ? ' ✚' : ''}
+                    </span>
+                    <span class="gstat">
+                      体{g.hp} 武{generalWar(g)} 智{g.int} 德{g.virtue}
+                    </span>
                     <span class="glv">Lv{generalLevel(g)}</span>
                     <span class="gtroop">{g.troops}兵</span>
                     <span class="gloy">忠{Math.round(g.loyalty)}</span>
@@ -512,7 +776,11 @@ export function App() {
       </main>
 
       <footer class="bottombar">
-        {lastEvents.value.length > 0 ? eventLine(lastEvents.value[lastEvents.value.length - 1]!) : (isZh ? '点击地图上的城池开始；选择武将后下达指令。' : 'Select a city to begin.')}
+        {lastEvents.value.length > 0
+          ? eventLine(lastEvents.value[lastEvents.value.length - 1]!)
+          : isZh
+            ? '点击地图上的城池开始；选择武将后下达指令。'
+            : 'Select a city to begin.'}
       </footer>
     </div>
   );
@@ -523,16 +791,34 @@ function facilityList(city: City, isZh: boolean): Array<[boolean, string]> {
     [city.facilities.shop, isZh ? '商店' : 'Shop'],
     [city.facilities.school, isZh ? '学校' : 'School'],
     [city.facilities.hospital, isZh ? '医院' : 'Hospital'],
-    [city.facilities.weaponShop, `${isZh ? '武库' : 'Armory'}${city.facilities.weaponTier > 0 ? ` ${city.facilities.weaponTier}` : ''}`],
+    [
+      city.facilities.weaponShop,
+      `${isZh ? '武库' : 'Armory'}${city.facilities.weaponTier > 0 ? ` ${city.facilities.weaponTier}` : ''}`,
+    ],
   ];
 }
 
 function defaultAction(g: string): string {
-  return g === 'govern' ? 'develop' : g === 'army' ? 'conscript' : g === 'store' ? 'rewardGeneral' : 'search';
+  return g === 'govern'
+    ? 'develop'
+    : g === 'army'
+      ? 'conscript'
+      : g === 'store'
+        ? 'rewardGeneral'
+        : 'search';
 }
 
 function needsTargetGen(a: string): boolean {
-  return ['rewardGeneral', 'study', 'heal', 'buyWeapon', 'alienate', 'woo', 'appointGovernor', 'captiveAction'].includes(a);
+  return [
+    'rewardGeneral',
+    'study',
+    'heal',
+    'buyWeapon',
+    'alienate',
+    'woo',
+    'appointGovernor',
+    'captiveAction',
+  ].includes(a);
 }
 
 function tierMax(tier: number): number {
@@ -615,7 +901,13 @@ function buildCommand(ctx: {
       return { type: 'appointGovernor' as const, cityId, generalId, governorId: targetGen.id };
     case 'rewardGeneral':
       if (!targetGen) return null;
-      return { type: 'rewardGeneral' as const, cityId, generalId, targetId: targetGen.id, gold: paramA };
+      return {
+        type: 'rewardGeneral' as const,
+        cityId,
+        generalId,
+        targetId: targetGen.id,
+        gold: paramA,
+      };
     case 'appease':
       return { type: 'appease' as const, cityId, generalId, gold: paramA, rice: paramB };
     case 'stockpile':
@@ -661,9 +953,20 @@ function buildCommand(ctx: {
       return { type: 'heal' as const, cityId, generalId, targetId: targetGen.id };
     case 'buyWeapon':
       if (!targetGen) return null;
-      return { type: 'buyWeapon' as const, cityId, generalId, targetId: targetGen.id, itemId: paramItem.value };
+      return {
+        type: 'buyWeapon' as const,
+        cityId,
+        generalId,
+        targetId: targetGen.id,
+        itemId: paramItem.value,
+      };
     case 'sellTreasure':
-      return { type: 'sellTreasure' as const, cityId, generalId, amount: Math.min(paramA, city.treasure) };
+      return {
+        type: 'sellTreasure' as const,
+        cityId,
+        generalId,
+        amount: Math.min(paramA, city.treasure),
+      };
     case 'buyRice':
       return { type: 'buyRice' as const, cityId, generalId, rice: paramA };
     case 'sellRice':
@@ -684,7 +987,20 @@ function buildCommand(ctx: {
 }
 
 function monthName(m: number): string {
-  const names = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+  const names = [
+    '正月',
+    '二月',
+    '三月',
+    '四月',
+    '五月',
+    '六月',
+    '七月',
+    '八月',
+    '九月',
+    '十月',
+    '十一月',
+    '十二月',
+  ];
   return names[m - 1] ?? `${m}月`;
 }
 
@@ -733,9 +1049,14 @@ function Stat(props: { label: string; value: number; max: number; plain?: boolea
   return (
     <div class="stat">
       <span class="stat-label">{props.label}</span>
-      <span class="stat-value">{props.value}{props.plain ? '' : ` / ${props.max}`}</span>
+      <span class="stat-value">
+        {props.value}
+        {props.plain ? '' : ` / ${props.max}`}
+      </span>
       {!props.plain && (
-        <div class="bar"><div style={{ width: `${pct}%` }} /></div>
+        <div class="bar">
+          <div style={{ width: `${pct}%` }} />
+        </div>
       )}
     </div>
   );
@@ -753,18 +1074,30 @@ function AdvisorPanel() {
       const troops = gens.reduce((a, g) => a + g.troops, 0);
       const free = s.generals.filter((g) => g.status === 'free' && g.location.cityId === c.id);
       if (c.order < 50) tips.push(`${nameCity(c.id)}：统治度仅 ${c.order}，易生民变，宜安抚百姓。`);
-      if (c.floodCtrl < 60 && [4, 5, 7, 8].includes(s.date.month)) tips.push(`${nameCity(c.id)}：防灾 ${c.floodCtrl} 偏低，灾害将至。`);
+      if (c.floodCtrl < 60 && [4, 5, 7, 8].includes(s.date.month))
+        tips.push(`${nameCity(c.id)}：防灾 ${c.floodCtrl} 偏低，灾害将至。`);
       if (troops < 1500) tips.push(`${nameCity(c.id)}：守军仅 ${troops}，宜征兵。`);
       if (free.length > 0) tips.push(`${nameCity(c.id)}：有在野武将，宜搜索。`);
-      if (gens.some((g) => g.troops < 600 && c.gold > 200)) tips.push(`${nameCity(c.id)}：部分武将兵不满，可征兵。`);
+      if (gens.some((g) => g.troops < 600 && c.gold > 200))
+        tips.push(`${nameCity(c.id)}：部分武将兵不满，可征兵。`);
     }
-    if (tips.length === 0) tips.push(isZh ? '内政平稳，可考虑扩张。' : 'All quiet. Consider expanding.');
+    if (tips.length === 0)
+      tips.push(isZh ? '内政平稳，可考虑扩张。' : 'All quiet. Consider expanding.');
   }
   return (
     <div class="modal-backdrop" onClick={() => (showAdvisor.value = false)}>
       <div class="modal" onClick={(e) => e.stopPropagation()}>
-        <header><h2>{isZh ? '军师建言' : 'Advisor'}</h2><button class="x" onClick={() => (showAdvisor.value = false)}>×</button></header>
-        <ul class="tips">{tips.slice(0, 12).map((t) => <li>{t}</li>)}</ul>
+        <header>
+          <h2>{isZh ? '军师建言' : 'Advisor'}</h2>
+          <button class="x" onClick={() => (showAdvisor.value = false)}>
+            ×
+          </button>
+        </header>
+        <ul class="tips">
+          {tips.slice(0, 12).map((t) => (
+            <li>{t}</li>
+          ))}
+        </ul>
       </div>
     </div>
   );
@@ -776,10 +1109,22 @@ function SavePanel() {
   return (
     <div class="modal-backdrop" onClick={() => (showSaveModal.value = false)}>
       <div class="modal" onClick={(e) => e.stopPropagation()}>
-        <header><h2>{isZh ? '存档' : 'Save / Load'}</h2><button class="x" onClick={() => (showSaveModal.value = false)}>×</button></header>
+        <header>
+          <h2>{isZh ? '存档' : 'Save / Load'}</h2>
+          <button class="x" onClick={() => (showSaveModal.value = false)}>
+            ×
+          </button>
+        </header>
         <div class="row">
           {['slot1', 'slot2', 'slot3'].map((slot) => (
-            <button class="btn" onClick={async () => { await saveToSlot(slot, s); showSaves.value = await listSaves(); showToast(`已存至 ${slot}`, 'info'); }}>
+            <button
+              class="btn"
+              onClick={async () => {
+                await saveToSlot(slot, s);
+                showSaves.value = await listSaves();
+                showToast(`已存至 ${slot}`, 'info');
+              }}
+            >
               {isZh ? `存入 ${slot}` : `Save ${slot}`}
             </button>
           ))}
@@ -787,29 +1132,67 @@ function SavePanel() {
         <ul class="saves">
           {showSaves.value.map((sv) => (
             <li>
-              <span>{sv.slot} · {sv.year}年{sv.month}月 · {sv.cityCount}城</span>
+              <span>
+                {sv.slot} · {sv.year}年{sv.month}月 · {sv.cityCount}城
+              </span>
               <div>
-                <button class="btn small" onClick={async () => { const l = await loadFromSlot(sv.slot); if (l) { applyLoadedState(l); showSaveModal.value = false; } }}>{isZh ? '读取' : 'Load'}</button>
-                <button class="btn small" onClick={async () => { await deleteSaveSlot(sv.slot); showSaves.value = await listSaves(); }}>×</button>
+                <button
+                  class="btn small"
+                  onClick={async () => {
+                    const l = await loadFromSlot(sv.slot);
+                    if (l) {
+                      applyLoadedState(l);
+                      showSaveModal.value = false;
+                    }
+                  }}
+                >
+                  {isZh ? '读取' : 'Load'}
+                </button>
+                <button
+                  class="btn small"
+                  onClick={async () => {
+                    await deleteSaveSlot(sv.slot);
+                    showSaves.value = await listSaves();
+                  }}
+                >
+                  ×
+                </button>
               </div>
             </li>
           ))}
         </ul>
         <div class="row">
-          <button class="btn" onClick={() => {
-            const blob = new Blob([exportSaveString(s)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url; a.download = `sanguo-${s.date.year}-${s.date.month}.sgsave`; a.click();
-            URL.revokeObjectURL(url);
-          }}>{isZh ? '导出' : 'Export'}</button>
-          <label class="btn">{isZh ? '导入' : 'Import'}
-            <input type="file" accept=".sgsave,.json" style="display:none" onChange={async (e) => {
-              const f = e.currentTarget.files?.[0];
-              if (!f) return;
-              try { applyLoadedState(importSaveString(await f.text())); showSaveModal.value = false; }
-              catch { showToast(isZh ? '存档无效' : 'Invalid save'); }
-            }} />
+          <button
+            class="btn"
+            onClick={() => {
+              const blob = new Blob([exportSaveString(s)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `sanguo-${s.date.year}-${s.date.month}.sgsave`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+          >
+            {isZh ? '导出' : 'Export'}
+          </button>
+          <label class="btn">
+            {isZh ? '导入' : 'Import'}
+            <input
+              type="file"
+              accept=".sgsave,.json"
+              style="display:none"
+              onChange={async (e) => {
+                const f = e.currentTarget.files?.[0];
+                if (!f) return;
+                try {
+                  applyLoadedState(importSaveString(await f.text()));
+                  showSaveModal.value = false;
+                } catch {
+                  showToast(isZh ? '存档无效' : 'Invalid save');
+                }
+              }}
+            />
           </label>
         </div>
       </div>
@@ -824,7 +1207,12 @@ function NewGamePanel() {
   return (
     <div class="modal-backdrop" onClick={() => (showNewGame.value = false)}>
       <div class="modal" onClick={(e) => e.stopPropagation()}>
-        <header><h2>{isZh ? '选择君主 · 189年' : 'Choose Lord · 189 AD'}</h2><button class="x" onClick={() => (showNewGame.value = false)}>×</button></header>
+        <header>
+          <h2>{isZh ? '选择君主 · 189年' : 'Choose Lord · 189 AD'}</h2>
+          <button class="x" onClick={() => (showNewGame.value = false)}>
+            ×
+          </button>
+        </header>
         <div class="row">
           <label class="lbl">{isZh ? '难度' : 'Difficulty'}</label>
           <div class="chips">
@@ -849,12 +1237,21 @@ function NewGamePanel() {
             const ruler = staticContent.generals.find((g) => g.key === f.rulerKey);
             const gens = s.generals.filter((g) => g.status === 'active' && g.factionId === f.id);
             return (
-              <button class="lord-card" onClick={() => startNewGame(f.id as FactionId)} style={{ borderColor: `#${f.color.toString(16).padStart(6, '0')}` }}>
+              <button
+                class="lord-card"
+                onClick={() => startNewGame(f.id as FactionId)}
+                style={{ borderColor: `#${f.color.toString(16).padStart(6, '0')}` }}
+              >
                 <img src={getPortraitUrl(f.rulerKey)} alt="" />
                 <div>
                   <b>{localName(f.name)}</b>
-                  <div class="muted">{ruler ? `德${ruler.virtue} 智${ruler.int} 武${ruler.war}` : ''}</div>
-                  <div class="muted">{isZh ? '城' : 'cities'} {s.cities.filter((c) => c.ownerId === f.id).length} · {isZh ? '将' : 'officers'} {gens.length}</div>
+                  <div class="muted">
+                    {ruler ? `德${ruler.virtue} 智${ruler.int} 武${ruler.war}` : ''}
+                  </div>
+                  <div class="muted">
+                    {isZh ? '城' : 'cities'} {s.cities.filter((c) => c.ownerId === f.id).length} ·{' '}
+                    {isZh ? '将' : 'officers'} {gens.length}
+                  </div>
                 </div>
               </button>
             );
@@ -868,12 +1265,56 @@ function NewGamePanel() {
 function GameOverPanel() {
   const s = game.value;
   const isZh = zh();
+  const pf = s.factions.find((f) => f.isPlayer);
+  const cities = pf ? factionCities(s, pf.id).length : 0;
+  const gens = pf
+    ? s.generals.filter((g) => g.factionId === pf.id && g.status === 'active').length
+    : 0;
+  const troops = pf
+    ? s.generals.filter((g) => g.factionId === pf.id).reduce((a, g) => a + g.troops, 0)
+    : 0;
+  const months = (s.date.year - RULES.startYear) * 12 + s.date.month;
+  const others = s.factions.filter((f) => f.alive && !f.isPlayer);
   return (
     <div class="modal-backdrop">
-      <div class="modal">
-        <h2>{s.flags.playerWon ? (isZh ? '天下统一！' : 'Unification!') : isZh ? '势力覆灭' : 'Defeated'}</h2>
-        <p class="muted">{s.date.year}年 {monthName(s.date.month)}</p>
-        <button class="btn primary" onClick={() => (showNewGame.value = true)}>{isZh ? '重开' : 'Restart'}</button>
+      <div class="modal game-over">
+        <h2>
+          {s.flags.playerWon
+            ? isZh
+              ? '天下统一！'
+              : 'Unification!'
+            : isZh
+              ? '势力覆灭'
+              : 'Defeated'}
+        </h2>
+        <p class="muted">
+          {s.date.year}年 {monthName(s.date.month)} ·{' '}
+          {isZh ? `在位 ${months} 月` : `${months} months`}
+        </p>
+        <ul class="go-stats">
+          <li>
+            {isZh ? '城池' : 'Cities'} <b>{cities}</b> / 30
+          </li>
+          <li>
+            {isZh ? '武将' : 'Officers'} <b>{gens}</b>
+          </li>
+          <li>
+            {isZh ? '总兵力' : 'Troops'} <b>{troops}</b>
+          </li>
+          <li>
+            {isZh ? '残余势力' : 'Rivals'} <b>{others.length}</b>
+          </li>
+        </ul>
+        {!s.flags.playerWon && others.length > 0 && (
+          <p class="muted">
+            {isZh
+              ? `天下归于 ${nameFaction(others.slice().sort((a, b) => factionCities(s, b.id).length - factionCities(s, a.id).length)[0]!.id)}。`
+              : `${others[0]!.key} rules China.`}
+          </p>
+        )}
+        <button class="btn primary" onClick={() => (showNewGame.value = true)}>
+          {isZh ? '重开' : 'Restart'}
+        </button>
       </div>
     </div>
   );

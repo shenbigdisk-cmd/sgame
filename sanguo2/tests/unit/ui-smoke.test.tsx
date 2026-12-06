@@ -242,6 +242,8 @@ it('所有弹窗都能无异常渲染', async () => {
   game.value = { ...game.value, flags: { ...game.value.flags, gameOver: true, playerWon: true } };
   render(<App />, host);
   expect(host.textContent).toContain('天下统一');
+  expect(host.textContent).toContain('总兵力');
+  expect(host.querySelectorAll('.go-stats li').length).toBe(4);
   game.value = { ...game.value, flags: { ...game.value.flags, gameOver: false } };
 });
 
