@@ -108,3 +108,57 @@ it('势力一览与武将详情可打开', () => {
   expect(host.textContent).toContain('经验');
   selectedDetailId.value = null;
 });
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+it('调派武将只列出本方城池', async () => {
+  startNewGame(1 as FactionId, 555);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const cities = game.value.cities.filter((c) => c.ownerId === pf.id);
+  expect(cities.length).toBeGreaterThan(1);
+  selectedCityId.value = cities[0]!.id;
+
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+
+  const actionSelect = host.querySelector('[data-testid="action"]') as HTMLSelectElement;
+  actionSelect.value = 'moveGeneral';
+  actionSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  await tick();
+
+  const citySelect = host.querySelector('[data-testid="target-city"]') as HTMLSelectElement;
+  expect(citySelect).not.toBeNull();
+  expect(citySelect.options.length).toBe(cities.length - 1);
+  for (const opt of [...citySelect.options]) {
+    expect(game.value.cities[Number(opt.value)]!.ownerId).toBe(pf.id);
+  }
+});
+
+it('从界面点击可发出「开发」指令：命令书减少', async () => {
+  startNewGame(0 as FactionId, 556);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const city = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  selectedCityId.value = city.id;
+
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+
+  const actionSelect = host.querySelector('[data-testid="action"]') as HTMLSelectElement;
+  actionSelect.value = 'develop';
+  actionSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  await tick();
+
+  const bookBefore = game.value.factions[pf.id]!.commandBooksLeft;
+  const industryBefore = game.value.cities[city.id]!.industry;
+  const btn = host.querySelector('[data-testid="execute"]') as HTMLButtonElement;
+  expect(btn.disabled).toBe(false);
+  btn.click();
+  await tick();
+
+  expect(game.value.factions[pf.id]!.commandBooksLeft).toBe(bookBefore - 1);
+  expect(game.value.cities[city.id]!.industry).toBeGreaterThanOrEqual(industryBefore);
+  render(<App />, host);
+  expect(host.querySelector('[data-testid="execute"]')).not.toBeNull();
+});

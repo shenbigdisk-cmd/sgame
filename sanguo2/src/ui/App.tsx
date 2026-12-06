@@ -86,7 +86,16 @@ export function App() {
   const totalTroops = pf ? factionCities(s, pf.id).reduce((a, c) => a + cityGenerals(s, c.id).reduce((x, g) => x + g.troops, 0), 0) : 0;
 
   const adj = city ? (getAdjacency()[city.id] ?? []).map((e) => s.cities[e.to]!).filter(Boolean) : [];
-  const marchTarget = adj.find((c) => c.id === selectedTargetCity.value) ?? adj.find((c) => c.ownerId !== pf?.id) ?? adj[0] ?? null;
+  // 已征服的城池同样可以「调派武将 / 输送物资」，因此单独准备一份本方城池列表
+  const ownCities = pf ? factionCities(s, pf.id).filter((c) => c.id !== city?.id) : [];
+  const transferAction = ['moveGeneral', 'stockpile'].includes(action.value);
+  const transferTargets = transferAction ? ownCities : adj;
+  const marchTarget =
+    transferTargets.find((c) => c.id === selectedTargetCity.value) ??
+    transferTargets.find((c) => c.ownerId !== pf?.id) ??
+    transferTargets[0] ??
+    null;
+  const marchRice = Math.min(city?.rice ?? 0, Math.max(0, paramB.value));
   const activeGen =
     idle.find((g) => g.id === selectedGeneralId.value) ??
     (selectedGeneralId.value !== null ? myGens.find((g) => g.id === selectedGeneralId.value) : undefined) ??
@@ -160,7 +169,7 @@ export function App() {
           <button class="btn small" onClick={() => (showNewGame.value = true)}>{isZh ? '新局' : 'New'}</button>
           <button class="btn small" disabled={undoDepth.value === 0} onClick={undoLastCommand}>{isZh ? '撤销' : 'Undo'}</button>
           <button class="btn small" onClick={toggleLocale}>{isZh ? 'EN' : '中'}</button>
-          <button class="btn primary" disabled={s.phase !== 'orders'} onClick={() => issueCommand({ type: 'endTurn' })}>
+          <button data-testid="end-month" class="btn primary" disabled={s.phase !== 'orders'} onClick={() => issueCommand({ type: 'endTurn' })}>
             {isZh ? '结束本月' : 'End Month'}
           </button>
         </div>
@@ -220,7 +229,7 @@ export function App() {
                   <>
                     <div class="row">
                       <label class="lbl">{isZh ? '执行武将' : 'Officer'}</label>
-                      <select class="select" value={activeGen?.id ?? ''} onChange={(e) => (selectedGeneralId.value = Number(e.currentTarget.value) as GeneralId)}>
+                      <select data-testid="officer" class="select" value={activeGen?.id ?? ''} onChange={(e) => (selectedGeneralId.value = Number(e.currentTarget.value) as GeneralId)}>
                         {myGens.map((g) => (
                           <option key={g.id} value={g.id} disabled={g.usedThisMonth}>
                             {nameGen(g.id)} 智{g.int} 德{g.virtue} 兵{g.troops}{g.usedThisMonth ? (isZh ? '（已动）' : ' ✓') : ''}
@@ -231,7 +240,21 @@ export function App() {
 
                     <div class="row">
                       <label class="lbl">{isZh ? '指令' : 'Order'}</label>
-                      <select class="select" value={action.value} onChange={(e) => { action.value = e.currentTarget.value; marchPicks.value = activeGen ? [activeGen.id] : []; }}>
+                      <select
+                        data-testid="action"
+                        class="select"
+                        value={action.value}
+                        onChange={(e) => {
+                          const next = e.currentTarget.value;
+                          action.value = next;
+                          marchPicks.value = activeGen ? [activeGen.id] : [];
+                          if (next === 'march') paramB.value = Math.min(city?.rice ?? 0, 1500);
+                          if (next === 'stockpile') {
+                            paramA.value = Math.min(city?.gold ?? 0, 300);
+                            paramB.value = Math.min(city?.rice ?? 0, 300);
+                          }
+                        }}
+                      >
                         {actionsFor(group.value, isZh)}
                       </select>
                     </div>
@@ -239,7 +262,7 @@ export function App() {
                     {needsTargetGen(action.value) && (
                       <div class="row">
                         <label class="lbl">{isZh ? '对象武将' : 'Target'}</label>
-                        <select class="select" value={targetGen?.id ?? ''} onChange={(e) => (selectedTargetId.value = Number(e.currentTarget.value) as GeneralId)}>
+                        <select data-testid="target-gen" class="select" value={targetGen?.id ?? ''} onChange={(e) => (selectedTargetId.value = Number(e.currentTarget.value) as GeneralId)}>
                           {targetPool.map((g) => (
                             <option key={g.id} value={g.id}>
                               {nameGen(g.id)} · {g.factionId === pf?.id ? (isZh ? '我方' : 'mine') : g.factionId === undefined ? (isZh ? '在野' : 'free') : nameFaction(g.factionId)} 忠{Math.round(g.loyalty)} 智{g.int} 德{g.virtue}
@@ -249,18 +272,31 @@ export function App() {
                       </div>
                     )}
 
-                    {action.value === 'march' && (
+                    {['march', 'moveGeneral', 'stockpile'].includes(action.value) && (
                       <>
                         <div class="row">
                           <label class="lbl">{isZh ? '目标城' : 'Target city'}</label>
-                          <select class="select" value={marchTarget?.id ?? ''} onChange={(e) => (selectedTargetCity.value = Number(e.currentTarget.value) as CityId)}>
-                            {adj.map((c) => (
+                          <select data-testid="target-city" class="select" value={marchTarget?.id ?? ''} onChange={(e) => (selectedTargetCity.value = Number(e.currentTarget.value) as CityId)}>
+                            {transferTargets.map((c) => (
                               <option key={c.id} value={c.id}>
-                                {staticContent.cities[c.id] ? localName(staticContent.cities[c.id]!.name) : c.key} · {c.ownerId === undefined ? (isZh ? '空城' : 'empty') : nameFaction(c.ownerId)} · {cityGenerals(s, c.id).reduce((a, g) => a + g.troops, 0)}兵
+                                {staticContent.cities[c.id] ? localName(staticContent.cities[c.id]!.name) : c.key} · {c.ownerId === undefined ? (isZh ? '空城' : 'empty') : c.ownerId === pf?.id ? (isZh ? '我方' : 'mine') : nameFaction(c.ownerId)} · {cityGenerals(s, c.id).reduce((a, g) => a + g.troops, 0)}兵
                               </option>
                             ))}
                           </select>
                         </div>
+                        {!transferAction && marchTarget && (
+                          <div class="row">
+                            <label class="lbl">{isZh ? `随军米 ${marchRice}` : `Rice ${marchRice}`}</label>
+                            <input
+                              type="range"
+                              min="0"
+                              max={Math.max(100, Math.min(city?.rice ?? 100, 2000))}
+                              step="100"
+                              value={marchRice}
+                              onInput={(e) => (paramB.value = Number(e.currentTarget.value))}
+                            />
+                          </div>
+                        )}
                         <div class="row wrap">
                           <label class="lbl">{isZh ? '出征武将' : 'March with'}</label>
                           <div class="chips">
@@ -310,6 +346,19 @@ export function App() {
                             <input type="range" min="0" max="100" step="10" value={paramB.value} onInput={(e) => (paramB.value = Number(e.currentTarget.value))} />
                           </div>
                         )}
+                      </>
+                    )}
+
+                    {action.value === 'stockpile' && (
+                      <>
+                        <div class="row">
+                          <label class="lbl">{isZh ? `金 ${paramA.value}` : `Gold ${paramA.value}`}</label>
+                          <input type="range" min="0" max={Math.max(100, Math.min(city.gold, 1000))} step="50" value={Math.min(paramA.value, city.gold)} onInput={(e) => (paramA.value = Number(e.currentTarget.value))} />
+                        </div>
+                        <div class="row">
+                          <label class="lbl">{isZh ? `米 ${paramB.value}` : `Rice ${paramB.value}`}</label>
+                          <input type="range" min="0" max={Math.max(100, Math.min(city.rice, 1000))} step="50" value={Math.min(paramB.value, city.rice)} onInput={(e) => (paramB.value = Number(e.currentTarget.value))} />
+                        </div>
                       </>
                     )}
 
@@ -391,6 +440,7 @@ export function App() {
                       </div>
                     )}
                     <button
+                      data-testid="execute"
                       class="btn primary wide"
                       disabled={!cmd || Boolean(blockReason)}
                       onClick={() => {
@@ -556,7 +606,15 @@ function buildCommand(ctx: {
       return { type: 'appease' as const, cityId, generalId, gold: paramA, rice: paramB };
     case 'stockpile':
       if (!marchTarget) return null;
-      return { type: 'stockpile' as const, fromId: cityId, toId: marchTarget.id, generalId, gold: paramA, rice: paramB, treasure: 0 };
+      return {
+        type: 'stockpile' as const,
+        fromId: cityId,
+        toId: marchTarget.id,
+        generalId,
+        gold: Math.min(city.gold, Math.max(0, paramA)),
+        rice: Math.min(city.rice, Math.max(0, paramB)),
+        treasure: 0,
+      };
     case 'alliance':
       if (allianceTarget.value === null) return null;
       return {
@@ -598,7 +656,14 @@ function buildCommand(ctx: {
       return { type: 'sellRice' as const, cityId, generalId, rice: paramA };
     case 'march':
       if (!marchTarget) return null;
-      return { type: 'march' as const, fromId: cityId, toId: marchTarget.id, generalIds: marchPicks, rice: Math.min(city.rice, 2000), gold: 0 };
+      return {
+        type: 'march' as const,
+        fromId: cityId,
+        toId: marchTarget.id,
+        generalIds: marchPicks,
+        rice: Math.min(city.rice, Math.max(0, paramB)),
+        gold: 0,
+      };
     default:
       return null;
   }
