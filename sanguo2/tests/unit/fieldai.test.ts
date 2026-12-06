@@ -82,3 +82,34 @@ describe('战场 AI 与包围', () => {
     expect(b.outcome).toBe('attacker');
   });
 });
+
+describe('战术持续与射程', () => {
+  it('士气向上 3 日后失效，火矢 2 日后失效', () => {
+    const { s, b } = field(85);
+    const u = b.units.find((x) => x.side === 'attacker')!;
+    u.buff.moraleUp = 3;
+    u.buff.fireArrow = 2;
+    endDay(b, s, 'attacker');
+    expect(u.buff.moraleUp).toBe(2);
+    expect(u.buff.fireArrow).toBe(1);
+    for (let i = 0; i < 4 && !b.outcome; i++) endDay(b, s, 'attacker');
+    expect(u.buff.moraleUp).toBe(0);
+    expect(u.buff.fireArrow).toBe(0);
+  });
+
+  it('强弩让部队能隔一格射击（射程 2）', () => {
+    const { s, b } = field(86);
+    const [u, ...rest] = b.units.filter((x) => x.side === 'attacker');
+    const t = b.units.filter((x) => x.side === 'defender')[0]!;
+    void rest;
+    // 把目标放到两格外（同轴）
+    u!.q = 2;
+    u!.r = t.r;
+    t.q = 4;
+    const far = attackUnit(b, s, u!.id, t.id);
+    expect(far.damage).toBe(0);
+    u!.buff.strongBow = 2;
+    const shot = attackUnit(b, s, u!.id, t.id);
+    expect(shot.damage).toBeGreaterThan(0);
+  });
+});

@@ -308,7 +308,9 @@ export function attackUnit(
   if (!u || !t || u.acted || u.side === t.side || u.troops <= 0 || t.troops <= 0) {
     return { damage: 0, hpDamage: 0, text: '无法攻击' };
   }
-  if (hexDist(u, t) > 1) return { damage: 0, hpDamage: 0, text: '距离太远' };
+  // 强弩：弓兵可隔一格射击 [V]
+  const reach = u.buff.strongBow > 0 ? 2 : 1;
+  if (hexDist(u, t) > reach) return { damage: 0, hpDamage: 0, text: '距离太远' };
 
   const g = s.generals[u.generalId];
   const tg = s.generals[t.generalId];
@@ -319,11 +321,15 @@ export function attackUnit(
     (x) => x.side !== t.side && x.troops > 0 && x.id !== u.id && hexDist(x, t) === 1,
   ).length;
   const flank = 1 + Math.min(2, surround) * 0.08;
+  const ranged = hexDist(u, t) > 1 ? 0.75 : 1;
+  const bow = u.buff.strongBow > 0 ? 1.15 : 1;
   const atk =
     branchPower(u, s) *
     (u.formation === 'arrow' ? 1.15 : 1) *
     (1 + u.buff.moraleUp * 0.12) *
-    (1 + u.buff.fireArrow * 0.1) *
+    (1 + (u.buff.fireArrow > 0 ? 0.3 : 0)) *
+    bow *
+    ranged *
     flank;
   const def = branchPower(t, s) * defenseBonus * (t.formation === 'iron' ? 1.15 : 1);
   const ratio = clamp(atk / (atk + def + 1), 0.08, 0.92);
@@ -610,6 +616,10 @@ export function endDay(b: FieldBattle, s: GameState, playerSide: 'attacker' | 'd
     u.moved = false;
     u.acted = false;
     if (u.stunned > 0) u.stunned -= 1;
+    // 战术效果只维持数日：强弩/火矢 2 日、士气向上 3 日 [推定]
+    if (u.buff.strongBow > 0) u.buff.strongBow -= 1;
+    if (u.buff.fireArrow > 0) u.buff.fireArrow -= 1;
+    if (u.buff.moraleUp > 0) u.buff.moraleUp -= 1;
   }
   evaluateOutcome(b);
 }

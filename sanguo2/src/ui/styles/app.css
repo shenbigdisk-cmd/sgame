@@ -204,6 +204,7 @@ input[type='range'] { flex: 1; accent-color: #c9a227; }
 .unit-card { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; background: #0f1c2f; padding: 6px 8px; border: 1px solid #2a3c5a; }
 .unit-card b { color: #ffe9a3; }
 .warn { color: #ff8f8f; }
+.buff { color: #7fd1ff; }
 .btn-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .mini-label { color: #8aa0bd; font-size: 11px; }
 .battle-log { list-style: none; font-size: 11px; color: #9fb4cf; display: flex; flex-direction: column; gap: 2px; }

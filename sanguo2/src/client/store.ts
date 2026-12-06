@@ -23,7 +23,7 @@ import {
   type Result,
 } from '@core/commands';
 import type { GameEvent } from '@core/events';
-import type { Hex } from '@core/hex';
+import { hexDist, type Hex } from '@core/hex';
 import { runPlayerEndTurn, resumeEndTurn } from '@core/turn/pipeline';
 import type {
   CityId,
@@ -308,8 +308,9 @@ export function battleClickHex(hex: Hex): void {
   if (!selected || selected.side !== side || selected.troops <= 0) return;
 
   if (clicked && clicked.side !== side) {
-    const dist = Math.max(Math.abs(selected.q - clicked.q), Math.abs(selected.r - clicked.r));
-    if (dist > 1) {
+    // 六边形距离；强弩生效时射程 2 格 [V]
+    const dist = hexDist(selected, clicked);
+    if (dist > (selected.buff.strongBow > 0 ? 2 : 1)) {
       showToast(next.log[0] ?? '距离太远，无法攻击', 'info');
       return;
     }
@@ -346,7 +347,7 @@ export function battleAttackNearest(): void {
   if (!sel) return;
   const enemy = b.units
     .filter((u) => u.side !== sel.side && u.troops > 0)
-    .sort((a, c) => Math.hypot(a.q - sel.q, a.r - sel.r) - Math.hypot(c.q - sel.q, c.r - sel.r))[0];
+    .sort((a, c) => hexDist(sel, a) - hexDist(sel, c))[0];
   if (enemy) battleClickHex({ q: enemy.q, r: enemy.r });
 }
 

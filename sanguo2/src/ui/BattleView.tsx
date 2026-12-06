@@ -51,13 +51,19 @@ export function BattleView() {
           {cityDef ? localName(cityDef.name) : b.cityId} · 第 {b.day} / {b.maxDays} 日
         </div>
         <div class="battle-side">
-          {isZh ? '我军' : 'Mine'} {myUnits.reduce((a, u) => a + u.troops, 0)} 兵 · {isZh ? '敌军' : 'Foe'} {foe.reduce((a, u) => a + u.troops, 0)} 兵 · 粮 {b.attackerRice}
+          {isZh ? '我军' : 'Mine'} {myUnits.reduce((a, u) => a + u.troops, 0)} 兵 ·{' '}
+          {isZh ? '敌军' : 'Foe'} {foe.reduce((a, u) => a + u.troops, 0)} 兵 · 粮 {b.attackerRice}
         </div>
-        <button class="btn small" onClick={battleAutoResolve}>{isZh ? '自动作战' : 'Auto'}</button>
+        <button class="btn small" onClick={battleAutoResolve}>
+          {isZh ? '自动作战' : 'Auto'}
+        </button>
       </header>
 
       <div class="battle-grid-wrap">
-        <div class="battle-grid" style={`grid-template-columns:repeat(${b.terrain[0]?.length ?? 13},1fr)`}>
+        <div
+          class="battle-grid"
+          style={`grid-template-columns:repeat(${b.terrain[0]?.length ?? 13},1fr)`}
+        >
           {b.terrain.map((row, r) =>
             row.map((t, q) => {
               const unit = b.units.find((u) => u.troops > 0 && u.q === q && u.r === r);
@@ -91,30 +97,59 @@ export function BattleView() {
         {sel && selGen ? (
           <>
             <div class="unit-card">
-              <b>{localName(staticContent.generals[sel.generalId]?.name ?? { zh: '兵', en: 'Unit' })}</b>
-              <span>兵 {sel.troops}/{sel.startTroops}</span>
+              <b>
+                {localName(staticContent.generals[sel.generalId]?.name ?? { zh: '兵', en: 'Unit' })}
+              </b>
+              <span>
+                兵 {sel.troops}/{sel.startTroops}
+              </span>
               <span>体 {sel.hp}</span>
-              <span>武 {generalWar(selGen)} 智 {selGen.int}</span>
+              <span>
+                武 {generalWar(selGen)} 智 {selGen.int}
+              </span>
               <span>战术值 {sel.tacticPoints}</span>
               <span>{FORMATION_INFO[sel.formation].name}</span>
               {sel.stunned > 0 && <span class="warn">受缚 {sel.stunned}</span>}
+              {sel.buff.strongBow > 0 && <span class="buff">强弩 {sel.buff.strongBow}</span>}
+              {sel.buff.fireArrow > 0 && <span class="buff">火矢 {sel.buff.fireArrow}</span>}
+              {sel.buff.moraleUp > 0 && <span class="buff">士气 {sel.buff.moraleUp}</span>}
             </div>
             <div class="btn-row">
-              <button class="btn" onClick={() => battleMoveSelected(-1, 0)}>←</button>
-              <button class="btn" onClick={() => battleMoveSelected(1, 0)}>→</button>
-              <button class="btn" onClick={() => battleMoveSelected(0, -1)}>↑</button>
-              <button class="btn" onClick={() => battleMoveSelected(0, 1)}>↓</button>
-              <button class="btn primary" onClick={battleAttackNearest}>{isZh ? '攻击最近敌军' : 'Attack'}</button>
-              <button class="btn" onClick={battleWait}>{isZh ? '待机' : 'Wait'}</button>
-              <button class="btn" onClick={battleEndDay}>{isZh ? '结束本日' : 'End day'}</button>
+              <button class="btn" onClick={() => battleMoveSelected(-1, 0)}>
+                ←
+              </button>
+              <button class="btn" onClick={() => battleMoveSelected(1, 0)}>
+                →
+              </button>
+              <button class="btn" onClick={() => battleMoveSelected(0, -1)}>
+                ↑
+              </button>
+              <button class="btn" onClick={() => battleMoveSelected(0, 1)}>
+                ↓
+              </button>
+              <button class="btn primary" onClick={battleAttackNearest}>
+                {isZh ? '攻击最近敌军' : 'Attack'}
+              </button>
+              <button class="btn" onClick={battleWait}>
+                {isZh ? '待机' : 'Wait'}
+              </button>
+              <button class="btn" onClick={battleEndDay}>
+                {isZh ? '结束本日' : 'End day'}
+              </button>
               {side === 'attacker' && (
-                <button class="btn" onClick={battleRetreat}>{isZh ? '撤退' : 'Retreat'}</button>
+                <button class="btn" onClick={battleRetreat}>
+                  {isZh ? '撤退' : 'Retreat'}
+                </button>
               )}
             </div>
             <div class="btn-row wrap">
               <span class="mini-label">{isZh ? '阵法' : 'Formation'}:</span>
               {(Object.keys(FORMATION_INFO) as Formation[]).map((f) => (
-                <button class={`chip ${sel.formation === f ? 'on' : ''}`} title={FORMATION_INFO[f].effect} onClick={() => battleSetFormation(f)}>
+                <button
+                  class={`chip ${sel.formation === f ? 'on' : ''}`}
+                  title={FORMATION_INFO[f].effect}
+                  onClick={() => battleSetFormation(f)}
+                >
                   {FORMATION_INFO[f].name}
                 </button>
               ))}
@@ -124,7 +159,10 @@ export function BattleView() {
               {Object.entries(TACTICS).map(([id, info]) => (
                 <button
                   class="chip"
-                  disabled={sel.tacticPoints < info.cost || (info.requiresInt ? selGen.int < info.requiresInt : false)}
+                  disabled={
+                    sel.tacticPoints < info.cost ||
+                    (info.requiresInt ? selGen.int < info.requiresInt : false)
+                  }
                   title={info.desc}
                   onClick={() => battleUseTactic(id as never)}
                 >
@@ -136,7 +174,11 @@ export function BattleView() {
               <div class="btn-row wrap">
                 <span class="mini-label">{isZh ? '计策' : 'Schemes'}:</span>
                 {strats.map((id) => (
-                  <button class="chip" title={STRATAGEMS[id].desc} onClick={() => battleUseStratagem(id)}>
+                  <button
+                    class="chip"
+                    title={STRATAGEMS[id].desc}
+                    onClick={() => battleUseStratagem(id)}
+                  >
                     {STRATAGEMS[id].name}
                   </button>
                 ))}
@@ -147,7 +189,9 @@ export function BattleView() {
           <div class="muted">{isZh ? '我军已无可用部队' : 'No units left'}</div>
         )}
         <ul class="battle-log">
-          {battleLog.value.slice(0, 5).map((l) => <li>{l}</li>)}
+          {battleLog.value.slice(0, 5).map((l) => (
+            <li>{l}</li>
+          ))}
         </ul>
       </div>
     </div>
@@ -160,4 +204,3 @@ function shortName(key: string): string {
   const zhName = localName(def.name);
   return zhName.length > 2 ? zhName.slice(0, 2) : zhName;
 }
-
