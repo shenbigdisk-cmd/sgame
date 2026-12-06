@@ -34,6 +34,8 @@ const REASONS: Record<string, string> = {
   'Cannot reward the ruler': '不能赏赐君主',
   'Can only transport to your own city': '只能运往己方城池',
   'Insufficient resources': '资源不足',
+  'Insufficient treasure': '宝物不足',
+  'Invalid destination city': '目标城池无效',
   'Amount must be a positive integer': '请输入正整数',
   'Troops already at capacity': '兵力已满',
   'Exceeds troop capacity': '超过带兵上限',

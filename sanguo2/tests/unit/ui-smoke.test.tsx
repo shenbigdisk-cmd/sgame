@@ -200,6 +200,7 @@ it('撤销可回滚上一条指令；结束本月后撤销栈清空', async () =
   expect(game.value.factions[pf.id]!.commandBooksLeft).toBe(books0 - 1);
 
   undoLastCommand();
+  expect(toastMessage.value).toContain('撤销');
   expect(game.value.factions[pf.id]!.commandBooksLeft).toBe(books0);
   expect(undoDepth.value).toBe(0);
 

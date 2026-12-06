@@ -170,6 +170,8 @@ export function undoLastCommand(): void {
   if (!prev) return;
   undoDepth.value = undoStack.length;
   game.value = prev;
+  playSfx('click');
+  showToast('已撤销上一条指令', 'info');
 }
 
 function summarize(ev: GameEvent, s: GameState): string {
@@ -243,9 +245,10 @@ export function playerMarch(
   const { result, events } = dispatch(next, cmd);
   if (!result.ok) {
     showToast(result.reason);
+    playSfx('error');
     return result;
   }
-  undoStack.length = 0;
+  playSfx('march');
   undoDepth.value = 0;
   game.value = next;
   pushChronicle(events, next);
@@ -458,15 +461,19 @@ function afterBattleAction(s: GameState, b: FieldBattle): void {
 
 function finishBattle(s: GameState, b: FieldBattle): void {
   const ev: GameEvent[] = [];
+  // 先算出玩家阵营：清空 activeBattle 后 computed 会退化成「攻方」
+  const playerSide = playerBattleSide.value;
   const summary = applyBattleOutcome(s, b, ev);
   activeBattle.value = null;
   activeDuel.value = null;
   selectedBattleUnitId.value = null;
   s.phase = 'orders';
   playSfx(summary.attackerWon ? 'capture' : 'defeat');
+  // 只有玩家打赢/守住才算「好消息」，避免误用绿色提示
+  const playerWon = summary.attackerWon === (playerSide === 'attacker');
   showToast(
     summary.attackerWon ? `${nameOfCity(b.cityId)} 陷落！` : `${nameOfCity(b.cityId)} 守住了`,
-    'info',
+    playerWon ? 'info' : 'error',
   );
   // 若是 AI 进攻玩家，通过 resumeEndTurn 继续结算
   if (typeof s.flags.aiResumeFrom === 'number') {

@@ -120,3 +120,11 @@ it('点击敌军格子会攻击该目标（而不是「最近」的）', async (
   const after = store.activeBattle.value!.units.find((u) => u.id === near.id)!;
   expect(after.troops).toBeLessThan(before);
 });
+
+it('守城成功用成功提示，失守用失败提示', async () => {
+  const store = await import('@client/store');
+  beginSiege();
+  store.battleRetreat(); // 攻方（玩家）撤退 → 守方胜 → 玩家失败
+  expect(store.activeBattle.value).toBeNull();
+  expect(store.toastKind.value).toBe('error');
+});
