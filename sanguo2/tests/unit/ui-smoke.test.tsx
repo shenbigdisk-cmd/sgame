@@ -344,3 +344,16 @@ it('顶栏有背景乐开关且可切换', async () => {
   toggleBgMusic();
   expect(musicOn.value).toBe(false);
 });
+
+it('势力一览显示排名、覆灭数与城池占比', async () => {
+  startNewGame(0 as FactionId, 564);
+  showRank.value = true;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  await tick();
+  expect(host.querySelector('.rank-summary')).not.toBeNull();
+  expect(host.textContent).toContain('我方排名');
+  expect(host.querySelectorAll('.share-cell').length).toBeGreaterThan(0);
+  showRank.value = false;
+});

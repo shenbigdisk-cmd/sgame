@@ -32,19 +32,44 @@ export function RankPanel() {
     .sort((a, b) => b.cities - a.cities || b.troops - a.troops);
 
   const total = s.cities.length;
+  const dead = s.factions.filter((f) => !f.alive).length;
+  const myRank = rows.findIndex((r) => r.f.id === pf?.id) + 1;
+  const top = rows[0];
 
   return (
     <div class="modal-backdrop" onClick={() => (showRank.value = false)}>
       <div class="modal wide" onClick={(e) => e.stopPropagation()}>
         <header>
-          <h2>{isZh ? '势力一览' : 'Factions'} · {s.date.year}年</h2>
-          <button class="x" onClick={() => (showRank.value = false)}>×</button>
+          <h2>
+            {isZh ? '势力一览' : 'Factions'} · {s.date.year}年
+          </h2>
+          <button class="x" onClick={() => (showRank.value = false)}>
+            ×
+          </button>
         </header>
         <p class="lead">
           {isZh
             ? `天下 ${total} 城。占领全部城池即可一统天下；被夺走全部城池则势力覆灭。`
             : `${total} cities in all. Hold every one to unite China.`}
         </p>
+        <div class="rank-summary">
+          <span>
+            {isZh ? '势力数' : 'Factions'} <b>{rows.length}</b>
+          </span>
+          <span>
+            {isZh ? '已覆灭' : 'Fallen'} <b>{dead}</b>
+          </span>
+          {pf && myRank > 0 && (
+            <span>
+              {isZh ? '我方排名' : 'Your rank'} <b>#{myRank}</b>
+            </span>
+          )}
+          {top && (
+            <span>
+              {isZh ? '最强' : 'Strongest'} <b>{top.name}</b>（{top.cities}城）
+            </span>
+          )}
+        </div>
         <table class="rank-table">
           <thead>
             <tr>
@@ -54,13 +79,17 @@ export function RankPanel() {
               <th>{isZh ? '兵' : 'Troops'}</th>
               <th>{isZh ? '金' : 'Gold'}</th>
               <th>{isZh ? '米' : 'Rice'}</th>
+              <th>{isZh ? '城池占比' : 'Share'}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr class={r.f.id === pf?.id ? 'me' : ''}>
                 <td>
-                  <span class="swatch" style={{ background: `#${r.f.color.toString(16).padStart(6, '0')}` }} />
+                  <span
+                    class="swatch"
+                    style={{ background: `#${r.f.color.toString(16).padStart(6, '0')}` }}
+                  />
                   {r.name}
                   {r.f.id === pf?.id ? (isZh ? '（你）' : ' (you)') : ''}
                 </td>
@@ -69,6 +98,12 @@ export function RankPanel() {
                 <td>{r.troops}</td>
                 <td>{r.gold}</td>
                 <td>{r.rice}</td>
+                <td class="share-cell">
+                  <div class="bar">
+                    <div style={{ width: `${Math.round((r.cities / total) * 100)}%` }} />
+                  </div>
+                  <span>{Math.round((r.cities / total) * 100)}%</span>
+                </td>
               </tr>
             ))}
           </tbody>
