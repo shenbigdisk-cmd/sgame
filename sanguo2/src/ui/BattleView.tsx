@@ -1,6 +1,5 @@
-import { computed } from '@preact/signals';
-import { FORMATION_INFO, STRATAGEMS, TACTICS, terrainAt, usableStratagems } from '@core/battle/field';
-import { generalLevel, generalWar } from '@core/selectors';
+import { FORMATION_INFO, STRATAGEMS, TACTICS, usableStratagems } from '@core/battle/field';
+import { generalWar } from '@core/selectors';
 import type { Formation } from '@core/types';
 import { localName } from '@content/i18n';
 import {
@@ -162,5 +161,3 @@ function shortName(key: string): string {
   return zhName.length > 2 ? zhName.slice(0, 2) : zhName;
 }
 
-export const battleTerrainAt = computed(() => terrainAt);
-export { generalLevel };
