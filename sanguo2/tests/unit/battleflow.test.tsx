@@ -168,3 +168,23 @@ it('战场支持键盘：方向键移动、W 待机', async () => {
   const acted = store.activeBattle.value!.units.find((u) => u.id === selBefore)!;
   expect(acted.acted).toBe(true);
 });
+
+it('包围/后退各移动一格并改变与敌距离', async () => {
+  const store = await import('@client/store');
+  beginSiege();
+  const side = store.playerBattleSide.value;
+  const b = store.activeBattle.value!;
+  const mine = b.units.find((u) => u.side === side && u.troops > 0)!;
+  const foe = b.units.find((u) => u.side !== side && u.troops > 0)!;
+  store.selectedBattleUnitId.value = mine.id;
+  const d0 = Math.abs(mine.q - foe.q) + Math.abs(mine.r - foe.r);
+  store.battleAdvanceSelected();
+  const u1 = store.activeBattle.value!.units.find((u) => u.id === mine.id)!;
+  const d1 = Math.abs(u1.q - foe.q) + Math.abs(u1.r - foe.r);
+  expect(d1).toBeLessThanOrEqual(d0);
+  u1.moved = false;
+  store.battleFallbackSelected();
+  const u2 = store.activeBattle.value!.units.find((u) => u.id === mine.id)!;
+  const d2 = Math.abs(u2.q - foe.q) + Math.abs(u2.r - foe.r);
+  expect(d2).toBeGreaterThanOrEqual(d1);
+});

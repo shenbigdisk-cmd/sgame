@@ -4,7 +4,9 @@ import type { Formation } from '@core/types';
 import { localName } from '@content/i18n';
 import {
   activeBattle,
+  battleAdvanceSelected,
   battleAttackNearest,
+  battleFallbackSelected,
   battleClickHex,
   battleAutoResolve,
   battleRetreat,
@@ -182,6 +184,20 @@ export function BattleView() {
               </button>
               <button class="btn" onClick={() => battleMoveSelected(0, 1)}>
                 ↓
+              </button>
+              <button
+                class="btn"
+                onClick={battleAdvanceSelected}
+                title={isZh ? '向敌推进一格' : 'Advance'}
+              >
+                {isZh ? '包围' : 'Advance'}
+              </button>
+              <button
+                class="btn"
+                onClick={battleFallbackSelected}
+                title={isZh ? '远离敌军一格' : 'Fall back'}
+              >
+                {isZh ? '后退' : 'Fall back'}
               </button>
               <button class="btn primary" onClick={battleAttackNearest}>
                 {isZh ? '攻击最近敌军' : 'Attack'}

@@ -23,7 +23,7 @@ import {
   type Result,
 } from '@core/commands';
 import type { GameEvent } from '@core/events';
-import { hexDist, type Hex } from '@core/hex';
+import { hexDist, hexNeighbors, type Hex } from '@core/hex';
 import { runPlayerEndTurn, resumeEndTurn } from '@core/turn/pipeline';
 import type {
   CityId,
@@ -371,6 +371,58 @@ export function battleAttackNearest(): void {
     .filter((u) => u.side !== sel.side && u.troops > 0)
     .sort((a, c) => hexDist(sel, a) - hexDist(sel, c))[0];
   if (enemy) battleClickHex({ q: enemy.q, r: enemy.r });
+}
+
+/** 包围（前进）：向最近敌军推进一格 [V] 原版战场命令 */
+export function battleAdvanceSelected(): void {
+  const b = activeBattle.value;
+  if (!b) return;
+  const sel = b.units.find((u) => u.id === selectedBattleUnitId.value);
+  if (!sel) return;
+  const foe = b.units
+    .filter((u) => u.side !== sel.side && u.troops > 0)
+    .sort((a, c) => hexDist(sel, a) - hexDist(sel, c))[0];
+  if (!foe) return;
+  const s = structuredClone(game.value);
+  const next = structuredClone(b);
+  const u = next.units.find((x) => x.id === sel.id)!;
+  const options = hexNeighbors(u)
+    .filter((h) => canMoveTo(next, u, h, s))
+    .sort((a, c) => hexDist(a, foe) - hexDist(c, foe));
+  const spot = options[0];
+  if (!spot) {
+    showToast('无法前进', 'info');
+    return;
+  }
+  moveUnit(next, u.id, spot, s);
+  game.value = s;
+  activeBattle.value = next;
+}
+
+/** 后退：远离最近敌军一格 [V] */
+export function battleFallbackSelected(): void {
+  const b = activeBattle.value;
+  if (!b) return;
+  const sel = b.units.find((u) => u.id === selectedBattleUnitId.value);
+  if (!sel) return;
+  const foe = b.units
+    .filter((u) => u.side !== sel.side && u.troops > 0)
+    .sort((a, c) => hexDist(sel, a) - hexDist(sel, c))[0];
+  if (!foe) return;
+  const s = structuredClone(game.value);
+  const next = structuredClone(b);
+  const u = next.units.find((x) => x.id === sel.id)!;
+  const options = hexNeighbors(u)
+    .filter((h) => canMoveTo(next, u, h, s))
+    .sort((a, c) => hexDist(c, foe) - hexDist(a, foe));
+  const spot = options[0];
+  if (!spot) {
+    showToast('无法后退', 'info');
+    return;
+  }
+  moveUnit(next, u.id, spot, s);
+  game.value = s;
+  activeBattle.value = next;
 }
 
 export function battleUseTactic(tactic: TacticId): void {
