@@ -607,6 +607,7 @@ export function App() {
                         <label class="lbl">{isZh ? '装备' : 'Equipment'}</label>
                         <select
                           class="select"
+                          data-testid="item-select"
                           value={paramItem.value}
                           onChange={(e) => (paramItem.value = Number(e.currentTarget.value))}
                         >
@@ -614,16 +615,18 @@ export function App() {
                             .filter(
                               (it) =>
                                 it.price > 0 &&
-                                it.price < 999 &&
-                                (it.kind === 'weapon'
-                                  ? (it.atk ?? 0) <= tierMax(city.facilities.weaponTier)
-                                  : true),
+                                (it.atk ?? it.def ?? 0) <= tierMax(city.facilities.weaponTier),
                             )
                             .map((it) => (
                               <option key={it.id} value={it.id}>
                                 {localName(it.name)} ·{' '}
                                 {it.kind === 'weapon' ? `攻+${it.atk}` : `防+${it.def}`} ·{' '}
                                 {it.price}金
+                                {activeGen && it.price > city.gold
+                                  ? isZh
+                                    ? '（金不足）'
+                                    : ' (no gold)'
+                                  : ''}
                               </option>
                             ))}
                         </select>
@@ -822,7 +825,7 @@ function needsTargetGen(a: string): boolean {
 }
 
 function tierMax(tier: number): number {
-  return tier >= 2 ? 13 : tier === 1 ? 9 : 7;
+  return tier >= 2 ? 20 : tier === 1 ? 13 : 7;
 }
 
 function actionsFor(g: string, isZh: boolean) {

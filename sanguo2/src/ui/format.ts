@@ -35,6 +35,7 @@ const REASONS: Record<string, string> = {
   'Can only transport to your own city': '只能运往己方城池',
   'Insufficient resources': '资源不足',
   'Insufficient treasure': '宝物不足',
+  'Item not sold here': '本城武库没有这种装备',
   'Invalid destination city': '目标城池无效',
   'Amount must be a positive integer': '请输入正整数',
   'Troops already at capacity': '兵力已满',

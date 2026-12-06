@@ -1,13 +1,23 @@
 import type { CityId, FactionId, General, GeneralId, GameState } from '../types';
 import { RULES, clamp } from '../rules';
-import {
-  cityGenerals,
-  governorOf,
-  generalLevel,
-} from '../selectors';
+import { cityGenerals, governorOf, generalLevel } from '../selectors';
 import { findEdge } from '../graph';
 import { nextRandom, rngInt as randInt } from '../rng';
 import type { GameEvent } from '../events';
+import itemsRaw from '../../../content/base/items.json';
+import type { ItemDef } from '@content/schemas';
+
+/** 静态道具表：命令里只用到 id/kind/atk/def/price */
+const ITEMS = itemsRaw as ItemDef[];
+
+function itemById(id: number): ItemDef | undefined {
+  return ITEMS.find((i) => i.id === id);
+}
+
+/** 武库等级 → 可购装备的攻/防上限 [V]：三级武库卖到顶，一级只卖普通货 */
+function weaponTierMax(tier: number): number {
+  return tier >= 2 ? 20 : tier === 1 ? 13 : 7;
+}
 
 export type Command =
   | { type: 'develop'; cityId: CityId; generalId: GeneralId; kind: 'land' | 'industry' | 'pop' }
@@ -15,14 +25,41 @@ export type Command =
   | { type: 'moveGeneral'; fromId: CityId; toId: CityId; generalId: GeneralId }
   | { type: 'search'; cityId: CityId; generalId: GeneralId }
   | { type: 'appease'; cityId: CityId; generalId: GeneralId; gold: number; rice: number }
-  | { type: 'rewardGeneral'; cityId: CityId; generalId: GeneralId; targetId: GeneralId; gold: number }
+  | {
+      type: 'rewardGeneral';
+      cityId: CityId;
+      generalId: GeneralId;
+      targetId: GeneralId;
+      gold: number;
+    }
   | { type: 'rewardPeople'; cityId: CityId; generalId: GeneralId; gold: number; rice: number }
-  | { type: 'stockpile'; fromId: CityId; toId: CityId; generalId: GeneralId; gold: number; rice: number; treasure: number }
+  | {
+      type: 'stockpile';
+      fromId: CityId;
+      toId: CityId;
+      generalId: GeneralId;
+      gold: number;
+      rice: number;
+      treasure: number;
+    }
   | { type: 'conscript'; cityId: CityId; generalId: GeneralId; amount: number }
   | { type: 'scout'; cityId: CityId; generalId: GeneralId; targetCityId: CityId }
   | { type: 'appointGovernor'; cityId: CityId; generalId: GeneralId; governorId: GeneralId }
-  | { type: 'march'; fromId: CityId; toId: CityId; generalIds: GeneralId[]; rice: number; gold: number }
-  | { type: 'alliance'; cityId: CityId; generalId: GeneralId; targetFactionId: FactionId; giftGold: number }
+  | {
+      type: 'march';
+      fromId: CityId;
+      toId: CityId;
+      generalIds: GeneralId[];
+      rice: number;
+      gold: number;
+    }
+  | {
+      type: 'alliance';
+      cityId: CityId;
+      generalId: GeneralId;
+      targetFactionId: FactionId;
+      giftGold: number;
+    }
   | { type: 'alienate'; cityId: CityId; generalId: GeneralId; targetGeneralId: GeneralId }
   | { type: 'woo'; cityId: CityId; generalId: GeneralId; targetGeneralId: GeneralId }
   | { type: 'study'; cityId: CityId; generalId: GeneralId; targetId: GeneralId }
@@ -31,7 +68,13 @@ export type Command =
   | { type: 'sellTreasure'; cityId: CityId; generalId: GeneralId; amount: number }
   | { type: 'buyRice'; cityId: CityId; generalId: GeneralId; rice: number }
   | { type: 'sellRice'; cityId: CityId; generalId: GeneralId; rice: number }
-  | { type: 'captiveAction'; cityId: CityId; generalId: GeneralId; targetId: GeneralId; action: 'recruit' | 'release' | 'execute' }
+  | {
+      type: 'captiveAction';
+      cityId: CityId;
+      generalId: GeneralId;
+      targetId: GeneralId;
+      action: 'recruit' | 'release' | 'execute';
+    }
   | { type: 'endTurn' }
   | { type: 'endSession' };
 
@@ -52,7 +95,12 @@ export interface Handler<C extends Command> {
 }
 
 export function consumesBook(c: Command): boolean {
-  return !(c.type === 'appointGovernor' || c.type === 'endTurn' || c.type === 'endSession' || c.type === 'captiveAction');
+  return !(
+    c.type === 'appointGovernor' ||
+    c.type === 'endTurn' ||
+    c.type === 'endSession' ||
+    c.type === 'captiveAction'
+  );
 }
 
 const phaseError: Result = { ok: false, reason: 'Turn is not in orders phase' };
@@ -73,15 +121,23 @@ function getCtx(s: GameState, cityId: CityId, generalId: GeneralId, checkBook = 
   if (!faction || !faction.alive) return { ok: false, reason: 'Faction not alive' };
   if (!faction.isPlayer) return { ok: false, reason: 'Not your faction' };
   const general = s.generals[generalId];
-  if (!general || general.status !== 'active') return { ok: false, reason: 'General is not serving' };
-  if (general.factionId !== faction.id) return { ok: false, reason: 'General does not belong to city owner' };
-  if (general.location.cityId !== cityId) return { ok: false, reason: 'General is not in this city' };
+  if (!general || general.status !== 'active')
+    return { ok: false, reason: 'General is not serving' };
+  if (general.factionId !== faction.id)
+    return { ok: false, reason: 'General does not belong to city owner' };
+  if (general.location.cityId !== cityId)
+    return { ok: false, reason: 'General is not in this city' };
   if (general.usedThisMonth) return { ok: false, reason: 'General already acted this month' };
-  if (checkBook && faction.commandBooksLeft <= 0) return { ok: false, reason: 'No command books left' };
+  if (checkBook && faction.commandBooksLeft <= 0)
+    return { ok: false, reason: 'No command books left' };
   return { ok: true, ctx: { city, general, faction } };
 }
 
-function targetInCity(s: GameState, city: GameState['cities'][number], gid: GeneralId): General | undefined {
+function targetInCity(
+  s: GameState,
+  city: GameState['cities'][number],
+  gid: GeneralId,
+): General | undefined {
   const g = s.generals[gid];
   if (!g || g.status !== 'active') return undefined;
   if (g.location.cityId !== city.id) return undefined;
@@ -104,8 +160,14 @@ const developHandler: Handler<Extract<Command, { type: 'develop' }>> = {
   validate(s, c) {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return r;
-    const max = c.kind === 'land' ? RULES.maxLand : c.kind === 'industry' ? RULES.maxIndustry : RULES.maxPop;
-    const cur = c.kind === 'land' ? r.ctx.city.land : c.kind === 'industry' ? r.ctx.city.industry : r.ctx.city.pop;
+    const max =
+      c.kind === 'land' ? RULES.maxLand : c.kind === 'industry' ? RULES.maxIndustry : RULES.maxPop;
+    const cur =
+      c.kind === 'land'
+        ? r.ctx.city.land
+        : c.kind === 'industry'
+          ? r.ctx.city.industry
+          : r.ctx.city.pop;
     if (cur >= max) return { ok: false, reason: 'Already at maximum' };
     return { ok: true };
   },
@@ -115,11 +177,15 @@ const developHandler: Handler<Extract<Command, { type: 'develop' }>> = {
     if (!city || !g) return invalid();
     const int = g.int;
     const lvl = generalLevel(g);
-    const base = c.kind === 'pop' ? Math.round(int * 0.6 + lvl * 40 + 300) : Math.round(int * 2.2 + lvl * 8 + 8);
+    const base =
+      c.kind === 'pop'
+        ? Math.round(int * 0.6 + lvl * 40 + 300)
+        : Math.round(int * 2.2 + lvl * 8 + 8);
     const lo = Math.round(base * 0.75);
     const hi = Math.round(base * 1.25);
     const cur = c.kind === 'land' ? city.land : c.kind === 'industry' ? city.industry : city.pop;
-    const max = c.kind === 'land' ? RULES.maxLand : c.kind === 'industry' ? RULES.maxIndustry : RULES.maxPop;
+    const max =
+      c.kind === 'land' ? RULES.maxLand : c.kind === 'industry' ? RULES.maxIndustry : RULES.maxPop;
     return {
       summary: `+${lo}~${hi} ${c.kind === 'land' ? '土地' : c.kind === 'industry' ? '产业' : '人口'}`,
       odds: 1,
@@ -134,7 +200,10 @@ const developHandler: Handler<Extract<Command, { type: 'develop' }>> = {
     if (!r.ok) return;
     const g = r.ctx.general;
     const lvl = generalLevel(g);
-    const base = c.kind === 'pop' ? Math.round(g.int * 0.6 + lvl * 40 + 300) : Math.round(g.int * 2.2 + lvl * 8 + 8);
+    const base =
+      c.kind === 'pop'
+        ? Math.round(g.int * 0.6 + lvl * 40 + 300)
+        : Math.round(g.int * 2.2 + lvl * 8 + 8);
     const gain = randInt(s, Math.round(base * 0.75), Math.round(base * 1.25));
     if (c.kind === 'land') {
       city.land = clamp(city.land + gain, 0, RULES.maxLand);
@@ -155,7 +224,8 @@ const floodControlHandler: Handler<Extract<Command, { type: 'floodControl' }>> =
   validate(s, c) {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return r;
-    if (r.ctx.city.floodCtrl >= RULES.maxFloodCtrl) return { ok: false, reason: 'Flood control already maxed' };
+    if (r.ctx.city.floodCtrl >= RULES.maxFloodCtrl)
+      return { ok: false, reason: 'Flood control already maxed' };
     return { ok: true };
   },
   forecast(s, c) {
@@ -174,10 +244,20 @@ const floodControlHandler: Handler<Extract<Command, { type: 'floodControl' }>> =
   execute(s, c, ev) {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return;
-    const gain = randInt(s, Math.round(r.ctx.general.int * 0.35 + 3), Math.round(r.ctx.general.int * 0.35 + 7));
+    const gain = randInt(
+      s,
+      Math.round(r.ctx.general.int * 0.35 + 3),
+      Math.round(r.ctx.general.int * 0.35 + 7),
+    );
     r.ctx.city.floodCtrl = clamp(r.ctx.city.floodCtrl + gain, 0, RULES.maxFloodCtrl);
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'flood', text: `+${gain}` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'flood',
+      text: `+${gain}`,
+    });
   },
 };
 
@@ -185,11 +265,17 @@ const appeaseHandler: Handler<Extract<Command, { type: 'appease' }>> = {
   validate(s, c) {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return r;
-    if (!Number.isSafeInteger(c.gold) || !Number.isSafeInteger(c.rice) || c.gold < 0 || c.rice < 0) {
+    if (
+      !Number.isSafeInteger(c.gold) ||
+      !Number.isSafeInteger(c.rice) ||
+      c.gold < 0 ||
+      c.rice < 0
+    ) {
       return { ok: false, reason: 'Invalid amount' };
     }
     if (c.gold > 100 || c.rice > 100) return { ok: false, reason: 'Max 100 gold / 100 rice' };
-    if (c.gold > r.ctx.city.gold || c.rice > r.ctx.city.rice) return { ok: false, reason: 'Insufficient gold or rice' };
+    if (c.gold > r.ctx.city.gold || c.rice > r.ctx.city.rice)
+      return { ok: false, reason: 'Insufficient gold or rice' };
     if (r.ctx.city.order >= 100) return { ok: false, reason: 'Order already maxed' };
     return { ok: true };
   },
@@ -213,14 +299,23 @@ const appeaseHandler: Handler<Extract<Command, { type: 'appease' }>> = {
     const gov = governorOf(s, c.cityId) ?? r.ctx.general;
     const gain = randInt(
       s,
-      Math.max(1, Math.round((c.gold / 100) * (gov.virtue / 6) + (c.rice / 100) * (gov.virtue / 9)) - 1),
+      Math.max(
+        1,
+        Math.round((c.gold / 100) * (gov.virtue / 6) + (c.rice / 100) * (gov.virtue / 9)) - 1,
+      ),
       Math.round((c.gold / 100) * (gov.virtue / 6) + (c.rice / 100) * (gov.virtue / 9)) + 2,
     );
     r.ctx.city.gold -= c.gold;
     r.ctx.city.rice -= c.rice;
     r.ctx.city.order = clamp(r.ctx.city.order + gain, 0, 100);
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'appease', text: `统治度 +${gain}` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'appease',
+      text: `统治度 +${gain}`,
+    });
   },
 };
 
@@ -240,7 +335,10 @@ const searchHandler: Handler<Extract<Command, { type: 'search' }>> = {
       summary: `搜索：${Math.round(odds * 100)}% 有收获`,
       odds,
       deltas: {},
-      why: [`德行 ${g.virtue}`, freeHere.length > 0 ? `传闻 ${freeHere[0]!.key} 在此` : '可能有金/米/宝'],
+      why: [
+        `德行 ${g.virtue}`,
+        freeHere.length > 0 ? `传闻 ${freeHere[0]!.key} 在此` : '可能有金/米/宝',
+      ],
       cost: 1,
     };
   },
@@ -263,7 +361,13 @@ const searchHandler: Handler<Extract<Command, { type: 'search' }>> = {
       target.factionId = city.ownerId!;
       target.usedThisMonth = true;
       target.loyalty = clamp(50 + Math.round(g.virtue / 3), 50, 90);
-      ev.push({ type: 'search', cityId: city.id, generalId: g.id, found: 'general', targetId: target.id });
+      ev.push({
+        type: 'search',
+        cityId: city.id,
+        generalId: g.id,
+        found: 'general',
+        targetId: target.id,
+      });
       return;
     }
     const roll = nextRandom(s);
@@ -293,12 +397,14 @@ const moveGeneralHandler: Handler<Extract<Command, { type: 'moveGeneral' }>> = {
     if (c.toId === c.fromId) return { ok: false, reason: 'Same city' };
     const dest = s.cities[c.toId];
     if (!dest) return { ok: false, reason: 'Invalid destination' };
-    if (!findEdge(c.fromId, c.toId)) return { ok: false, reason: 'Cities are not connected by road' };
+    if (!findEdge(c.fromId, c.toId))
+      return { ok: false, reason: 'Cities are not connected by road' };
     if (dest.ownerId !== undefined && dest.ownerId !== r.ctx.city.ownerId) {
       return { ok: false, reason: 'Can only move to your own or empty city' };
     }
     const destGens = cityGenerals(s, dest.id);
-    if (destGens.length >= RULES.maxGeneralsPerCity) return { ok: false, reason: 'Destination city is full' };
+    if (destGens.length >= RULES.maxGeneralsPerCity)
+      return { ok: false, reason: 'Destination city is full' };
     if (cityGenerals(s, c.fromId).filter((g) => g.status === 'active').length <= 1) {
       return { ok: false, reason: 'Must leave at least 1 general in city' };
     }
@@ -322,7 +428,13 @@ const moveGeneralHandler: Handler<Extract<Command, { type: 'moveGeneral' }>> = {
     const dest = s.cities[c.toId]!;
     r.ctx.general.location = { kind: 'city', cityId: dest.id };
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.fromId, generalId: c.generalId, kind: 'move', text: `→ ${dest.key}` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.fromId,
+      generalId: c.generalId,
+      kind: 'move',
+      text: `→ ${dest.key}`,
+    });
   },
 };
 
@@ -337,8 +449,10 @@ const rewardGeneralHandler: Handler<Extract<Command, { type: 'rewardGeneral' }>>
     }
     const t = targetInCity(s, r.ctx.city, c.targetId);
     if (!t) return { ok: false, reason: 'Invalid target' };
-    if (t.loyalty >= RULES.loyaltyRewardThreshold) return { ok: false, reason: 'Loyalty already 90+' };
-    if (t.id === s.factions[r.ctx.faction.id]?.rulerId) return { ok: false, reason: 'Cannot reward the ruler' };
+    if (t.loyalty >= RULES.loyaltyRewardThreshold)
+      return { ok: false, reason: 'Loyalty already 90+' };
+    if (t.id === s.factions[r.ctx.faction.id]?.rulerId)
+      return { ok: false, reason: 'Cannot reward the ruler' };
     return { ok: true };
   },
   forecast(s, c) {
@@ -363,7 +477,13 @@ const rewardGeneralHandler: Handler<Extract<Command, { type: 'rewardGeneral' }>>
     r.ctx.city.gold -= c.gold;
     t.loyalty = clamp(t.loyalty + gain, 0, 100);
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'reward', text: `${t.key} 忠诚 +${gain}` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'reward',
+      text: `${t.key} 忠诚 +${gain}`,
+    });
   },
 };
 
@@ -394,7 +514,13 @@ const rewardPeopleHandler: Handler<Extract<Command, { type: 'rewardPeople' }>> =
     r.ctx.city.gold = Math.max(0, r.ctx.city.gold - c.gold);
     r.ctx.city.rice = Math.max(0, r.ctx.city.rice - c.rice);
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'reward_people', text: '民心稍安' });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'reward_people',
+      text: '民心稍安',
+    });
   },
 };
 
@@ -405,8 +531,10 @@ const stockpileHandler: Handler<Extract<Command, { type: 'stockpile' }>> = {
     if (c.toId === c.fromId) return { ok: false, reason: 'Same city' };
     const dest = s.cities[c.toId];
     if (!dest) return { ok: false, reason: 'Invalid destination' };
-    if (!findEdge(c.fromId, c.toId)) return { ok: false, reason: 'Cities are not connected by road' };
-    if (dest.ownerId !== r.ctx.city.ownerId) return { ok: false, reason: 'Can only transport to your own city' };
+    if (!findEdge(c.fromId, c.toId))
+      return { ok: false, reason: 'Cities are not connected by road' };
+    if (dest.ownerId !== r.ctx.city.ownerId)
+      return { ok: false, reason: 'Can only transport to your own city' };
     if (c.gold < 0 || c.rice < 0 || c.treasure < 0) return { ok: false, reason: 'Invalid amount' };
     if (c.gold > r.ctx.city.gold || c.rice > r.ctx.city.rice || c.treasure > r.ctx.city.treasure) {
       return { ok: false, reason: 'Insufficient resources' };
@@ -435,7 +563,13 @@ const stockpileHandler: Handler<Extract<Command, { type: 'stockpile' }>> = {
     dest.rice = clamp(dest.rice + c.rice, 0, RULES.maxRice);
     dest.treasure = clamp(dest.treasure + c.treasure, 0, RULES.maxTreasure);
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.fromId, generalId: c.generalId, kind: 'stockpile', text: `→ ${dest.key}` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.fromId,
+      generalId: c.generalId,
+      kind: 'stockpile',
+      text: `→ ${dest.key}`,
+    });
   },
 };
 
@@ -443,7 +577,8 @@ const conscriptHandler: Handler<Extract<Command, { type: 'conscript' }>> = {
   validate(s, c) {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return r;
-    if (!Number.isSafeInteger(c.amount) || c.amount <= 0) return { ok: false, reason: 'Amount must be a positive integer' };
+    if (!Number.isSafeInteger(c.amount) || c.amount <= 0)
+      return { ok: false, reason: 'Amount must be a positive integer' };
     if (r.ctx.general.troops + c.amount > RULES.maxTroopsPerGeneral) {
       return { ok: false, reason: 'Exceeds troop capacity' };
     }
@@ -471,7 +606,13 @@ const conscriptHandler: Handler<Extract<Command, { type: 'conscript' }>> = {
     r.ctx.city.gold -= cost;
     r.ctx.general.troops = clamp(r.ctx.general.troops + c.amount, 0, RULES.maxTroopsPerGeneral);
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'conscript', text: `+${c.amount}` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'conscript',
+      text: `+${c.amount}`,
+    });
   },
 };
 
@@ -480,7 +621,8 @@ const scoutHandler: Handler<Extract<Command, { type: 'scout' }>> = {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return r;
     if (!s.cities[c.targetCityId]) return { ok: false, reason: 'Invalid target city' };
-    if (c.targetCityId === c.cityId) return { ok: false, reason: 'Scout your own city is pointless' };
+    if (c.targetCityId === c.cityId)
+      return { ok: false, reason: 'Scout your own city is pointless' };
     return { ok: true };
   },
   forecast(s, c) {
@@ -511,7 +653,13 @@ const scoutHandler: Handler<Extract<Command, { type: 'scout' }>> = {
       generals: gens.length,
     };
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'scout', text: t.key });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'scout',
+      text: t.key,
+    });
   },
 };
 
@@ -526,13 +674,25 @@ const appointGovernorHandler: Handler<Extract<Command, { type: 'appointGovernor'
   forecast(s, c) {
     const t = s.generals[c.governorId];
     if (!t) return invalid();
-    return { summary: `任命 ${t.key} 为太守`, odds: 1, deltas: {}, why: ['不消耗命令书', '德高者提升统治度快'], cost: 0 };
+    return {
+      summary: `任命 ${t.key} 为太守`,
+      odds: 1,
+      deltas: {},
+      why: ['不消耗命令书', '德高者提升统治度快'],
+      cost: 0,
+    };
   },
   execute(s, c, ev) {
     const r = getCtx(s, c.cityId, c.generalId, false);
     if (!r.ok) return;
     r.ctx.city.governorId = c.governorId;
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'appoint', text: `${c.governorId}` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'appoint',
+      text: `${c.governorId}`,
+    });
   },
 };
 
@@ -543,7 +703,8 @@ const allianceHandler: Handler<Extract<Command, { type: 'alliance' }>> = {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return r;
     const target = s.factions[c.targetFactionId];
-    if (!target || !target.alive || target.id === r.ctx.faction.id) return { ok: false, reason: 'Invalid faction' };
+    if (!target || !target.alive || target.id === r.ctx.faction.id)
+      return { ok: false, reason: 'Invalid faction' };
     if (!Number.isSafeInteger(c.giftGold) || c.giftGold < 0 || c.giftGold > r.ctx.city.gold) {
       return { ok: false, reason: 'Insufficient gold' };
     }
@@ -572,14 +733,24 @@ const allianceHandler: Handler<Extract<Command, { type: 'alliance' }>> = {
     if (!r.ok) return;
     const target = s.factions[c.targetFactionId]!;
     r.ctx.city.gold -= c.giftGold;
-    const odds = clamp(0.25 + r.ctx.general.int / 300 + r.ctx.general.virtue / 400 + c.giftGold / 800, 0.05, 0.95);
+    const odds = clamp(
+      0.25 + r.ctx.general.int / 300 + r.ctx.general.virtue / 400 + c.giftGold / 800,
+      0.05,
+      0.95,
+    );
     spend(s, r.ctx, c);
     if (nextRandom(s) < odds) {
       r.ctx.faction.alliances[target.id] = { monthsLeft: 12 };
       target.alliances[r.ctx.faction.id] = { monthsLeft: 12 };
       ev.push({ type: 'alliance', a: r.ctx.faction.id, b: target.id, months: 12 });
     } else {
-      ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'alliance_fail', text: target.key });
+      ev.push({
+        type: 'taskDone',
+        cityId: c.cityId,
+        generalId: c.generalId,
+        kind: 'alliance_fail',
+        text: target.key,
+      });
     }
   },
 };
@@ -589,8 +760,10 @@ const alienateHandler: Handler<Extract<Command, { type: 'alienate' }>> = {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return r;
     const t = s.generals[c.targetGeneralId];
-    if (!t || t.status !== 'active' || t.factionId === r.ctx.faction.id) return { ok: false, reason: 'Invalid target' };
-    if (t.loyalty >= RULES.alienateLoyaltyLimit) return { ok: false, reason: 'Loyalty 90+ cannot be alienated' };
+    if (!t || t.status !== 'active' || t.factionId === r.ctx.faction.id)
+      return { ok: false, reason: 'Invalid target' };
+    if (t.loyalty >= RULES.alienateLoyaltyLimit)
+      return { ok: false, reason: 'Loyalty 90+ cannot be alienated' };
     return { ok: true };
   },
   forecast(s, c) {
@@ -611,14 +784,30 @@ const alienateHandler: Handler<Extract<Command, { type: 'alienate' }>> = {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return;
     const t = s.generals[c.targetGeneralId]!;
-    const odds = clamp(0.5 + (r.ctx.general.int - t.int) / 200 + (r.ctx.general.virtue - t.loyalty) / 300, 0.1, 0.95);
+    const odds = clamp(
+      0.5 + (r.ctx.general.int - t.int) / 200 + (r.ctx.general.virtue - t.loyalty) / 300,
+      0.1,
+      0.95,
+    );
     spend(s, r.ctx, c);
     if (nextRandom(s) < odds) {
       const drop = clamp(Math.round((r.ctx.general.int - 20) / 12), 3, 25);
       t.loyalty = clamp(t.loyalty - drop, 0, 100);
-      ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'alienate', text: `${t.key} 忠诚 -${drop}` });
+      ev.push({
+        type: 'taskDone',
+        cityId: c.cityId,
+        generalId: c.generalId,
+        kind: 'alienate',
+        text: `${t.key} 忠诚 -${drop}`,
+      });
     } else {
-      ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'alienate_fail', text: t.key });
+      ev.push({
+        type: 'taskDone',
+        cityId: c.cityId,
+        generalId: c.generalId,
+        kind: 'alienate_fail',
+        text: t.key,
+      });
     }
   },
 };
@@ -628,7 +817,8 @@ const wooHandler: Handler<Extract<Command, { type: 'woo' }>> = {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return r;
     const t = s.generals[c.targetGeneralId];
-    if (!t || t.status !== 'active' || t.factionId === r.ctx.faction.id) return { ok: false, reason: 'Invalid target' };
+    if (!t || t.status !== 'active' || t.factionId === r.ctx.faction.id)
+      return { ok: false, reason: 'Invalid target' };
     if (t.loyalty >= 50) return { ok: false, reason: 'Target loyalty must be below 50' };
     const ruler = s.factions[t.factionId!]?.rulerId;
     if (t.id === ruler) return { ok: false, reason: 'Cannot woo the ruler' };
@@ -651,15 +841,30 @@ const wooHandler: Handler<Extract<Command, { type: 'woo' }>> = {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return;
     const t = s.generals[c.targetGeneralId]!;
-    const odds = clamp(0.35 + (r.ctx.general.virtue - t.loyalty) / 120 + (r.ctx.general.int - t.int) / 300, 0.05, 0.95);
+    const odds = clamp(
+      0.35 + (r.ctx.general.virtue - t.loyalty) / 120 + (r.ctx.general.int - t.int) / 300,
+      0.05,
+      0.95,
+    );
     spend(s, r.ctx, c);
     if (nextRandom(s) < odds) {
       const from = t.factionId;
       t.factionId = r.ctx.faction.id;
       t.loyalty = 60;
-      ev.push({ type: 'defect', generalId: t.id, ...(from !== undefined ? { fromFactionId: from } : {}), toFactionId: r.ctx.faction.id });
+      ev.push({
+        type: 'defect',
+        generalId: t.id,
+        ...(from !== undefined ? { fromFactionId: from } : {}),
+        toFactionId: r.ctx.faction.id,
+      });
     } else {
-      ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'woo_fail', text: t.key });
+      ev.push({
+        type: 'taskDone',
+        cityId: c.cityId,
+        generalId: c.generalId,
+        kind: 'woo_fail',
+        text: t.key,
+      });
     }
   },
 };
@@ -674,7 +879,12 @@ const studyHandler: Handler<Extract<Command, { type: 'study' }>> = {
     const t = targetInCity(s, r.ctx.city, c.targetId);
     if (!t) return { ok: false, reason: 'Invalid target' };
     if (t.int >= RULES.studyIntCap) return { ok: false, reason: 'Intelligence is 80 or above' };
-    const cost = t.int < 30 ? RULES.studyCostByInt.low : t.int < 60 ? RULES.studyCostByInt.mid : RULES.studyCostByInt.high;
+    const cost =
+      t.int < 30
+        ? RULES.studyCostByInt.low
+        : t.int < 60
+          ? RULES.studyCostByInt.mid
+          : RULES.studyCostByInt.high;
     if (r.ctx.city.gold < cost) return { ok: false, reason: 'Insufficient gold' };
     return { ok: true };
   },
@@ -682,7 +892,12 @@ const studyHandler: Handler<Extract<Command, { type: 'study' }>> = {
     const t = s.generals[c.targetId];
     const city = s.cities[c.cityId];
     if (!t || !city) return invalid();
-    const cost = t.int < 30 ? RULES.studyCostByInt.low : t.int < 60 ? RULES.studyCostByInt.mid : RULES.studyCostByInt.high;
+    const cost =
+      t.int < 30
+        ? RULES.studyCostByInt.low
+        : t.int < 60
+          ? RULES.studyCostByInt.mid
+          : RULES.studyCostByInt.high;
     return {
       summary: `读书：智力 +5~12（金 -${cost}）`,
       odds: 1,
@@ -696,12 +911,23 @@ const studyHandler: Handler<Extract<Command, { type: 'study' }>> = {
     if (!r.ok) return;
     const t = targetInCity(s, r.ctx.city, c.targetId);
     if (!t) return;
-    const cost = t.int < 30 ? RULES.studyCostByInt.low : t.int < 60 ? RULES.studyCostByInt.mid : RULES.studyCostByInt.high;
+    const cost =
+      t.int < 30
+        ? RULES.studyCostByInt.low
+        : t.int < 60
+          ? RULES.studyCostByInt.mid
+          : RULES.studyCostByInt.high;
     r.ctx.city.gold -= cost;
     const gain = t.int >= 70 ? randInt(s, 5, 10) : randInt(s, 5, 12);
     t.int = clamp(t.int + gain, 0, 100);
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'study', text: `${t.key} 智 +${gain}` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'study',
+      text: `${t.key} 智 +${gain}`,
+    });
   },
 };
 
@@ -735,7 +961,13 @@ const healHandler: Handler<Extract<Command, { type: 'heal' }>> = {
     r.ctx.city.gold -= RULES.healCost;
     t.wounded = false;
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'heal', text: t.key });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'heal',
+      text: t.key,
+    });
   },
 };
 
@@ -743,21 +975,48 @@ const buyWeaponHandler: Handler<Extract<Command, { type: 'buyWeapon' }>> = {
   validate(s, c) {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return r;
-    if (!r.ctx.city.facilities.weaponShop) return { ok: false, reason: 'No weapon shop in this city' };
+    if (!r.ctx.city.facilities.weaponShop)
+      return { ok: false, reason: 'No weapon shop in this city' };
     const t = targetInCity(s, r.ctx.city, c.targetId);
     if (!t) return { ok: false, reason: 'Invalid target' };
+    const item = itemById(c.itemId);
+    if (!item) return { ok: false, reason: 'Invalid item' };
+    // 武库等级限制可购装备档次（原版各城武库不同）[V]
+    if ((item.atk ?? item.def ?? 0) > weaponTierMax(r.ctx.city.facilities.weaponTier)) {
+      return { ok: false, reason: 'Item not sold here' };
+    }
+    if (r.ctx.city.gold < item.price) return { ok: false, reason: 'Insufficient gold' };
     return { ok: true };
   },
   forecast(s, c) {
     const t = s.generals[c.targetId];
-    if (!t) return invalid();
-    return { summary: `购买装备`, odds: 1, deltas: {}, why: [`武将 ${t.key}`], cost: 1 };
+    const item = itemById(c.itemId);
+    if (!t || !item) return invalid();
+    return {
+      summary: `购买 ${item.key}（${item.kind === 'weapon' ? `攻+${item.atk}` : `防+${item.def}`}）`,
+      odds: 1,
+      deltas: { gold: -item.price },
+      why: [`武将 ${t.key}`, `价格 ${item.price} 金`],
+      cost: 1,
+    };
   },
   execute(s, c, ev) {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return;
+    const item = itemById(c.itemId);
+    if (!item) return;
+    r.ctx.city.gold -= item.price;
+    const t = s.generals[c.targetId]!;
+    if (item.kind === 'weapon') t.weaponId = item.id;
+    else t.armorId = item.id;
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'equip', text: `${c.itemId}` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'equip',
+      text: `${item.key}`,
+    });
   },
 };
 
@@ -772,7 +1031,13 @@ const sellTreasureHandler: Handler<Extract<Command, { type: 'sellTreasure' }>> =
     return { ok: true };
   },
   forecast(s, c) {
-    return { summary: `卖宝 +${c.amount * RULES.treasureGoldRate} 金`, odds: 1, deltas: { gold: c.amount * RULES.treasureGoldRate, treasure: -c.amount }, why: ['1宝 = 100金'], cost: 1 };
+    return {
+      summary: `卖宝 +${c.amount * RULES.treasureGoldRate} 金`,
+      odds: 1,
+      deltas: { gold: c.amount * RULES.treasureGoldRate, treasure: -c.amount },
+      why: ['1宝 = 100金'],
+      cost: 1,
+    };
   },
   execute(s, c, ev) {
     const r = getCtx(s, c.cityId, c.generalId);
@@ -781,7 +1046,13 @@ const sellTreasureHandler: Handler<Extract<Command, { type: 'sellTreasure' }>> =
     r.ctx.city.treasure -= c.amount;
     r.ctx.city.gold = clamp(r.ctx.city.gold + gain, 0, RULES.maxGold);
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'sell_treasure', text: `+${gain} 金` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'sell_treasure',
+      text: `+${gain} 金`,
+    });
   },
 };
 
@@ -790,7 +1061,8 @@ const buyRiceHandler: Handler<Extract<Command, { type: 'buyRice' }>> = {
     const r = getCtx(s, c.cityId, c.generalId);
     if (!r.ok) return r;
     if (!r.ctx.city.facilities.shop) return { ok: false, reason: 'No shop in this city' };
-    if (!Number.isSafeInteger(c.rice) || c.rice <= 0) return { ok: false, reason: 'Invalid amount' };
+    if (!Number.isSafeInteger(c.rice) || c.rice <= 0)
+      return { ok: false, reason: 'Invalid amount' };
     const cost = Math.ceil(c.rice / 2);
     if (r.ctx.city.gold < cost) return { ok: false, reason: 'Insufficient gold' };
     if (r.ctx.city.rice + c.rice > RULES.maxRice) return { ok: false, reason: 'Granary full' };
@@ -798,7 +1070,13 @@ const buyRiceHandler: Handler<Extract<Command, { type: 'buyRice' }>> = {
   },
   forecast(s, c) {
     const cost = Math.ceil(c.rice / 2);
-    return { summary: `买米 +${c.rice}（金 -${cost}）`, odds: 1, deltas: { rice: c.rice, gold: -cost }, why: ['2金 = 1米'], cost: 1 };
+    return {
+      summary: `买米 +${c.rice}（金 -${cost}）`,
+      odds: 1,
+      deltas: { rice: c.rice, gold: -cost },
+      why: ['2金 = 1米'],
+      cost: 1,
+    };
   },
   execute(s, c, ev) {
     const r = getCtx(s, c.cityId, c.generalId);
@@ -807,7 +1085,13 @@ const buyRiceHandler: Handler<Extract<Command, { type: 'buyRice' }>> = {
     r.ctx.city.gold -= cost;
     r.ctx.city.rice = clamp(r.ctx.city.rice + c.rice, 0, RULES.maxRice);
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'buy_rice', text: `+${c.rice}` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'buy_rice',
+      text: `+${c.rice}`,
+    });
   },
 };
 
@@ -823,7 +1107,13 @@ const sellRiceHandler: Handler<Extract<Command, { type: 'sellRice' }>> = {
   },
   forecast(s, c) {
     const gain = Math.floor(c.rice / 2);
-    return { summary: `卖米 +${gain} 金`, odds: 1, deltas: { gold: gain, rice: -c.rice }, why: ['2米 = 1金'], cost: 1 };
+    return {
+      summary: `卖米 +${gain} 金`,
+      odds: 1,
+      deltas: { gold: gain, rice: -c.rice },
+      why: ['2米 = 1金'],
+      cost: 1,
+    };
   },
   execute(s, c, ev) {
     const r = getCtx(s, c.cityId, c.generalId);
@@ -832,7 +1122,13 @@ const sellRiceHandler: Handler<Extract<Command, { type: 'sellRice' }>> = {
     r.ctx.city.rice -= c.rice;
     r.ctx.city.gold = clamp(r.ctx.city.gold + gain, 0, RULES.maxGold);
     spend(s, r.ctx, c);
-    ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'sell_rice', text: `+${gain} 金` });
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'sell_rice',
+      text: `+${gain} 金`,
+    });
   },
 };
 
@@ -854,9 +1150,21 @@ const captiveHandler: Handler<Extract<Command, { type: 'captiveAction' }>> = {
     if (!g || !t) return invalid();
     if (c.action === 'recruit') {
       const odds = clamp(0.2 + (g.virtue - t.loyalty) / 150, 0.05, 0.9);
-      return { summary: `招降：${Math.round(odds * 100)}%`, odds, deltas: {}, why: [`德行 ${g.virtue}`, `忠诚 ${t.loyalty}`], cost: 0 };
+      return {
+        summary: `招降：${Math.round(odds * 100)}%`,
+        odds,
+        deltas: {},
+        why: [`德行 ${g.virtue}`, `忠诚 ${t.loyalty}`],
+        cost: 0,
+      };
     }
-    return { summary: c.action === 'release' ? '释放（+德望）' : '处斩（永绝后患）', odds: 1, deltas: {}, why: [], cost: 0 };
+    return {
+      summary: c.action === 'release' ? '释放（+德望）' : '处斩（永绝后患）',
+      odds: 1,
+      deltas: {},
+      why: [],
+      cost: 0,
+    };
   },
   execute(s, c, ev) {
     const r = getCtx(s, c.cityId, c.generalId, false);
@@ -869,18 +1177,42 @@ const captiveHandler: Handler<Extract<Command, { type: 'captiveAction' }>> = {
         t.factionId = r.ctx.faction.id;
         t.loyalty = 55;
       } else {
-        ev.push({ type: 'recruit', cityId: c.cityId, generalId: c.generalId, targetId: t.id, success: false });
+        ev.push({
+          type: 'recruit',
+          cityId: c.cityId,
+          generalId: c.generalId,
+          targetId: t.id,
+          success: false,
+        });
         return;
       }
-      ev.push({ type: 'recruit', cityId: c.cityId, generalId: c.generalId, targetId: t.id, success: true });
+      ev.push({
+        type: 'recruit',
+        cityId: c.cityId,
+        generalId: c.generalId,
+        targetId: t.id,
+        success: true,
+      });
     } else if (c.action === 'release') {
       t.status = 'free';
       delete t.factionId;
-      ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'release', text: t.key });
+      ev.push({
+        type: 'taskDone',
+        cityId: c.cityId,
+        generalId: c.generalId,
+        kind: 'release',
+        text: t.key,
+      });
     } else {
       t.status = 'dead';
       delete t.factionId;
-      ev.push({ type: 'taskDone', cityId: c.cityId, generalId: c.generalId, kind: 'execute', text: t.key });
+      ev.push({
+        type: 'taskDone',
+        cityId: c.cityId,
+        generalId: c.generalId,
+        kind: 'execute',
+        text: t.key,
+      });
     }
   },
 };
@@ -894,17 +1226,26 @@ const marchHandler: Handler<Extract<Command, { type: 'march' }>> = {
     if (c.toId === c.fromId) return { ok: false, reason: 'Cannot march to same city' };
     const dest = s.cities[c.toId];
     if (!dest) return { ok: false, reason: 'Invalid destination city' };
-    if (!findEdge(c.fromId, c.toId)) return { ok: false, reason: 'Cities are not connected by road' };
-    if (dest.ownerId === r.ctx.city.ownerId) return { ok: false, reason: 'Destination already yours' };
+    if (!findEdge(c.fromId, c.toId))
+      return { ok: false, reason: 'Cities are not connected by road' };
+    if (dest.ownerId === r.ctx.city.ownerId)
+      return { ok: false, reason: 'Destination already yours' };
     if (r.ctx.faction.alliances[dest.ownerId ?? -1]?.monthsLeft ?? 0 > 0) {
       return { ok: false, reason: 'Cannot attack an ally' };
     }
-    if (new Set(c.generalIds).size !== c.generalIds.length) return { ok: false, reason: 'Duplicate commander' };
+    if (new Set(c.generalIds).size !== c.generalIds.length)
+      return { ok: false, reason: 'Duplicate commander' };
     if (c.generalIds.length === 0) return { ok: false, reason: 'Select at least 1 general' };
-    if (c.generalIds.length > RULES.maxUnitsPerSide) return { ok: false, reason: 'Max 10 generals per battle' };
+    if (c.generalIds.length > RULES.maxUnitsPerSide)
+      return { ok: false, reason: 'Max 10 generals per battle' };
     for (const gid of c.generalIds) {
       const g = s.generals[gid];
-      if (!g || g.status !== 'active' || g.factionId !== r.ctx.faction.id || g.location.cityId !== c.fromId) {
+      if (
+        !g ||
+        g.status !== 'active' ||
+        g.factionId !== r.ctx.faction.id ||
+        g.location.cityId !== c.fromId
+      ) {
         return { ok: false, reason: 'Invalid general' };
       }
       if (g.usedThisMonth) return { ok: false, reason: 'General already acted this month' };
@@ -926,14 +1267,19 @@ const marchHandler: Handler<Extract<Command, { type: 'march' }>> = {
     const troops = gens.reduce((a, g) => a + g.troops, 0);
     const defGens = cityGenerals(s, dest.id);
     const defTroops = defGens.reduce((a, g) => a + g.troops, 0);
-    const power = troops * (1 + (gens.reduce((a, g) => a + Math.max(g.war, g.int), 0) / gens.length / 200));
+    const power =
+      troops * (1 + gens.reduce((a, g) => a + Math.max(g.war, g.int), 0) / gens.length / 200);
     const defPower = defTroops * (1.25 + dest.order / 200);
     const odds = clamp(power / (power + defPower + 1), 0.02, 0.98);
     return {
       summary: `出征 ${dest.key}：${Math.round(odds * 100)}%`,
       odds,
       deltas: { rice: -c.rice, gold: -c.gold },
-      why: [`我军 ${troops} 兵 ${gens.length} 将`, `敌军 ${defTroops} 兵 ${defGens.length} 将`, `城防 统治度 ${dest.order}`],
+      why: [
+        `我军 ${troops} 兵 ${gens.length} 将`,
+        `敌军 ${defTroops} 兵 ${defGens.length} 将`,
+        `城防 统治度 ${dest.order}`,
+      ],
       cost: 1,
     };
   },
@@ -945,7 +1291,8 @@ const marchHandler: Handler<Extract<Command, { type: 'march' }>> = {
     for (const gid of c.generalIds) {
       s.generals[gid]!.usedThisMonth = true;
     }
-    if (consumesBook(c)) r.ctx.faction.commandBooksLeft = Math.max(0, r.ctx.faction.commandBooksLeft - 1);
+    if (consumesBook(c))
+      r.ctx.faction.commandBooksLeft = Math.max(0, r.ctx.faction.commandBooksLeft - 1);
     ev.push({ type: 'march', fromCityId: c.fromId, toCityId: c.toId, factionId: r.ctx.faction.id });
   },
 };

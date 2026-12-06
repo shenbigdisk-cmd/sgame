@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialState, START_SCENARIO } from '@content/load';
+import { createInitialState, loadStaticContent, START_SCENARIO } from '@content/load';
 import { dispatch, forecastCommand, consumesBook } from '@core/commands';
 import type { Command } from '@core/commands';
 import { cityGenerals, factionCities, factionGenerals } from '@core/selectors';
@@ -20,7 +20,12 @@ describe('命令校验', () => {
     const { s, pf, city, gens } = setup();
     pf.commandBooksLeft = 0;
     const g = gens[0]!;
-    const develop = dispatch(s, { type: 'develop', cityId: city.id, generalId: g.id, kind: 'land' });
+    const develop = dispatch(s, {
+      type: 'develop',
+      cityId: city.id,
+      generalId: g.id,
+      kind: 'land',
+    });
     expect(develop.result).toEqual({ ok: false, reason: 'No command books left' });
 
     const appoint = dispatch(s, {
@@ -31,7 +36,9 @@ describe('命令校验', () => {
     });
     expect(appoint.result.ok).toBe(true);
     expect(consumesBook({ type: 'endTurn' })).toBe(false);
-    expect(consumesBook({ type: 'develop', cityId: city.id, generalId: g.id, kind: 'land' })).toBe(true);
+    expect(consumesBook({ type: 'develop', cityId: city.id, generalId: g.id, kind: 'land' })).toBe(
+      true,
+    );
   });
 
   it('同月不能重复行动，月初会重置', () => {
@@ -62,8 +69,12 @@ describe('命令校验', () => {
       expect(copy.cities[city.id]!.gold).toBe(city.gold);
     }
     // 非法城/将 ID
-    expect(dispatch(s, { type: 'search', cityId: 99 as CityId, generalId: g.id }).result.ok).toBe(false);
-    expect(dispatch(s, { type: 'search', cityId: city.id, generalId: 999 as GeneralId }).result.ok).toBe(false);
+    expect(dispatch(s, { type: 'search', cityId: 99 as CityId, generalId: g.id }).result.ok).toBe(
+      false,
+    );
+    expect(
+      dispatch(s, { type: 'search', cityId: city.id, generalId: 999 as GeneralId }).result.ok,
+    ).toBe(false);
     // 合法指令会正常改变
     const before = city.land;
     const ok = dispatch(s, { type: 'develop', cityId: city.id, generalId: g.id, kind: 'land' });
@@ -110,5 +121,54 @@ describe('命令校验', () => {
     });
     expect(r2.result.ok).toBe(false);
     expect(factionGenerals(s, 1 as FactionId).length).toBeGreaterThan(0);
+  });
+});
+
+describe('买装备真正生效', () => {
+  it('扣金、装上武器并写入战报', async () => {
+    const s = createInitialState(START_SCENARIO, 7001, 0 as never, 1);
+    const pf = s.factions.find((f) => f.isPlayer)!;
+    const city = s.cities[pf.capitalId]!;
+    city.facilities.weaponShop = true;
+    city.facilities.weaponTier = 2;
+    city.gold = 5000;
+    const items = loadStaticContent().items;
+    const sword = items.find((i) => i.key === 'dazhan' || i.key === 'dajian')!;
+    const buyer = cityGenerals(s, city.id)[0]!;
+    const target = cityGenerals(s, city.id)[1] ?? buyer;
+    const goldBefore = city.gold;
+    const { result, events } = dispatch(s, {
+      type: 'buyWeapon',
+      cityId: city.id,
+      generalId: buyer.id,
+      targetId: target.id,
+      itemId: sword.id,
+    });
+    expect(result.ok).toBe(true);
+    expect(city.gold).toBe(goldBefore - sword.price);
+    const updated = s.generals[target.id]!;
+    expect(sword.kind === 'weapon' ? updated.weaponId : updated.armorId).toBe(sword.id);
+    expect(events.some((e) => e.type === 'taskDone' && e.kind === 'equip')).toBe(true);
+  });
+
+  it('买不起时拒绝并不改状态', async () => {
+    const s = createInitialState(START_SCENARIO, 7002, 0 as never, 1);
+    const pf = s.factions.find((f) => f.isPlayer)!;
+    const city = s.cities[pf.capitalId]!;
+    city.facilities.weaponShop = true;
+    city.facilities.weaponTier = 2;
+    city.gold = 0;
+    const items = loadStaticContent().items;
+    const item = items.find((i) => i.price > 100 && i.price < 999)!;
+    const buyer = cityGenerals(s, city.id)[0]!;
+    const { result } = dispatch(s, {
+      type: 'buyWeapon',
+      cityId: city.id,
+      generalId: buyer.id,
+      targetId: buyer.id,
+      itemId: item.id,
+    });
+    expect(result.ok).toBe(false);
+    expect(city.gold).toBe(0);
   });
 });
