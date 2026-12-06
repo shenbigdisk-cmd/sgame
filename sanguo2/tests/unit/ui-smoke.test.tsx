@@ -374,3 +374,18 @@ it('军师会提示缺米、金积压与敌军压境', async () => {
   expect(text).toContain('金积压');
   showAdvisor.value = false;
 });
+
+it('载入自动存档后继续上次进度', async () => {
+  const { saveToSlot } = await import('@client/save');
+  startNewGame(0 as FactionId, 566);
+  const saved = structuredClone(game.value);
+  saved.date.year = 193;
+  saved.date.month = 5;
+  await saveToSlot('autosave', saved);
+  startNewGame(0 as FactionId, 567);
+  const { tryLoadAutosave } = await import('@ui/App');
+  const ok = await tryLoadAutosave();
+  expect(ok).toBe(true);
+  expect(game.value.date.year).toBe(193);
+  expect(game.value.date.month).toBe(5);
+});

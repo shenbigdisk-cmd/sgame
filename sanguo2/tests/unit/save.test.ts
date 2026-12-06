@@ -59,3 +59,16 @@ describe('存档', () => {
     expect(() => importSaveString('not json')).toThrow();
   });
 });
+
+it('自动存档可被读取并继续进度（日期一致）', async () => {
+  const { saveToSlot, loadFromSlot } = await import('@client/save');
+  const { createInitialState, START_SCENARIO } = await import('@content/load');
+  const s = createInitialState(START_SCENARIO, 8801);
+  s.date.year = 195;
+  s.date.month = 7;
+  await saveToSlot('autosave', s);
+  const back = await loadFromSlot('autosave');
+  expect(back).not.toBeNull();
+  expect(back!.date.year).toBe(195);
+  expect(back!.date.month).toBe(7);
+});

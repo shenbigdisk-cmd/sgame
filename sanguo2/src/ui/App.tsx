@@ -68,6 +68,25 @@ const paramA = signal(100);
 const paramB = signal(100);
 const marchPicks = signal<GeneralId[]>([]);
 const showSaves = signal<SaveSummary[]>([]);
+/** 页面载入时尝试读取自动存档，成功则继续上次进度 */
+export const autosaveLoaded = signal(false);
+let autosaveTried = false;
+export async function tryLoadAutosave(): Promise<boolean> {
+  if (autosaveTried) return autosaveLoaded.value;
+  autosaveTried = true;
+  try {
+    const loaded = await loadFromSlot('autosave');
+    if (loaded && loaded.date && loaded.generals?.length) {
+      applyLoadedState(loaded);
+      autosaveLoaded.value = true;
+      showToast(`继续上次进度：${loaded.date.year}年${loaded.date.month}月`, 'info');
+      return true;
+    }
+  } catch {
+    /* 自动存档损坏时静默跳过 */
+  }
+  return false;
+}
 const allianceTarget = signal<FactionId | null>(null);
 const captiveAction = signal<'recruit' | 'release' | 'execute'>('recruit');
 

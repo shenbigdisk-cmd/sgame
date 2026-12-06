@@ -1,10 +1,17 @@
 import { render } from 'preact';
 import { effect } from '@preact/signals';
-import { game, lastEvents, localeSignal, selectedCityId, showRoads, staticContent } from '@client/store';
+import {
+  game,
+  lastEvents,
+  localeSignal,
+  selectedCityId,
+  showRoads,
+  staticContent,
+} from '@client/store';
 import { createPixiApp } from '@render/app';
 import { Camera } from '@render/camera';
 import { MapView } from '@render/map/MapView';
-import { App } from '@ui/App';
+import { App, tryLoadAutosave } from '@ui/App';
 import '@ui/styles/app.css';
 
 async function bootstrap(): Promise<void> {
@@ -16,6 +23,8 @@ async function bootstrap(): Promise<void> {
   const uiHost = document.createElement('div');
   root.replaceChildren(pixiHost, uiHost);
   render(<App />, uiHost);
+  // 有自动存档时继续上次进度（失败则保持新开局）
+  void tryLoadAutosave();
 
   const app = await createPixiApp(pixiHost);
   let camera: Camera | null = null;
@@ -49,9 +58,17 @@ async function bootstrap(): Promise<void> {
       if (ev.type === 'taskDone') {
         mapView.spawnCityFx(ev.cityId, ev.text, 0x8be9fd);
       } else if (ev.type === 'economy') {
-        mapView.spawnCityFx(ev.cityId, ev.kind === 'gold' ? `+金${ev.gold}` : `+米${ev.rice}`, 0xf5d76e);
+        mapView.spawnCityFx(
+          ev.cityId,
+          ev.kind === 'gold' ? `+金${ev.gold}` : `+米${ev.rice}`,
+          0xf5d76e,
+        );
       } else if (ev.type === 'disaster') {
-        mapView.spawnCityFx(ev.cityId, ev.kind === 'flood' ? '水灾' : ev.kind === 'drought' ? '旱灾' : '民变', 0xff6b6b);
+        mapView.spawnCityFx(
+          ev.cityId,
+          ev.kind === 'flood' ? '水灾' : ev.kind === 'drought' ? '旱灾' : '民变',
+          0xff6b6b,
+        );
       } else if (ev.type === 'cityCaptured') {
         mapView.spawnCityFx(ev.cityId, '陷落!', 0xffd166);
       } else if (ev.type === 'search' && ev.found === 'general') {
