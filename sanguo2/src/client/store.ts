@@ -13,8 +13,15 @@ import {
   type StratagemId,
   type TacticId,
 } from '@core/battle/field';
-import { applyDuelToGenerals, autoResolveDuel, initDuel, stepDuel } from '@core/battle/duel';
-import { dispatch, type Command, type Forecast, forecastCommand, type Result } from '@core/commands';
+import { autoResolveDuel, initDuel, resolveDuel, stepDuel } from '@core/battle/duel';
+import type { DuelResolution } from '@core/battle/duel';
+import {
+  dispatch,
+  type Command,
+  type Forecast,
+  forecastCommand,
+  type Result,
+} from '@core/commands';
 import type { GameEvent } from '@core/events';
 import type { Hex } from '@core/hex';
 import { runPlayerEndTurn, resumeEndTurn } from '@core/turn/pipeline';
@@ -60,7 +67,6 @@ export function toggleSfx(): void {
   setSfxEnabled(sfxOn.value);
   if (sfxOn.value) playSfx('click');
 }
-
 
 export function closeGeneralDetail(): void {
   selectedDetailId.value = null;
@@ -178,7 +184,9 @@ function summarize(ev: GameEvent, s: GameState): string {
       return '搜索无所获';
     }
     case 'recruit':
-      return ev.success ? `${nameOfGeneral(ev.targetId)} 归顺` : `${nameOfGeneral(ev.targetId)} 拒绝`;
+      return ev.success
+        ? `${nameOfGeneral(ev.targetId)} 归顺`
+        : `${nameOfGeneral(ev.targetId)} 拒绝`;
     case 'defect':
       return `${nameOfGeneral(ev.generalId)} 倒戈`;
     case 'march':
@@ -186,7 +194,9 @@ function summarize(ev: GameEvent, s: GameState): string {
     case 'cityCaptured':
       return `${nameOfCity(ev.cityId)} 被攻占！`;
     case 'economy':
-      return ev.kind === 'gold' ? `${nameOfCity(ev.cityId)} 收金 ${ev.gold}` : `${nameOfCity(ev.cityId)} 收米 ${ev.rice}`;
+      return ev.kind === 'gold'
+        ? `${nameOfCity(ev.cityId)} 收金 ${ev.gold}`
+        : `${nameOfCity(ev.cityId)} 收米 ${ev.rice}`;
     case 'disaster':
       return `${nameOfCity(ev.cityId)} ${ev.kind === 'flood' ? '水灾' : ev.kind === 'drought' ? '旱灾' : '民变'}！`;
     case 'appeared':
@@ -209,7 +219,12 @@ function summarize(ev: GameEvent, s: GameState): string {
 export function enterBattleFromFlag(s: GameState): void {
   const raw = s.flags.pendingAiMarch;
   if (typeof raw !== 'string') return;
-  const order = JSON.parse(raw) as { from: number; to: number; factionId: number; generalIds: number[] };
+  const order = JSON.parse(raw) as {
+    from: number;
+    to: number;
+    factionId: number;
+    generalIds: number[];
+  };
   delete s.flags.pendingAiMarch;
   startBattle(s, order.to, order.from, order.factionId, order.generalIds, 5000);
 }
@@ -259,12 +274,8 @@ function startBattle(
   );
   // 玩家可指挥的一方
   const pf = s.factions.find((f) => f.isPlayer);
-  const playerSide: 'attacker' | 'defender' =
-    pf && factionId === pf.id ? 'attacker' : 'defender';
-  battle.log = [
-    `${cityDef ? localName(cityDef.name) : cityId} 之战：第 1 日`,
-    ...battle.log,
-  ];
+  const playerSide: 'attacker' | 'defender' = pf && factionId === pf.id ? 'attacker' : 'defender';
+  battle.log = [`${cityDef ? localName(cityDef.name) : cityId} 之战：第 1 日`, ...battle.log];
   playSfx('march');
   s.phase = 'battle';
   activeBattle.value = battle;
@@ -453,9 +464,7 @@ function finishBattle(s: GameState, b: FieldBattle): void {
   s.phase = 'orders';
   playSfx(summary.attackerWon ? 'capture' : 'defeat');
   showToast(
-    summary.attackerWon
-      ? `${nameOfCity(b.cityId)} 陷落！`
-      : `${nameOfCity(b.cityId)} 守住了`,
+    summary.attackerWon ? `${nameOfCity(b.cityId)} 陷落！` : `${nameOfCity(b.cityId)} 守住了`,
     'info',
   );
   // 若是 AI 进攻玩家，通过 resumeEndTurn 继续结算
@@ -487,35 +496,36 @@ export function startDuelInBattle(
   game.value = s;
 }
 
+/** 单挑结果落到战场与势力身上：败者部队溃散，战果写进战报与提示 */
+function settleDuel(s: GameState, d: DuelState): DuelResolution | null {
+  const b = activeBattle.value;
+  const res = resolveDuel(s, d, b?.cityId);
+  if (!res) return null;
+  if (b) {
+    const nb = structuredClone(b);
+    const lu = nb.units.find((u) => u.generalId === res.loserId);
+    if (lu) {
+      lu.troops = 0;
+      lu.hp = 0;
+    }
+    activeBattle.value = nb;
+  }
+  const ev: GameEvent[] = [
+    { type: 'duel', winnerId: res.winnerId, loserId: res.loserId, result: res.result },
+  ];
+  pushChronicle(ev, s);
+  showToast(res.text, 'info');
+  playSfx(res.result === 'kill' ? 'defeat' : 'hit');
+  return res;
+}
+
 export function duelMove(move: DuelMove): void {
   const holder = activeDuel.value;
   if (!holder || holder.state.winner) return;
   const s = structuredClone(game.value);
   const d = structuredClone(holder.state);
-  const side = playerBattleSide.value;
-  stepDuel(s, d, move, staticContent.items, side);
-  if (d.winner) {
-    applyDuelToGenerals(s, d);
-    const loserId = d.winner === 'attacker' ? d.defenderId : d.attackerId;
-    const winnerId = d.winner === 'attacker' ? d.attackerId : d.defenderId;
-    const loser = s.generals[loserId]!;
-    if (loser.hp <= 0) {
-      loser.status = 'dead';
-      showToast(`${nameOfGeneral(loserId)} 阵亡！`, 'info');
-    }
-    // 单挑失败方部队溃散
-    const b = activeBattle.value;
-    if (b) {
-      const nb = structuredClone(b);
-      const loserUnit = nb.units.find((u) => u.generalId === loserId);
-      if (loserUnit) {
-        loserUnit.troops = 0;
-        loserUnit.hp = 0;
-      }
-      activeBattle.value = nb;
-    }
-    showToast(`${nameOfGeneral(winnerId)} 单挑获胜！`, 'info');
-  }
+  stepDuel(s, d, move, staticContent.items, playerBattleSide.value);
+  if (d.winner) settleDuel(s, d);
   game.value = s;
   activeDuel.value = { state: d, returnToBattle: holder.returnToBattle };
 }
@@ -526,20 +536,7 @@ export function duelAuto(): void {
   const s = structuredClone(game.value);
   const d = structuredClone(holder.state);
   autoResolveDuel(s, d, staticContent.items, playerBattleSide.value);
-  applyDuelToGenerals(s, d);
-  if (d.winner) {
-    const loserId = d.winner === 'attacker' ? d.defenderId : d.attackerId;
-    const b = activeBattle.value;
-    if (b) {
-      const nb = structuredClone(b);
-      const lu = nb.units.find((u) => u.generalId === loserId);
-      if (lu) {
-        lu.troops = 0;
-        lu.hp = 0;
-      }
-      activeBattle.value = nb;
-    }
-  }
+  if (d.winner) settleDuel(s, d);
   game.value = s;
   activeDuel.value = { state: d, returnToBattle: holder.returnToBattle };
 }

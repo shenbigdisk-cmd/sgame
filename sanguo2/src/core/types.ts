@@ -161,6 +161,8 @@ export interface DuelState {
   log: string[];
   /** 单挑结果对战场的影响与后续处置 */
   surrender?: GeneralId;
+  /** 主动撤退的一方（判负但不致残） */
+  retreated?: 'attacker' | 'defender';
 }
 
 export type TurnPhase = 'orders' | 'battle' | 'over';

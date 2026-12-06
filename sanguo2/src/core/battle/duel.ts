@@ -1,7 +1,7 @@
 import { RULES, WEAPON_HIT, clamp } from '../rules';
 import { nextRandom, rngInt } from '../rng';
-import { generalLevel, generalWar } from '../selectors';
-import type { DuelMove, DuelState, GameState, General, GeneralId } from '../types';
+import { factionCities, generalLevel, generalWar } from '../selectors';
+import type { CityId, DuelMove, DuelState, GameState, General, GeneralId } from '../types';
 import type { ItemDef } from '@content/schemas';
 
 /**
@@ -23,11 +23,7 @@ function itemOf(items: ItemDef[], id: number | undefined): ItemDef | undefined {
   return id === undefined ? undefined : items[id];
 }
 
-export function initDuel(
-  s: GameState,
-  attackerId: GeneralId,
-  defenderId: GeneralId,
-): DuelState {
+export function initDuel(s: GameState, attackerId: GeneralId, defenderId: GeneralId): DuelState {
   const a = s.generals[attackerId]!;
   const d = s.generals[defenderId]!;
   return {
@@ -72,6 +68,29 @@ export function duelHitChance({ attacker, defender, move, items }: DuelHitInput)
   return clamp(base + 0.06 + heavy, 0.2, 0.92);
 }
 
+/**
+ * 单挑胜者如何处置败将 [推定]：
+ * - 武艺差距大且败将忠诚不高 → 擒获（成为胜方俘虏，可招降）
+ * - 败将忠诚极高 → 死战被斩
+ * - 其余 → 败将脱身（体力归零但逃回本阵）
+ */
+export function duelOutcome(
+  winner: General,
+  loser: General,
+  move: DuelMove,
+  flee = false,
+): 'capture' | 'kill' | 'escape' {
+  if (flee) return 'escape';
+  const gap = generalWar(winner) - generalWar(loser);
+  const captureOdds = clamp(
+    0.35 + gap / 120 - loser.loyalty / 400 + (move === 'tactic' ? 0.15 : 0),
+    0.05,
+    0.9,
+  );
+  if (loser.loyalty >= 95 && captureOdds < 0.5) return 'kill';
+  return captureOdds > 0.45 ? 'capture' : 'escape';
+}
+
 export interface DuelStepResult {
   text: string;
   damageToDefender: number;
@@ -80,7 +99,13 @@ export interface DuelStepResult {
   winner?: 'attacker' | 'defender' | 'draw';
 }
 
-function damageRoll(s: GameState, a: General, d: General, move: DuelMove, items: ItemDef[]): number {
+function damageRoll(
+  s: GameState,
+  a: General,
+  d: General,
+  move: DuelMove,
+  items: ItemDef[],
+): number {
   const war = generalWar(a);
   const ewar = generalWar(d);
   const atk = itemOf(items, a.weaponId)?.atk ?? 0;
@@ -91,7 +116,13 @@ function damageRoll(s: GameState, a: General, d: General, move: DuelMove, items:
   return Math.max(1, Math.round(mitigated));
 }
 
-function aiMoveChoice(s: GameState, ai: General, foe: General, aiHp: number, foeHp: number): DuelMove {
+function aiMoveChoice(
+  s: GameState,
+  ai: General,
+  foe: General,
+  aiHp: number,
+  foeHp: number,
+): DuelMove {
   const war = generalWar(ai);
   const fwar = generalWar(foe);
   const desperate = aiHp < ai.hp * 0.35;
@@ -122,20 +153,44 @@ export function stepDuel(
     else duel.defenderHp = Math.max(0, duel.defenderHp - loss);
     duel.log.unshift(`${player.key} 撤退，体力 -${loss}`);
     duel.winner = playerSide === 'attacker' ? 'defender' : 'attacker';
-    return { text: '撤退', damageToDefender: 0, damageToAttacker: 0, selfDamage: loss, winner: duel.winner };
+    duel.retreated = playerSide;
+    return {
+      text: '撤退',
+      damageToDefender: 0,
+      damageToAttacker: 0,
+      selfDamage: loss,
+      winner: duel.winner,
+    };
   }
 
-  const aiMove = aiMoveChoice(s, ai, player, playerSide === 'attacker' ? duel.defenderHp : duel.attackerHp, playerSide === 'attacker' ? duel.attackerHp : duel.defenderHp);
+  const aiMove = aiMoveChoice(
+    s,
+    ai,
+    player,
+    playerSide === 'attacker' ? duel.defenderHp : duel.attackerHp,
+    playerSide === 'attacker' ? duel.attackerHp : duel.defenderHp,
+  );
 
   if (playerMove === 'tactic') {
     // 停战/劝降：体力越低、智德越高越容易
     const playerHp = playerSide === 'attacker' ? duel.attackerHp : duel.defenderHp;
     const aiHp = playerSide === 'attacker' ? duel.defenderHp : duel.attackerHp;
-    const odds = clamp(0.05 + (ai.hp - aiHp) / ai.hp * 0.6 + (player.int - ai.int) / 400, 0.02, 0.85);
+    const odds = clamp(
+      0.05 + ((ai.hp - aiHp) / ai.hp) * 0.6 + (player.int - ai.int) / 400,
+      0.02,
+      0.85,
+    );
     if (nextRandom(s) < odds) {
       duel.winner = playerSide;
+      duel.surrender = ai.id;
       duel.log.unshift(`${ai.key} 心服，愿降！`);
-      return { text: '劝降成功', damageToDefender: 0, damageToAttacker: 0, selfDamage: 0, winner: duel.winner };
+      return {
+        text: '劝降成功',
+        damageToDefender: 0,
+        damageToAttacker: 0,
+        selfDamage: 0,
+        winner: duel.winner,
+      };
     }
     duel.log.unshift('劝降失败');
     void playerHp;
@@ -146,14 +201,16 @@ export function stepDuel(
   let dmgToPlayer = 0;
   let selfDamage = 0;
 
-  const playerHits = nextRandom(s) < duelHitChance({ attacker: player, defender: ai, move: playerMove, items });
+  const playerHits =
+    nextRandom(s) < duelHitChance({ attacker: player, defender: ai, move: playerMove, items });
   if (playerHits) {
     dmgToAi = damageRoll(s, player, ai, playerMove, items);
   } else if (playerMove === 'reckless') {
     selfDamage = Math.max(1, Math.round(player.hp * 0.08));
   }
 
-  const aiHits = nextRandom(s) < duelHitChance({ attacker: ai, defender: player, move: aiMove, items });
+  const aiHits =
+    nextRandom(s) < duelHitChance({ attacker: ai, defender: player, move: aiMove, items });
   if (aiHits) {
     dmgToPlayer = damageRoll(s, ai, player, aiMove, items);
   } else if (aiMove === 'reckless') {
@@ -172,7 +229,9 @@ export function stepDuel(
   applyPlayer(dmgToPlayer + selfDamage);
 
   const bits: string[] = [];
-  bits.push(`${player.key} ${DUEL_MOVES[playerMove].name}${playerHits ? ` 命中 -${dmgToAi}` : ' 落空'}`);
+  bits.push(
+    `${player.key} ${DUEL_MOVES[playerMove].name}${playerHits ? ` 命中 -${dmgToAi}` : ' 落空'}`,
+  );
   bits.push(`${ai.key} ${DUEL_MOVES[aiMove].name}${aiHits ? ` 命中 -${dmgToPlayer}` : ' 落空'}`);
   if (selfDamage > 0) bits.push(`失手自损 ${selfDamage}`);
   duel.log.unshift(bits.join('；'));
@@ -184,7 +243,11 @@ export function stepDuel(
   else if (duel.attackerHp <= 0) duel.winner = 'defender';
   else if (duel.round > RULES.duelMaxRounds) {
     duel.winner =
-      duel.attackerHp > duel.defenderHp ? 'attacker' : duel.defenderHp > duel.attackerHp ? 'defender' : 'draw';
+      duel.attackerHp > duel.defenderHp
+        ? 'attacker'
+        : duel.defenderHp > duel.attackerHp
+          ? 'defender'
+          : 'draw';
   }
 
   return {
@@ -210,14 +273,91 @@ export function autoResolveDuel(
   return duel;
 }
 
-/** 单挑结束后把体力写回武将 */
-export function applyDuelToGenerals(s: GameState, duel: DuelState): void {
+export interface DuelResolution {
+  winnerId: GeneralId;
+  loserId: GeneralId;
+  result: 'kill' | 'capture' | 'yield' | 'flee';
+  /** 结果说明，可直接写进战报 */
+  text: string;
+}
+
+/** 君主败亡后由同势力德行最高者继位；无将可继则势力消亡 */
+function succeedRuler(s: GameState, dead: General): void {
+  const fid = dead.factionId;
+  if (fid === undefined) return;
+  const faction = s.factions[fid];
+  if (!faction || faction.rulerId !== dead.id) return;
+  const heir = s.generals
+    .filter((g) => g.status === 'active' && g.factionId === fid && g.id !== dead.id)
+    .sort((a, b) => b.virtue - a.virtue)[0];
+  if (heir) {
+    faction.rulerId = heir.id;
+    heir.loyalty = 100;
+    return;
+  }
+  if (factionCities(s, fid).length === 0) faction.alive = false;
+}
+
+/**
+ * 把单挑结果落到武将身上 [推定]：
+ * - 心服（劝降成功）→ 败将归顺胜方
+ * - 主动撤退 / 脱身 → 体力见底但保住性命，留在本军
+ * - 擒获 → 成为胜方俘虏，战后可招降
+ * - 死战 → 阵亡；若是君主则传位
+ */
+export function resolveDuel(
+  s: GameState,
+  duel: DuelState,
+  captiveCityId?: CityId,
+): DuelResolution | null {
+  applyDuelToGenerals(s, duel);
+  if (!duel.winner || duel.winner === 'draw') return null;
+  const winnerId = duel.winner === 'attacker' ? duel.attackerId : duel.defenderId;
+  const loserId = duel.winner === 'attacker' ? duel.defenderId : duel.attackerId;
+  const winner = s.generals[winnerId]!;
+  const loser = s.generals[loserId]!;
+  const loserSide = duel.winner === 'attacker' ? 'defender' : 'attacker';
+
+  if (duel.surrender === loserId) {
+    loser.status = 'active';
+    if (winner.factionId !== undefined) loser.factionId = winner.factionId;
+    loser.loyalty = 55;
+    loser.hp = Math.max(20, loser.hp);
+    loser.usedThisMonth = true;
+    if (winner.location) loser.location = { ...winner.location };
+    return { winnerId, loserId, result: 'yield', text: `${loser.key} 归顺 ${winner.key}` };
+  }
+
+  if (duel.retreated === loserSide) {
+    loser.hp = Math.max(1, loser.hp);
+    return { winnerId, loserId, result: 'flee', text: `${loser.key} 败走，保住性命` };
+  }
+
+  const outcome = duelOutcome(winner, loser, 'attack');
+  if (outcome === 'escape') {
+    loser.hp = Math.max(1, loser.hp);
+    return { winnerId, loserId, result: 'flee', text: `${loser.key} 负伤脱身` };
+  }
+  if (outcome === 'capture') {
+    loser.status = 'captured';
+    loser.hp = Math.max(1, loser.hp);
+    const where = captiveCityId ?? winner.location.cityId;
+    if (where !== undefined) loser.location = { kind: 'city', cityId: where };
+    return { winnerId, loserId, result: 'capture', text: `${loser.key} 被 ${winner.key} 生擒` };
+  }
+  loser.status = 'dead';
+  loser.hp = 0;
+  succeedRuler(s, loser);
+  return { winnerId, loserId, result: 'kill', text: `${loser.key} 阵前殒命` };
+}
+
+/** 单挑结束后把体力写回武将；败者存亡由战果决定，不在此处直接判定 */
+export function applyDuelToGenerals(s: GameState, duel: DuelState, winnerId?: GeneralId): void {
   const a = s.generals[duel.attackerId]!;
   const d = s.generals[duel.defenderId]!;
   a.hp = Math.max(0, Math.min(a.hp, duel.attackerHp));
   d.hp = Math.max(0, Math.min(d.hp, duel.defenderHp));
-  if (a.hp <= 0) a.status = 'dead';
-  if (d.hp <= 0) d.status = 'dead';
+  void winnerId;
   a.wounded = true;
   d.wounded = true;
   void generalLevel;

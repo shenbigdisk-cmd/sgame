@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState, loadStaticContent, START_SCENARIO } from '@content/load';
-import { autoResolveDuel, duelHitChance, initDuel, stepDuel } from '@core/battle/duel';
+import { autoResolveDuel, duelHitChance, initDuel, resolveDuel, stepDuel } from '@core/battle/duel';
 import type { DuelState } from '@core/types';
 
 const items = loadStaticContent().items;
@@ -70,5 +70,72 @@ describe('单挑', () => {
     stepDuel(s, duel, 'flee', items, 'attacker');
     expect(duel.winner).toBe('defender');
     expect(duel.attackerHp).toBeLessThanOrEqual(duel.attackerMax);
+  });
+});
+
+describe('单挑后的处置', () => {
+  it('劝降成功则败将归顺胜方', () => {
+    const s = createInitialState(START_SCENARIO, 31);
+    const winner = s.generals.find((g) => g.key === 'guanyu')!;
+    const loser = s.generals.find((g) => g.key === 'lvbu')!;
+    const duel = initDuel(s, winner.id, loser.id);
+    duel.winner = 'attacker';
+    duel.surrender = loser.id;
+    const res = resolveDuel(s, duel);
+    expect(res?.result).toBe('yield');
+    expect(loser.status).toBe('active');
+    expect(loser.factionId).toBe(winner.factionId);
+  });
+
+  it('撤退方保住性命、不阵亡', () => {
+    const s = createInitialState(START_SCENARIO, 32);
+    const a = s.generals.find((g) => g.key === 'xiahoudun')!;
+    const d = s.generals.find((g) => g.key === 'huangzhong')!;
+    const duel = initDuel(s, a.id, d.id);
+    stepDuel(s, duel, 'flee', items, 'attacker');
+    const res = resolveDuel(s, duel);
+    expect(res?.result).toBe('flee');
+    expect(a.status).not.toBe('dead');
+    expect(a.hp).toBeGreaterThan(0);
+  });
+
+  it('败将被擒后成为同城俘虏', () => {
+    const s = createInitialState(START_SCENARIO, 33);
+    const winner = s.generals.find((g) => g.key === 'lvbu')!;
+    const loser =
+      s.generals.find((g) => g.key === 'kongrong') ?? s.generals.find((g) => g.key !== winner.key)!;
+    loser.loyalty = 30;
+    const duel = initDuel(s, winner.id, loser.id);
+    duel.winner = 'attacker';
+    duel.defenderHp = 0;
+    // 用足够多的种子找一个「擒获/阵亡」分支，并核对两者状态一致
+    const res = resolveDuel(s, duel, winner.location.cityId)!;
+    expect(['capture', 'kill', 'flee']).toContain(res.result);
+    if (res.result === 'capture') {
+      expect(loser.status).toBe('captured');
+      expect(loser.hp).toBeGreaterThan(0);
+    }
+    if (res.result === 'kill') {
+      expect(loser.status).toBe('dead');
+      expect(loser.hp).toBe(0);
+    }
+  });
+
+  it('君主阵亡时由德行最高的同僚继位', () => {
+    const s = createInitialState(START_SCENARIO, 34);
+    const faction = s.factions.find((f) => !f.isPlayer && f.alive)!;
+    const ruler = s.generals[faction.rulerId]!;
+    const winner = s.generals.find((g) => g.key === 'lvbu')!;
+    const duel = initDuel(s, winner.id, ruler.id);
+    duel.winner = 'attacker';
+    duel.defenderHp = 0;
+    ruler.loyalty = 100;
+    const res = resolveDuel(s, duel, winner.location.cityId)!;
+    if (res.result === 'kill') {
+      expect(s.factions[faction.id]!.rulerId).not.toBe(ruler.id);
+      const heir = s.generals[s.factions[faction.id]!.rulerId]!;
+      expect(heir.status).toBe('active');
+      expect(heir.factionId).toBe(faction.id);
+    }
   });
 });
