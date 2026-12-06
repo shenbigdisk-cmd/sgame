@@ -58,6 +58,10 @@ export class MapView {
     return { w: MAP_W, h: MAP_H };
   }
 
+  setRoadsVisible(visible: boolean): void {
+    this.roadLayer.visible = visible;
+  }
+
   private getCastleTexture(color: number, isLarge: boolean): Texture {
     const key = `${color}:${isLarge ? 1 : 0}`;
     let tex = this.castleTextureCache.get(key);

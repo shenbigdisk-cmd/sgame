@@ -21,12 +21,14 @@ import { createInitialState, loadStaticContent } from '@content/load';
 import { localName, setLocale, type Locale } from '@content/i18n';
 import eventsRaw from '../../content/base/events.json';
 import { formatGameEvent } from './formatEvent';
+import { formatCommandText } from './formatCommand';
 import { saveToSlot } from './save';
 
 export type StaticContent = ReturnType<typeof loadStaticContent>;
 export const staticContent = loadStaticContent();
 export const game = signal<GameState>(createInitialState('190-dongzhuo', 19001));
 export const selectedCityId = signal<CityId | null>(2 as CityId);
+export const showRoads = signal(true);
 export const localeSignal = signal<Locale>('zh-Hans');
 export const toastMessage = signal<string | null>(null);
 export const toastKind = signal<'error' | 'info'>('info');
@@ -96,7 +98,7 @@ export function issueCommand(cmd: Command): Result {
   const next = structuredClone(prev);
   const { events, result } = dispatch(next, cmd);
   if (!result.ok) {
-    showToast(result.reason);
+    showToast(formatCommandText(result.reason, localeSignal.value === 'zh-Hans'));
     return result;
   }
 

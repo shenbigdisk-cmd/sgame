@@ -461,3 +461,69 @@ body,
   border-color: #80ed99;
   color: #e8fff0;
 }
+
+.guide-card { width: min(540px, 94vw); padding: 24px; }
+.guide-eyebrow { color: #ffd166; font-size: 11px; letter-spacing: 0.18em; }
+.guide-card h2 { font-size: 26px; margin-top: 6px; }
+.guide-intro { color: #d7c9ac; line-height: 1.8; margin: 16px 0; }
+.guide-steps { border-top: 1px solid #4d6299; }
+.guide-steps p { display: flex; gap: 14px; line-height: 1.7; padding: 10px 0; border-bottom: 1px solid #303d60; font-size: 13px; }
+.guide-steps b { color: #ffd166; }
+.guide-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.chronicle-list { list-style: none; }
+.chronicle-list li { padding: 9px 4px; border-bottom: 1px solid #303d60; font-size: 13px; line-height: 1.5; }
+@media (max-width: 640px) {
+  .top-bar { flex-wrap: wrap; }
+  .top-right { flex-wrap: wrap; }
+  .guide-card { padding: 16px; }
+}
+
+.guide-art {
+  margin: -24px -24px 16px;
+  padding: 24px;
+  min-height: 180px;
+  background-position: center;
+  background-size: cover;
+  border-bottom: 2px solid #b99454;
+  image-rendering: pixelated;
+}
+.guide-art .guide-intro { max-width: 340px; text-shadow: 1px 2px 2px #000; }
+.guide-art h2 { color: #ffe3a0; text-shadow: 2px 3px #26180c; }
+@media (max-width: 640px) { .guide-art { margin: -16px -16px 14px; padding: 16px; min-height: 140px; } }
+
+/* FC-inspired palette: peach message panels, black outlines, and hard pixels. */
+.fc-window {
+  background: #ffc6b5;
+  color: #130c0b;
+  border: 3px solid #130c0b;
+  box-shadow: inset 0 0 0 3px #fff1dc, 3px 3px 0 #130c0b;
+}
+.top-bar, .bottom-bar {
+  background: #ffc6b5;
+  color: #130c0b;
+  border-color: #130c0b;
+  box-shadow: none;
+}
+.ruler-badge, .stat-pill, .general-item, .advisor-item, .stat-grid,
+.fc-icon-btn, .select, .forecast-box {
+  background: #ffdcc9;
+  color: #130c0b;
+  border-color: #130c0b;
+}
+.title-badge, .city-header h2, .generals-section h3, .stat-row,
+.stat-row strong, .g-name, .g-stats, .owner-tag, .forecast-summary,
+.forecast-why, .muted-note { color: #130c0b; }
+.city-header, .orders-section { border-color: #130c0b; }
+.btn, .close-btn { background: #ffdcc9; color: #130c0b; border-color: #130c0b; }
+.btn:hover:not(:disabled), .fc-icon-btn.active {
+  background: #130c0b; color: #fff0d9; border-color: #130c0b;
+}
+.btn-primary { background: #b63520; color: #fff5e6; border-color: #130c0b; }
+.btn-primary:hover:not(:disabled) { background: #722016; }
+.ruler-badge img, .general-item img { border-color: #130c0b; }
+.guide-art { background: #ffc6b5; border-color: #130c0b; min-height: 0; }
+.guide-art h2 { color: #130c0b; text-shadow: none; }
+.guide-art .guide-intro, .guide-eyebrow, .guide-steps b { color: #130c0b; text-shadow: none; }
+.guide-steps, .guide-steps p, .chronicle-list li { border-color: #9a594d; }
+.parameter-control { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+.parameter-control .select, .parameter-control input[type='range'] { width: 58%; min-width: 0; }

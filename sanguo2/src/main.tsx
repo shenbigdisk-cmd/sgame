@@ -5,6 +5,7 @@ import {
   lastEventBatch,
   localeSignal,
   selectedCityId,
+  showRoads,
   staticContent,
 } from '@client/store';
 import { createPixiApp } from '@render/app';
@@ -44,6 +45,10 @@ async function bootstrap(): Promise<void> {
 
   app.ticker.add((ticker) => {
     mapView.updateFx(ticker.deltaMS);
+  });
+
+  effect(() => {
+    mapView.setRoadsVisible(showRoads.value);
   });
 
   effect(() => {

@@ -202,7 +202,7 @@ const conscriptHandler: Handler<Extract<Command, { type: 'conscript' }>> = {
   validate(s, c) {
     const base = validateCityAndGeneral(s, c.cityId, c.generalId);
     if (!base.ok) return base;
-    if (c.amount <= 0) return { ok: false, reason: 'Amount must be positive' };
+    if (!Number.isSafeInteger(c.amount) || c.amount <= 0) return { ok: false, reason: 'Amount must be a positive integer' };
     const maxAllowed = Math.floor(base.city.pop * B.maxConscriptPopFrac);
     if (c.amount > maxAllowed) return { ok: false, reason: 'Exceeds max conscriptable population' };
     const cost = Math.ceil(c.amount * B.recruitGoldPerTroop);
@@ -297,7 +297,10 @@ const rewardHandler: Handler<Extract<Command, { type: 'reward' }>> = {
     if (general.location.kind !== 'city' || general.location.cityId !== c.cityId) {
       return { ok: false, reason: 'General is not in this city' };
     }
-    if (c.gold <= 0 || city.gold < c.gold) return { ok: false, reason: 'Insufficient gold' };
+    if (general.status !== 'employed' || general.factionId !== city.ownerId || city.ownerId === undefined) {
+      return { ok: false, reason: 'General does not belong to city owner' };
+    }
+    if (!Number.isSafeInteger(c.gold) || c.gold <= 0 || city.gold < c.gold) return { ok: false, reason: 'Insufficient gold' };
     return { ok: true };
   },
   forecast(_s, c) {
@@ -453,10 +456,13 @@ const recruitHandler: Handler<Extract<Command, { type: 'recruit' }>> = {
     if (!target || target.status === 'dead' || target.status === 'exiled') {
       return { ok: false, reason: 'Target unavailable' };
     }
+    if (target.status === 'captured' || target.location.kind !== 'city' || s.factions.some((f) => f.alive && f.rulerId === target.id)) {
+      return { ok: false, reason: 'Target unavailable' };
+    }
     if (target.factionId === base.city.ownerId) {
       return { ok: false, reason: 'Target already in your faction' };
     }
-    if (c.gift < 0 || base.city.gold < c.gift) {
+    if (!Number.isSafeInteger(c.gift) || c.gift < 0 || base.city.gold < c.gift) {
       return { ok: false, reason: 'Insufficient gold for gift' };
     }
     return { ok: true };
@@ -577,6 +583,9 @@ const marchHandler: Handler<Extract<Command, { type: 'march' }>> = {
     if (!edge) return { ok: false, reason: 'Cities are not connected by road' };
 
     const deputyIds = c.deputyIds ?? [];
+    if (deputyIds.includes(c.commanderId) || new Set(deputyIds).size !== deputyIds.length) {
+      return { ok: false, reason: 'Duplicate commander or deputy' };
+    }
     const totalGeneralsMoving = 1 + deputyIds.length;
     const cityGens = cityGenerals(s, c.fromId).filter((g) => g.status === 'employed');
     if (cityGens.length - totalGeneralsMoving < 1) {
@@ -587,6 +596,7 @@ const marchHandler: Handler<Extract<Command, { type: 'march' }>> = {
       if (
         !dg ||
         dg.status !== 'employed' ||
+        dg.factionId !== base.city.ownerId ||
         dg.location.kind !== 'city' ||
         dg.location.cityId !== c.fromId ||
         dg.task
@@ -600,11 +610,11 @@ const marchHandler: Handler<Extract<Command, { type: 'march' }>> = {
     const types: TroopType[] = ['spear', 'cav', 'xbow', 'archer', 'siege', 'navy'];
     for (const t of types) {
       const req = c.troops[t] ?? 0;
-      if (req < 0 || req > (base.city.troops[t] ?? 0)) {
+      if (!Number.isSafeInteger(req) || req < 0 || req > (base.city.troops[t] ?? 0)) {
         return { ok: false, reason: `Insufficient ${t} troops` };
       }
     }
-    if (c.supplies < 0 || base.city.food < c.supplies) {
+    if (!Number.isSafeInteger(c.supplies) || c.supplies < 0 || base.city.food < c.supplies) {
       return { ok: false, reason: 'Insufficient food supplies' };
     }
     return { ok: true };

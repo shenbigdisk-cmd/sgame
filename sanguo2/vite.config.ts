@@ -7,6 +7,7 @@ import { fileURLToPath, URL } from 'node:url';
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({
+  server: { allowedHosts: ['.e2b.app'] },
   plugins: [
     preact(),
     VitePWA({
