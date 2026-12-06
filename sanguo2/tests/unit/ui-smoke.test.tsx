@@ -389,3 +389,16 @@ it('载入自动存档后继续上次进度', async () => {
   expect(game.value.date.year).toBe(193);
   expect(game.value.date.month).toBe(5);
 });
+
+it('城池易手后记录 recentCapture，供地图高亮', async () => {
+  startNewGame(0 as FactionId, 568);
+  const { recentCapture } = await import('@client/store');
+  recentCapture.value = null;
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const home = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  const target = game.value.cities.find((c) => c.ownerId !== pf.id && c.ownerId !== undefined)!;
+  void home;
+  const { pushChronicle } = await import('@client/store');
+  pushChronicle([{ type: 'cityCaptured', cityId: target.id, factionId: pf.id }], game.value);
+  expect(recentCapture.value).toBe(target.id);
+});

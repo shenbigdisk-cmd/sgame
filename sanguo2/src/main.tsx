@@ -4,6 +4,7 @@ import {
   game,
   lastEvents,
   localeSignal,
+  recentCapture,
   selectedCityId,
   showRoads,
   staticContent,
@@ -50,7 +51,7 @@ async function bootstrap(): Promise<void> {
 
   effect(() => {
     void localeSignal.value;
-    mapView.sync(game.value, selectedCityId.value);
+    mapView.sync(game.value, selectedCityId.value, recentCapture.value);
   });
 
   effect(() => {

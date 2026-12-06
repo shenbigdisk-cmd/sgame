@@ -52,6 +52,8 @@ export const toastMessage = signal<string | null>(null);
 export const toastKind = signal<'error' | 'info'>('info');
 export const chronicle = signal<GameEvent[]>([]);
 export const lastEvents = signal<GameEvent[]>([]);
+/** 最近一次易手的城池（地图上高亮，玩家易错过 AI 的攻城） */
+export const recentCapture = signal<CityId | null>(null);
 export const activeBattle = signal<FieldBattle | null>(null);
 export const activeDuel = signal<{ state: DuelState; returnToBattle: boolean } | null>(null);
 export const selectedBattleUnitId = signal<number | null>(null);
@@ -131,9 +133,12 @@ export function nameOfGeneral(id: number): string {
   return def ? localName(def.name) : `将${id}`;
 }
 
-function pushChronicle(events: GameEvent[], state: GameState): void {
+/** 把事件写进战报，并记录最近易手的城池（导出便于测试） */
+export function pushChronicle(events: GameEvent[], state: GameState): void {
   chronicle.value = [...events.slice().reverse(), ...chronicle.value].slice(0, 120);
   lastEvents.value = events;
+  const captured = events.find((e) => e.type === 'cityCaptured');
+  if (captured && captured.type === 'cityCaptured') recentCapture.value = captured.cityId;
   void state;
 }
 

@@ -3,11 +3,7 @@ import type { CityId, GameState } from '@core/types';
 import { cityGenerals } from '@core/selectors';
 import type { CityDef, RoadDef } from '@content/schemas';
 import { localName } from '@content/i18n';
-import {
-  createArmyTexture,
-  createCastleTexture,
-  createChinaMapTexture,
-} from './pixelArt';
+import { createArmyTexture, createCastleTexture, createChinaMapTexture } from './pixelArt';
 
 const MAP_W = 1500;
 const MAP_H = 960;
@@ -32,7 +28,12 @@ export class MapView {
   private nodes = new Map<CityId, CityNodeView>();
   private castleTextureCache = new Map<string, Texture>();
   private armyTextureCache = new Map<number, Texture>();
-  private activeFx: Array<{ obj: Container | Graphics; life: number; maxLife: number; isRing?: boolean }> = [];
+  private activeFx: Array<{
+    obj: Container | Graphics;
+    life: number;
+    maxLife: number;
+    isRing?: boolean;
+  }> = [];
 
   constructor(
     private cityDefs: CityDef[],
@@ -99,8 +100,7 @@ export class MapView {
         // Classic dotted tan highway
         this.drawDottedRoad(g, a.pos.x, a.pos.y, b.pos.x, b.pos.y, 0xd9c296, 4);
       } else {
-        const color =
-          r.terrain === 'river' ? 0x9ad1ff : r.terrain === 'pass' ? 0xf2b144 : 0xb38a5e;
+        const color = r.terrain === 'river' ? 0x9ad1ff : r.terrain === 'pass' ? 0xf2b144 : 0xb38a5e;
         this.drawDottedRoad(g, a.pos.x, a.pos.y, b.pos.x, b.pos.y, color, 3);
       }
     }
@@ -186,7 +186,8 @@ export class MapView {
     }
   }
 
-  sync(state: GameState, selectedCityId: CityId | null): void {
+  /** 地图上把「上个月刚易手」的城标个小红点，玩家一眼看到战线变化 */
+  sync(state: GameState, selectedCityId: CityId | null, recentCapture?: CityId | null): void {
     for (const city of state.cities) {
       const node = this.nodes.get(city.id);
       const def = this.cityDefs[city.id];
@@ -208,7 +209,10 @@ export class MapView {
         .stroke({ width: 1.5, color: faction ? color : 0xc8bfa8 });
 
       const troops = cityGenerals(state, city.id).reduce((a, g) => a + g.troops, 0);
-      node.troopText.text = troops > 0 ? `${(troops / 1000).toFixed(1)}k` : '';
+      const isFresh = recentCapture !== undefined && recentCapture === city.id;
+      node.troopText.text =
+        troops > 0 ? `${(troops / 1000).toFixed(1)}k${isFresh ? ' ●' : ''}` : '';
+      node.troopText.style.fill = isFresh ? 0xffd166 : 0xffe48f;
     }
 
     this.selectionRing.clear();
@@ -218,9 +222,7 @@ export class MapView {
         // Blinking-style golden pixel bracket around selected castle
         const x = def.pos.x;
         const y = def.pos.y;
-        this.selectionRing
-          .rect(x - 27, y - 27, 54, 54)
-          .stroke({ width: 2.5, color: 0xffd166 });
+        this.selectionRing.rect(x - 27, y - 27, 54, 54).stroke({ width: 2.5, color: 0xffd166 });
       }
     }
 
