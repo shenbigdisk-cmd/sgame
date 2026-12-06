@@ -1106,7 +1106,40 @@ function AdvisorPanel() {
       if (free.length > 0) tips.push(`${nameCity(c.id)}：有在野武将，宜搜索。`);
       if (gens.some((g) => g.troops < 600 && c.gold > 200))
         tips.push(`${nameCity(c.id)}：部分武将兵不满，可征兵。`);
+      if (c.rice < 300) tips.push(`${nameCity(c.id)}：米不足 ${c.rice}，出征会断粮，宜买米。`);
+      if (c.gold > 2500) tips.push(`${nameCity(c.id)}：金积压 ${c.gold}，可征兵/买装备/输送前线。`);
     }
+    // 敌军压境：邻城有强敌
+    const border = cities.filter((c) =>
+      (getAdjacency()[c.id] ?? []).some((e) => {
+        const n = s.cities[e.to];
+        return (
+          n &&
+          n.ownerId !== undefined &&
+          n.ownerId !== pf.id &&
+          n.ownerId !== undefined &&
+          s.factions[n.ownerId]?.alive
+        );
+      }),
+    );
+    for (const c of border) {
+      const mine = cityGenerals(s, c.id)
+        .filter((g) => g.factionId === pf.id)
+        .reduce((a, g) => a + g.troops, 0);
+      const foes = (getAdjacency()[c.id] ?? [])
+        .map((e) => s.cities[e.to])
+        .filter((n) => n && n.ownerId !== undefined && n.ownerId !== pf.id)
+        .reduce((a, n) => a + cityGenerals(s, n!.id).reduce((x, g) => x + g.troops, 0), 0);
+      if (foes > mine * 1.5 && mine > 0)
+        tips.push(`${nameCity(c.id)}：邻境敌军 ${foes} 倍于守军 ${mine}，宜增援或结盟。`);
+    }
+    if (pf.commandBooksLeft >= 8)
+      tips.push(isZh ? '本月命令书充足，可多线经营或出奇兵。' : 'Plenty of books this month.');
+    const idleGens = s.generals.filter(
+      (g) => g.factionId === pf.id && g.status === 'active' && !g.usedThisMonth,
+    );
+    if (idleGens.length === 0)
+      tips.push(isZh ? '本月武将已全部行动。' : 'All officers have acted.');
     if (tips.length === 0)
       tips.push(isZh ? '内政平稳，可考虑扩张。' : 'All quiet. Consider expanding.');
   }

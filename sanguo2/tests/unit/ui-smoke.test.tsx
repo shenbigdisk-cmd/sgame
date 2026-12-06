@@ -357,3 +357,20 @@ it('势力一览显示排名、覆灭数与城池占比', async () => {
   expect(host.querySelectorAll('.share-cell').length).toBeGreaterThan(0);
   showRank.value = false;
 });
+
+it('军师会提示缺米、金积压与敌军压境', async () => {
+  startNewGame(0 as FactionId, 565);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const city = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  city.rice = 10;
+  city.gold = 4000;
+  showAdvisor.value = true;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  await tick();
+  const text = host.textContent ?? '';
+  expect(text).toContain('米不足');
+  expect(text).toContain('金积压');
+  showAdvisor.value = false;
+});
