@@ -97,7 +97,7 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 | `tests/unit/battle.test.ts`      | 攻城占城、逐日战斗、移动/攻击/战术/计策、守方不会被瞬破、等级成长                                               |
 | `tests/unit/duel.test.ts`        | 三指令命中梯度、重量惩罚、劝降成功率随体力、必定分胜负、撤退判负；劝降归顺 / 撤退保命 / 被擒成俘 / 君主阵亡传位 |
 | `tests/unit/aisupply.test.ts`    | 前线调粮、内地不囤将、36 月内领土易手                                                                           |
-| `tests/unit/fieldai.test.ts`     | 玩家不动时 AI 逼近交战并分胜负、贴身后集火残兵、包围伤害递增、主将溃灭判负                                      |
+| `tests/unit/fieldai.test.ts`     | 玩家不动时 AI 逼近交战并分胜负、集火残兵、包围伤害、主将溃灭、战术持续、强弩射程、兵种×地形、伏兵               |
 | `tests/unit/skills.test.ts`      | 战术值随智力、战术消耗与拒绝、计策按地形/智力解锁、施计战果                                                     |
 | `tests/unit/aiattack.test.tsx`   | 困难难度 AI 主动来犯且玩家为守方；简单难度前 10 月不战                                                          |
 | `tests/unit/sfx.test.ts`         | 音效开关、无声环境降级、音名合法                                                                                |
