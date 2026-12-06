@@ -88,10 +88,10 @@ const FORMATION_SHAPE: Record<Formation, Array<[number, number]>> = {
 };
 
 export const FORMATION_INFO: Record<Formation, { name: string; effect: string }> = {
-  snake: { name: '长蛇阵', effect: '攻城战有利，保护骑兵' },
-  crane: { name: '鹤翼阵', effect: '利于武将行动与爆炎' },
-  arrow: { name: '锋矢阵', effect: '利于斩杀敌兵' },
-  iron: { name: '铁锹阵', effect: '利于擒拿敌将' },
+  snake: { name: '长蛇阵', effect: '攻城 +15%，骑兵减伤 8%' },
+  crane: { name: '鹤翼阵', effect: '利于武将行动（每日 +1 战术值）' },
+  arrow: { name: '锋矢阵', effect: '利于斩杀敌兵（攻击 +12%）' },
+  iron: { name: '铁锹阵', effect: '利于擒拿敌将（守备 +15%）' },
 };
 
 function placeUnits(
@@ -352,6 +352,12 @@ export function attackUnit(
     (x) => x.side !== t.side && x.troops > 0 && x.id !== u.id && hexDist(x, t) === 1,
   ).length;
   const flank = 1 + Math.min(2, surround) * 0.08;
+  // 阵法加成 [V]：锋矢利于斩兵、长蛇攻城有利、铁锹守备更稳
+  const formationAtk =
+    u.formation === 'arrow' ? 1.12 : u.formation === 'snake' && terrain === 'city' ? 1.15 : 1;
+  const formationDef = t.formation === 'iron' ? 1.15 : 1;
+  // 长蛇阵保护骑兵：受到的伤害略减 [推定]
+  const protect = t.formation === 'snake' && t.mix.cav > 0 ? 0.92 : 1;
   const ranged = hexDist(u, t) > 1 ? 0.75 : 1;
   const bow = u.buff.strongBow > 0 ? 1.15 : 1;
   const atk =
@@ -360,9 +366,10 @@ export function attackUnit(
     (1 + u.buff.moraleUp * 0.12) *
     (1 + (u.buff.fireArrow > 0 ? 0.3 : 0)) *
     bow *
+    formationAtk *
     ranged *
     flank;
-  const def = branchPower(t, s, terrain) * defenseBonus * (t.formation === 'iron' ? 1.15 : 1);
+  const def = branchPower(t, s, terrain) * defenseBonus * formationDef * protect;
   const ratio = clamp(atk / (atk + def + 1), 0.08, 0.92);
   const dmg = Math.max(
     10,
@@ -662,6 +669,8 @@ export function endDay(b: FieldBattle, s: GameState, playerSide: 'attacker' | 'd
     u.moved = false;
     u.acted = false;
     if (u.stunned > 0) u.stunned -= 1;
+    // 鹤翼阵利于武将行动：每日回 1 点战术值 [推定]
+    if (u.formation === 'crane' && u.troops > 0) u.tacticPoints = Math.min(30, u.tacticPoints + 1);
     // 战术效果只维持数日：强弩/火矢 2 日、士气向上 3 日 [推定]
     if (u.buff.strongBow > 0) u.buff.strongBow -= 1;
     if (u.buff.fireArrow > 0) u.buff.fireArrow -= 1;
