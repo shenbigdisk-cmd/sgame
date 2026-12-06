@@ -111,6 +111,9 @@ export function BattleView() {
               </span>
               <span>战术值 {sel.tacticPoints}</span>
               <span>{FORMATION_INFO[sel.formation].name}</span>
+              <span class="mix">
+                步{sel.mix.inf} 弓{sel.mix.archer} 骑{sel.mix.cav}
+              </span>
               {sel.stunned > 0 && <span class="warn">受缚 {sel.stunned}</span>}
               {sel.buff.strongBow > 0 && <span class="buff">强弩 {sel.buff.strongBow}</span>}
               {sel.buff.fireArrow > 0 && <span class="buff">火矢 {sel.buff.fireArrow}</span>}

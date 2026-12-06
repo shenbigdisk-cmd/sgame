@@ -109,7 +109,33 @@ describe('战术持续与射程', () => {
     const far = attackUnit(b, s, u!.id, t.id);
     expect(far.damage).toBe(0);
     u!.buff.strongBow = 2;
+    u!.mix = { inf: 5, archer: 4, cav: 1 };
     const shot = attackUnit(b, s, u!.id, t.id);
     expect(shot.damage).toBeGreaterThan(0);
+  });
+});
+
+describe('兵种与地形', () => {
+  it('骑兵在平地强、在山林弱', async () => {
+    const { terrainMixBonus } = await import('@core/battle/field');
+    const cav = { inf: 0, archer: 4, cav: 6 };
+    expect(terrainMixBonus(cav, 'plain')).toBeGreaterThan(terrainMixBonus(cav, 'forest'));
+    expect(terrainMixBonus(cav, 'plain')).toBeGreaterThan(terrainMixBonus(cav, 'hill'));
+    expect(terrainMixBonus(cav, 'water')).toBeLessThan(terrainMixBonus(cav, 'plain'));
+  });
+
+  it('弓兵喜山地、步兵在水网更强', async () => {
+    const { terrainMixBonus } = await import('@core/battle/field');
+    const archer = { inf: 5, archer: 4, cav: 1 };
+    expect(terrainMixBonus(archer, 'hill')).toBeGreaterThan(terrainMixBonus(archer, 'plain'));
+    const inf = { inf: 10, archer: 0, cav: 0 };
+    expect(terrainMixBonus(inf, 'water')).toBeGreaterThan(terrainMixBonus(inf, 'plain'));
+  });
+
+  it('部队按等级带上兵种配比', () => {
+    const { b } = field(87);
+    for (const u of b.units) {
+      expect(u.mix.inf + u.mix.archer + u.mix.cav).toBe(10);
+    }
   });
 });

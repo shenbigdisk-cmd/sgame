@@ -313,7 +313,7 @@ export function battleClickHex(hex: Hex): void {
   if (clicked && clicked.side !== side) {
     // 六边形距离；强弩生效时射程 2 格 [V]
     const dist = hexDist(selected, clicked);
-    if (dist > (selected.buff.strongBow > 0 ? 2 : 1)) {
+    if (dist > (selected.buff.strongBow > 0 && selected.mix.archer >= 2 ? 2 : 1)) {
       showToast(next.log[0] ?? '距离太远，无法攻击', 'info');
       return;
     }
@@ -321,7 +321,7 @@ export function battleClickHex(hex: Hex): void {
       showToast('该部队本日已行动', 'info');
       return;
     }
-    if (dist <= (selected.buff.strongBow > 0 ? 2 : 1) && !selected.acted) {
+    if (dist <= (selected.buff.strongBow > 0 && selected.mix.archer >= 2 ? 2 : 1) && !selected.acted) {
       const res = attackUnit(next, s, selected.id, clicked.id);
       battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
       afterBattleAction(s, next);

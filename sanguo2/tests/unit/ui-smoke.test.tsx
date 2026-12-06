@@ -88,6 +88,8 @@ it('出征后进入战场界面并可逐日推进', () => {
   render(<App />, host);
   expect(host.querySelector('.battle-overlay')).not.toBeNull();
   expect(host.querySelectorAll('.cell').length).toBeGreaterThan(10);
+  expect(host.textContent).toContain('步');
+  expect(host.textContent).toContain('骑');
 
   battleAutoResolve();
   expect(activeBattle.value).toBeNull();

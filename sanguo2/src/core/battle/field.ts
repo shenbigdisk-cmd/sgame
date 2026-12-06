@@ -1,4 +1,4 @@
-import { RULES, clamp } from '../rules';
+import { RULES, clamp, troopMix } from '../rules';
 import type { GameEvent } from '../events';
 import { hexDist, hexNeighbors, type Hex } from '../hex';
 import { nextRandom, rngInt } from '../rng';
@@ -142,6 +142,7 @@ export function createBattle(
       q: 0,
       r: 0,
       formation: 'snake',
+      mix: troopMix(generalLevel(g)),
       tacticPoints: Math.floor((g.int + generalLevel(g) * 4) / 8),
       moved: false,
       acted: false,
@@ -170,6 +171,7 @@ export function createBattle(
         q: 0,
         r: 0,
         formation: 'crane',
+        mix: troopMix(generalLevel(g)),
         tacticPoints: Math.floor((g.int + generalLevel(g) * 4) / 8),
         moved: false,
         acted: false,
@@ -191,6 +193,7 @@ export function createBattle(
       q: 0,
       r: 0,
       formation: 'snake',
+      mix: { inf: 10, archer: 0, cav: 0 },
       tacticPoints: 0,
       moved: false,
       acted: false,
@@ -285,10 +288,31 @@ export function moveUnit(b: FieldBattle, unitId: number, target: Hex, s: GameSta
   return true;
 }
 
-function branchPower(u: BattleUnit, s: GameState): number {
+/**
+ * 兵种与地形的相乘修正 [推定]：骑兵怕山林水网、弓兵喜山地、步兵在水网更稳。
+ * 依据等级推出的配比加权，满编 10 份。
+ */
+export function terrainMixBonus(mix: BattleUnit['mix'], terrain: FieldTerrain): number {
+  const cav =
+    terrain === 'plain' || terrain === 'desert' || terrain === 'road'
+      ? 1.18
+      : terrain === 'forest'
+        ? 0.75
+        : terrain === 'hill'
+          ? 0.8
+          : 0.6;
+  const archer =
+    terrain === 'hill' ? 1.2 : terrain === 'forest' ? 1.08 : terrain === 'water' ? 0.9 : 1;
+  const inf = terrain === 'water' ? 1.12 : terrain === 'forest' ? 1.06 : 1;
+  const total = mix.inf + mix.archer + mix.cav || 1;
+  return (inf * mix.inf + archer * mix.archer + cav * mix.cav) / total;
+}
+
+function branchPower(u: BattleUnit, s: GameState, terrain?: FieldTerrain): number {
   const g = s.generals[u.generalId];
   const war = g ? generalWar(g) : 60;
-  return u.troops * (0.6 + war / 160);
+  const mixBonus = terrain ? terrainMixBonus(u.mix, terrain) : 1;
+  return u.troops * (0.6 + war / 160) * mixBonus;
 }
 
 export interface AttackResult {
@@ -308,8 +332,8 @@ export function attackUnit(
   if (!u || !t || u.acted || u.side === t.side || u.troops <= 0 || t.troops <= 0) {
     return { damage: 0, hpDamage: 0, text: '无法攻击' };
   }
-  // 强弩：弓兵可隔一格射击 [V]
-  const reach = u.buff.strongBow > 0 ? 2 : 1;
+  // 强弩：弓兵可隔一格射击 [V]；弓兵配额越多，射程加成越容易触发
+  const reach = u.buff.strongBow > 0 && u.mix.archer >= 2 ? 2 : 1;
   if (hexDist(u, t) > reach) return { damage: 0, hpDamage: 0, text: '距离太远' };
 
   const g = s.generals[u.generalId];
@@ -331,7 +355,7 @@ export function attackUnit(
     bow *
     ranged *
     flank;
-  const def = branchPower(t, s) * defenseBonus * (t.formation === 'iron' ? 1.15 : 1);
+  const def = branchPower(t, s, terrain) * defenseBonus * (t.formation === 'iron' ? 1.15 : 1);
   const ratio = clamp(atk / (atk + def + 1), 0.08, 0.92);
   const dmg = Math.max(10, Math.round(u.troops * 0.16 * ratio * 2 * (0.9 + nextRandom(s) * 0.2)));
   t.troops = Math.max(0, t.troops - dmg);

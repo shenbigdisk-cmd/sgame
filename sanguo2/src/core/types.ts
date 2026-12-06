@@ -120,6 +120,8 @@ export interface BattleUnit {
   q: number;
   r: number;
   formation: Formation;
+  /** 兵种配比（步兵/弓兵/骑兵，各 0~10），由武将等级推导 [V] */
+  mix: { inf: number; archer: number; cav: number };
   tacticPoints: number;
   moved: boolean;
   acted: boolean;
