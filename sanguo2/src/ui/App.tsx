@@ -30,6 +30,8 @@ import {
   showRoads,
   showSaveModal,
   showToast,
+  toastKind,
+  toastMessage,
   sfxOn,
   startNewGame,
   staticContent,
@@ -47,7 +49,7 @@ import {
   saveToSlot,
   type SaveSummary,
 } from '@client/save';
-import { zh } from './format';
+import { reasonText, zh } from './format';
 import { BattleView } from './BattleView';
 import { DuelView } from './DuelView';
 import { ChronicleView } from './ChronicleView';
@@ -177,6 +179,15 @@ export function App() {
           </button>
         </div>
       </header>
+
+      {toastMessage.value && (
+        <div
+          class={`toast ${toastKind.value === 'error' ? 'error' : 'info'}`}
+          onClick={() => (toastMessage.value = null)}
+        >
+          {reasonText(toastMessage.value)}
+        </div>
+      )}
 
       <main class="stage">
         {city && (

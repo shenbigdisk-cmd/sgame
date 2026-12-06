@@ -15,6 +15,7 @@ import {
   showNewGame,
   showRank,
   showSaveModal,
+  toastMessage,
   undoDepth,
   undoLastCommand,
   showHelp,
@@ -229,4 +230,25 @@ it('所有弹窗都能无异常渲染', async () => {
   render(<App />, host);
   expect(host.textContent).toContain('天下统一');
   game.value = { ...game.value, flags: { ...game.value.flags, gameOver: false } };
+});
+
+it('失败提示以中文显示在顶部', async () => {
+  startNewGame(0 as FactionId, 559);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const city = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  pf.commandBooksLeft = 0;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  toastMessage.value = null;
+  render(<App />, host);
+  const r = issueCommand({ type: 'search', cityId: city.id, generalId: cityGenerals(game.value, city.id)[0]!.id });
+  expect(r.ok).toBe(false);
+  expect(toastMessage.value).toBe('No command books left');
+  render(<App />, host);
+  await tick();
+  const toast = host.querySelector('.toast');
+  expect(toast).not.toBeNull();
+  expect(toast!.textContent).toContain('命令书');
+  toast!.dispatchEvent(new Event('click', { bubbles: true }));
+  expect(toastMessage.value).toBeNull();
 });
