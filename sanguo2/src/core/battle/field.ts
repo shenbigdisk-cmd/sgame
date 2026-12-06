@@ -51,19 +51,39 @@ function buildField(cityTerrain: string, isSiege: boolean): FieldTerrain[][] {
 const FORMATION_SHAPE: Record<Formation, Array<[number, number]>> = {
   // 长蛇：纵向排开，护住骑兵
   snake: [
-    [-1, 0], [0, 0], [1, 0], [2, 0], [3, 0], [4, 0],
+    [-1, 0],
+    [0, 0],
+    [1, 0],
+    [2, 0],
+    [3, 0],
+    [4, 0],
   ],
   // 鹤翼：两翼展开，利于主将行动
   crane: [
-    [0, -2], [0, 2], [1, -1], [1, 1], [2, 0], [3, 0],
+    [0, -2],
+    [0, 2],
+    [1, -1],
+    [1, 1],
+    [2, 0],
+    [3, 0],
   ],
   // 锋矢：集中突击
   arrow: [
-    [0, 0], [1, -1], [1, 1], [2, -2], [2, 2], [3, 0],
+    [0, 0],
+    [1, -1],
+    [1, 1],
+    [2, -2],
+    [2, 2],
+    [3, 0],
   ],
   // 铁锹：包围逼近，利于擒将
   iron: [
-    [0, -1], [0, 1], [1, -2], [1, 2], [2, -1], [2, 1],
+    [0, -1],
+    [0, 1],
+    [1, -2],
+    [1, 2],
+    [2, -1],
+    [2, 1],
   ],
 };
 
@@ -130,11 +150,12 @@ export function createBattle(
     });
   });
 
-  const defGens = defenderFactionId !== undefined
-    ? cityGenerals(s, cityId)
-        .filter((g) => g.factionId === defenderFactionId)
-        .slice(0, RULES.maxUnitsPerSide)
-    : [];
+  const defGens =
+    defenderFactionId !== undefined
+      ? cityGenerals(s, cityId)
+          .filter((g) => g.factionId === defenderFactionId)
+          .slice(0, RULES.maxUnitsPerSide)
+      : [];
   if (defGens.length > 0) {
     defGens.forEach((g, idx) => {
       units.push({
@@ -201,7 +222,11 @@ export function createBattle(
   void gold;
 }
 
-export function setFormation(b: FieldBattle, side: 'attacker' | 'defender', formation: Formation): void {
+export function setFormation(
+  b: FieldBattle,
+  side: 'attacker' | 'defender',
+  formation: Formation,
+): void {
   const units = b.units.filter((u) => u.side === side && u.troops > 0);
   placeUnits(units, side, formation);
 }
@@ -236,13 +261,19 @@ function movementAllowance(b: FieldBattle, u: BattleUnit, s: GameState): number 
   return base + bonus;
 }
 
-export function canMoveTo(b: FieldBattle, u: BattleUnit, target: Hex, s: GameState): boolean {
-  if (u.moved || u.troops <= 0 || u.stunned > 0) return false;
+/** 单步可达（不含「本日已移动」判定），供多步寻路复用 */
+function canStepTo(b: FieldBattle, u: BattleUnit, target: Hex, s: GameState): boolean {
+  if (u.troops <= 0 || u.stunned > 0) return false;
   if (target.q < 0 || target.q >= W || target.r < 0 || target.r >= H) return false;
   const cost = terrainCost(b, target.q, target.r);
   if (cost > movementAllowance(b, u, s)) return false;
   if (unitAt(b, target.q, target.r)) return false;
   return hexDist(u, target) <= movementAllowance(b, u, s);
+}
+
+export function canMoveTo(b: FieldBattle, u: BattleUnit, target: Hex, s: GameState): boolean {
+  if (u.moved) return false;
+  return canStepTo(b, u, target, s);
 }
 
 export function moveUnit(b: FieldBattle, unitId: number, target: Hex, s: GameState): boolean {
@@ -266,7 +297,12 @@ export interface AttackResult {
   text: string;
 }
 
-export function attackUnit(b: FieldBattle, s: GameState, attackerId: number, targetId: number): AttackResult {
+export function attackUnit(
+  b: FieldBattle,
+  s: GameState,
+  attackerId: number,
+  targetId: number,
+): AttackResult {
   const u = b.units.find((x) => x.id === attackerId);
   const t = b.units.find((x) => x.id === targetId);
   if (!u || !t || u.acted || u.side === t.side || u.troops <= 0 || t.troops <= 0) {
@@ -278,7 +314,17 @@ export function attackUnit(b: FieldBattle, s: GameState, attackerId: number, tar
   const tg = s.generals[t.generalId];
   const terrain = terrainAt(b, t.q, t.r);
   const defenseBonus = terrain === 'hill' || terrain === 'forest' || terrain === 'city' ? 1.2 : 1;
-  const atk = branchPower(u, s) * (u.formation === 'arrow' ? 1.15 : 1) * (1 + u.buff.moraleUp * 0.12);
+  // 包围：目标身边我方部队越多，伤害越高（侧翼包抄）[推定]
+  const surround = b.units.filter(
+    (x) => x.side !== t.side && x.troops > 0 && x.id !== u.id && hexDist(x, t) === 1,
+  ).length;
+  const flank = 1 + Math.min(2, surround) * 0.08;
+  const atk =
+    branchPower(u, s) *
+    (u.formation === 'arrow' ? 1.15 : 1) *
+    (1 + u.buff.moraleUp * 0.12) *
+    (1 + u.buff.fireArrow * 0.1) *
+    flank;
   const def = branchPower(t, s) * defenseBonus * (t.formation === 'iron' ? 1.15 : 1);
   const ratio = clamp(atk / (atk + def + 1), 0.08, 0.92);
   const dmg = Math.max(10, Math.round(u.troops * 0.16 * ratio * 2 * (0.9 + nextRandom(s) * 0.2)));
@@ -286,7 +332,13 @@ export function attackUnit(b: FieldBattle, s: GameState, attackerId: number, tar
 
   // 擒将：铁锹阵且有兵时更容易
   const captureChance =
-    t.troops > 0 ? 0 : clamp(0.05 + (u.formation === 'iron' ? 0.25 : 0) + (tg ? (g!.war - tg.war) / 300 : 0), 0, 0.7);
+    t.troops > 0
+      ? 0
+      : clamp(
+          0.05 + (u.formation === 'iron' ? 0.25 : 0) + (tg ? (g!.war - tg.war) / 300 : 0),
+          0,
+          0.7,
+        );
   let hpDamage = 0;
   if (t.troops <= 0) {
     hpDamage = Math.round(5 + (g ? g.war / 15 : 3));
@@ -308,7 +360,10 @@ export function attackUnit(b: FieldBattle, s: GameState, attackerId: number, tar
 
 export type TacticId = 'curse' | 'challenge' | 'strongbow' | 'rally' | 'firearrow' | 'blast';
 
-export const TACTICS: Record<TacticId, { name: string; cost: number; requiresInt?: number; desc: string }> = {
+export const TACTICS: Record<
+  TacticId,
+  { name: string; cost: number; requiresInt?: number; desc: string }
+> = {
   curse: { name: '咒缚', cost: 3, desc: '限制敌将行动' },
   challenge: { name: '挑战', cost: 5, desc: '邀请敌将单挑' },
   strongbow: { name: '强弩', cost: 7, desc: '增加弓兵射程' },
@@ -340,10 +395,15 @@ export function useTactic(
 
   if (tactic === 'challenge') {
     const t = b.units.find((x) => x.id === targetId);
-    if (!t || t.side === u.side || !s.generals[t.generalId]) return { ok: false, text: '需指定敌将' };
+    if (!t || t.side === u.side || !s.generals[t.generalId])
+      return { ok: false, text: '需指定敌将' };
     u.tacticPoints -= info.cost;
     u.acted = true;
-    return { ok: true, text: `${g.key} 向 ${s.generals[t.generalId]!.key} 挑战`, duel: { attackerId: u.generalId, defenderId: t.generalId } };
+    return {
+      ok: true,
+      text: `${g.key} 向 ${s.generals[t.generalId]!.key} 挑战`,
+      duel: { attackerId: u.generalId, defenderId: t.generalId },
+    };
   }
 
   if (tactic === 'blast') {
@@ -353,7 +413,9 @@ export function useTactic(
     u.tacticPoints -= info.cost;
     u.acted = true;
     let total = 0;
-    for (const victim of b.units.filter((x) => x.side !== u.side && x.troops > 0 && hexDist(x, t) <= 1)) {
+    for (const victim of b.units.filter(
+      (x) => x.side !== u.side && x.troops > 0 && hexDist(x, t) <= 1,
+    )) {
       const dmg = rngInt(s, 200, 400);
       victim.troops = Math.max(0, victim.troops - dmg);
       victim.hp = Math.max(0, victim.hp - 2);
@@ -368,12 +430,17 @@ export function useTactic(
   u.tacticPoints -= info.cost;
   u.acted = true;
   if (tactic === 'curse') {
-    const t = b.units.find((x) => x.id === targetId) ?? b.units.find((x) => x.side !== u.side && x.troops > 0);
+    const t =
+      b.units.find((x) => x.id === targetId) ??
+      b.units.find((x) => x.side !== u.side && x.troops > 0);
     if (!t) return { ok: false, text: '无目标' };
     const odds = clamp(0.45 + (g.int - (s.generals[t.generalId]?.int ?? 50)) / 120, 0.15, 0.9);
     if (nextRandom(s) < odds) {
       t.stunned = 2;
-      return { ok: true, text: `咒缚成功，${s.generals[t.generalId]?.key ?? '敌军'} 二回合不能行动` };
+      return {
+        ok: true,
+        text: `咒缚成功，${s.generals[t.generalId]?.key ?? '敌军'} 二回合不能行动`,
+      };
     }
     return { ok: true, text: '咒缚失败' };
   }
@@ -392,14 +459,7 @@ export function useTactic(
 /* ------------------------------------------------------------------ 计策（战场地图，消耗机动力）[V] */
 
 export type StratagemId =
-  | 'fire'
-  | 'trap'
-  | 'feint'
-  | 'strike'
-  | 'torrent'
-  | 'rocket'
-  | 'crossbow'
-  | 'chain';
+  'fire' | 'trap' | 'feint' | 'strike' | 'torrent' | 'rocket' | 'crossbow' | 'chain';
 
 export const STRATAGEMS: Record<StratagemId, { name: string; desc: string }> = {
   fire: { name: '火计', desc: '平地/树林的敌军受损' },
@@ -487,7 +547,7 @@ export function castStratagem(
       break;
     }
     case 'rocket': {
-      const burn = Math.round((int * 1.2) + 100);
+      const burn = Math.round(int * 1.2 + 100);
       b.attackerRice = Math.max(0, b.attackerRice - (t.side === 'attacker' ? burn : 0));
       t.troops = Math.max(0, t.troops - Math.round(burn / 4));
       text = `火箭！烧毁军粮 ${burn}`;
@@ -554,24 +614,97 @@ export function endDay(b: FieldBattle, s: GameState, playerSide: 'attacker' | 'd
   evaluateOutcome(b);
 }
 
+/** AI 选目标：能一击击溃的优先，其次主将，最后就近 */
+function aiTarget(u: BattleUnit, pool: BattleUnit[]): BattleUnit | undefined {
+  const score = (x: BattleUnit): number => {
+    let v = 0;
+    if (x.troops <= 250) v += 2;
+    if (x.commander) v += 0.8;
+    if (x.hp <= 3) v += 0.6;
+    v -= hexDist(u, x) * 0.15;
+    return v;
+  };
+  return pool.slice().sort((a, c) => score(c) - score(a))[0];
+}
+
+/**
+ * 逐格逼近（A* 的贪心版）：每格都检查地形与占位，避免「直线落点不可达导致原地不动」。
+ * 返回最终的移动落点；原地不动时返回 null。
+ */
+function greedyStep(b: FieldBattle, s: GameState, u: BattleUnit, target: BattleUnit): Hex | null {
+  const cur: Hex = { q: u.q, r: u.r };
+  let grid = hexNeighbors(cur);
+  const visited = new Set<string>([`${cur.q},${cur.r}`]);
+  for (let step = 0; step < 6; step++) {
+    const options = grid
+      .filter((h) => !visited.has(`${h.q},${h.r}`))
+      .map((h) => ({ h, d: hexDist(h, target) }))
+      .sort((a, c) => a.d - c.d);
+    if (options.length === 0) break;
+    let moved = false;
+    for (const { h } of options) {
+      visited.add(`${h.q},${h.r}`);
+      if (!canStepTo(b, u, h, s)) continue;
+      u.q = h.q;
+      u.r = h.r;
+      u.moved = true;
+      moved = true;
+      if (hexDist(h, target) <= 1) return h;
+      grid = hexNeighbors(h);
+      break;
+    }
+    if (!moved) break;
+  }
+  void s;
+  return null;
+}
+
 function aiAct(b: FieldBattle, s: GameState, u: BattleUnit): void {
   if (u.stunned > 0) return;
   const enemies = b.units.filter((x) => x.side !== u.side && x.troops > 0);
   if (enemies.length === 0) return;
-  const nearest = enemies.slice().sort((a, c) => hexDist(u, a) - hexDist(u, c))[0]!;
   const g = s.generals[u.generalId];
+
+  // 兵少体弱的部队不硬拼，先退到友军身边
+  const weak = u.troops < u.startTroops * 0.35;
+  if (weak && u.hp > 0 && nextRandom(s) < 0.4) {
+    const friend = b.units
+      .filter((x) => x.side === u.side && x.id !== u.id && x.troops > 0 && hexDist(u, x) <= 3)
+      .sort((a, c) => hexDist(u, a) - hexDist(u, c))[0];
+    if (friend && !u.moved) {
+      const back = hexNeighbors(u)
+        .filter((h) => canMoveTo(b, u, h, s))
+        .sort((a, c) => hexDist(a, friend) - hexDist(c, friend))[0];
+      if (back) {
+        moveUnit(b, u.id, back, s);
+        u.acted = true;
+        return;
+      }
+    }
+  }
+
+  const focus = aiTarget(u, enemies);
+  const nearest = focus ?? enemies[0]!;
+
   // 智力高时优先计策
   if (g && g.int >= 75 && u.tacticPoints >= 6 && hexDist(u, nearest) <= 4 && nextRandom(s) < 0.35) {
     castStratagem(b, s, u.id, 'fire', nearest.id);
     return;
   }
-  if (hexDist(u, nearest) > 1 && !u.moved) {
-    const step = hexNeighbors(u)
-      .filter((h) => canMoveTo(b, u, h, s))
-      .sort((a, c) => hexDist(a, nearest) - hexDist(c, nearest))[0];
-    if (step) moveUnit(b, u.id, step, s);
+  // 战术：士气向上 / 爆炎（智力够时）
+  if (g && u.tacticPoints >= 12 && g.int >= 93 && hexDist(u, nearest) <= 3 && nextRandom(s) < 0.5) {
+    useTactic(b, s, u.id, 'blast', nearest.id);
+    return;
   }
-  if (hexDist(u, nearest) <= 1 && !u.acted) attackUnit(b, s, u.id, nearest.id);
+  if (g && u.tacticPoints >= 8 && g.int >= 65 && nextRandom(s) < 0.2) {
+    useTactic(b, s, u.id, 'rally');
+  }
+
+  if (hexDist(u, nearest) > 1 && !u.moved) greedyStep(b, s, u, nearest);
+  // 走位后再选一次目标（可能已贴身）
+  const adj = b.units.filter((x) => x.side !== u.side && x.troops > 0 && hexDist(u, x) === 1);
+  const victim = adj.length > 0 ? aiTarget(u, adj) : undefined;
+  if (victim && !u.acted) attackUnit(b, s, u.id, victim.id);
   u.moved = true;
   u.acted = true;
 }
@@ -592,7 +725,11 @@ export function battleStartTroops(b: FieldBattle): { attacker: number; defender:
   };
 }
 
-export function applyBattleOutcome(s: GameState, b: FieldBattle, ev: GameEvent[]): BattleOutcomeSummary {
+export function applyBattleOutcome(
+  s: GameState,
+  b: FieldBattle,
+  ev: GameEvent[],
+): BattleOutcomeSummary {
   const city = s.cities[b.cityId]!;
   const oldOwnerId = city.ownerId;
   const attackerWon = b.outcome === 'attacker';
@@ -625,9 +762,10 @@ export function applyBattleOutcome(s: GameState, b: FieldBattle, ev: GameEvent[]
       delete g.factionId;
       captured.value = true;
     } else {
-      const fallback = oldOwnerId !== undefined
-        ? factionCities(s, oldOwnerId).find((c) => c.id !== city.id)
-        : undefined;
+      const fallback =
+        oldOwnerId !== undefined
+          ? factionCities(s, oldOwnerId).find((c) => c.id !== city.id)
+          : undefined;
       if (fallback) g.location = { kind: 'city', cityId: fallback.id };
       else {
         g.status = 'free';
@@ -673,7 +811,8 @@ export function applyBattleOutcome(s: GameState, b: FieldBattle, ev: GameEvent[]
       defenderLosses: atkKilled,
       capturedGenerals: captured.value ? 1 : 0,
     });
-    if (oldOwnerId !== undefined) ev.push({ type: 'cityLost', cityId: city.id, factionId: oldOwnerId });
+    if (oldOwnerId !== undefined)
+      ev.push({ type: 'cityLost', cityId: city.id, factionId: oldOwnerId });
     ev.push({ type: 'cityCaptured', cityId: city.id, factionId: b.attackerFactionId });
   } else {
     for (const u of atkUnits) {
