@@ -75,6 +75,7 @@ export function runAiFrom(s: GameState, ev: GameEvent[], startIndex: number): { 
     s.flags.aiResumeFrom = i;
     rebalanceGarrisons(s, faction);
     supplyFrontline(s, faction);
+    buildFacilities(s, faction);
     let guard = 0;
     while (faction.commandBooksLeft > 0 && guard < 40) {
       guard += 1;
@@ -183,6 +184,42 @@ function supplyFrontline(s: GameState, faction: Faction): void {
       from.gold -= goldGive;
       to.gold += goldGive;
       break;
+    }
+  }
+}
+
+/**
+ * 设施建设 [推定]：AI 以前永远不建学校/医院/武库，占领新城后设施全空，
+ * 长期对局里 AI 的武将无法读书、伤兵无法治疗。这里让 AI 每回合最多建一处。
+ */
+function buildFacilities(s: GameState, faction: Faction): void {
+  const order: Array<'school' | 'hospital' | 'weaponShop' | 'shop'> = [
+    'school',
+    'hospital',
+    'weaponShop',
+    'shop',
+  ];
+  const cans = factionCities(s, faction.id)
+    .filter((c) => c.order >= RULES.facilityMinOrder + 10)
+    .sort((a, b) => b.gold - a.gold);
+  for (const city of cans) {
+    for (const kind of order) {
+      if (city.facilities[kind]) continue;
+      const cost = RULES.facilityCost[kind];
+      if (city.gold < cost + 600) continue;
+      city.gold -= cost;
+      city.facilities[kind] = true;
+      city.order = Math.min(RULES.maxOrder, city.order + 2);
+      return; // 每回合最多一处，避免一瞬间把金花光
+    }
+    // 武库升到 2 级：装备更好，AI 部队战力随之提升
+    if (city.facilities.weaponShop && city.facilities.weaponTier < 2) {
+      const cost = RULES.weaponUpgradeCost[city.facilities.weaponTier + 1] ?? 1500;
+      if (city.gold >= cost + 800) {
+        city.gold -= cost;
+        city.facilities.weaponTier += 1;
+        return;
+      }
     }
   }
 }

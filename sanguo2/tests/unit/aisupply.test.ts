@@ -60,3 +60,29 @@ describe('AI 后勤与收尾', () => {
     expect(s.cities).toHaveLength(30);
   });
 });
+
+it('AI 会用余钱兴建设施', async () => {
+  const { createInitialState, START_SCENARIO } = await import('@content/load');
+  const { runAiFrom } = await import('@core/ai/ai');
+  const s = createInitialState(START_SCENARIO, 777, 0 as never, 1);
+  for (const f of s.factions) f.isPlayer = false;
+  s.phase = 'orders';
+  const owned = s.cities.filter((c) => c.ownerId !== undefined)!;
+  for (const c of owned) {
+    c.facilities = {
+      shop: false,
+      school: false,
+      hospital: false,
+      weaponShop: false,
+      weaponTier: 0,
+    } as never;
+    c.gold = 3000;
+    c.order = 70;
+  }
+  const ev: never[] = [];
+  runAiFrom(s, ev, 0);
+  const built = s.cities.filter(
+    (c) => c.ownerId !== undefined && (c.facilities.school || c.facilities.hospital),
+  );
+  expect(built.length).toBeGreaterThan(0);
+});
