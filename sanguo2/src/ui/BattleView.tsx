@@ -118,6 +118,7 @@ export function BattleView() {
               {sel.buff.strongBow > 0 && <span class="buff">强弩 {sel.buff.strongBow}</span>}
               {sel.buff.fireArrow > 0 && <span class="buff">火矢 {sel.buff.fireArrow}</span>}
               {sel.buff.moraleUp > 0 && <span class="buff">士气 {sel.buff.moraleUp}</span>}
+              {sel.ambush && <span class="buff">伏兵</span>}
             </div>
             <div class="btn-row">
               <button class="btn" onClick={() => battleMoveSelected(-1, 0)}>

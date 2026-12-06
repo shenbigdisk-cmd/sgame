@@ -126,6 +126,8 @@ export interface BattleUnit {
   moved: boolean;
   acted: boolean;
   stunned: number; // 咒缚/连环剩余回合
+  /** 伏兵：藏于山林，首个来袭之敌伤害锐减并被牵制 [推定] */
+  ambush?: boolean;
   guard?: boolean;
   buff: { moraleUp: number; fireArrow: number; strongBow: number; fireField: number };
 }

@@ -4,11 +4,11 @@ import { attackUnit, createBattle, endDay, evaluateOutcome } from '@core/battle/
 import { cityGenerals } from '@core/selectors';
 import type { FactionId } from '@core/types';
 
-function field(seed = 81) {
+function field(seed = 81, cityKey = 'xianyang') {
   const s = createInitialState(START_SCENARIO, seed, 0 as FactionId, 1);
   const pf = s.factions.find((f) => f.isPlayer)!;
   const from = s.cities[pf.capitalId]!;
-  const target = s.cities.find((c) => c.key === 'xianyang')!;
+  const target = s.cities.find((c) => c.key === cityKey)!;
   const gens = cityGenerals(s, from.id);
   const b = createBattle(
     s,
@@ -137,5 +137,63 @@ describe('兵种与地形', () => {
     for (const u of b.units) {
       expect(u.mix.inf + u.mix.archer + u.mix.cav).toBe(10);
     }
+  });
+});
+
+describe('伏兵', () => {
+  it('只能在森林或山地设伏', async () => {
+    const { useTactic } = await import('@core/battle/field');
+    const { s, b } = field(88);
+    const u = b.units.find((x) => x.side === 'attacker' && x.tacticPoints >= 6)!;
+    u.q = 5;
+    u.r = 4;
+    // 找一格平地
+    const plains: Array<{ q: number; r: number }> = [];
+    for (let r = 0; r < b.terrain.length; r++)
+      for (let q = 0; q < b.terrain[r]!.length; q++)
+        if (b.terrain[r]![q] === 'plain') plains.push({ q, r });
+    expect(plains.length).toBeGreaterThan(0);
+    u.q = plains[0]!.q;
+    u.r = plains[0]!.r;
+    const res = useTactic(b, s, u.id, 'ambush');
+    expect(res.ok).toBe(false);
+    expect(res.text).toContain('森林');
+  });
+
+  it('伏兵首击减伤并牵制来袭者', async () => {
+    const { useTactic, attackUnit } = await import('@core/battle/field');
+    const { s, b } = field(89, 'liaodong');
+    const attacker = b.units.find((x) => x.side === 'attacker')!;
+    const target = b.units.find((x) => x.side === 'defender')!;
+    // 找一格森林
+    let spot: { q: number; r: number } | undefined;
+    for (let r = 0; r < b.terrain.length && !spot; r++)
+      for (let q = 0; q < b.terrain[r]!.length && !spot; q++)
+        if (b.terrain[r]![q] === 'forest' && q > 0) spot = { q, r };
+    expect(spot).toBeDefined();
+    const pos = spot!;
+    target.q = pos.q;
+    target.r = pos.r;
+    target.tacticPoints = 20;
+    expect(useTactic(b, s, target.id, 'ambush').ok).toBe(true);
+    attacker.q = pos.q - 1;
+    attacker.r = pos.r;
+    const before = target.troops;
+    attackUnit(b, s, attacker.id, target.id);
+    const ambushDamage = before - target.troops;
+    expect(target.ambush).toBe(false);
+    expect(attacker.stunned).toBeGreaterThan(0);
+
+    // 同样局面但不设伏：伤害应更大
+    const { s: s2, b: b2 } = field(89, 'liaodong');
+    const a2 = b2.units.find((x) => x.side === 'attacker')!;
+    const t2 = b2.units.find((x) => x.side === 'defender')!;
+    t2.q = pos.q;
+    t2.r = pos.r;
+    a2.q = pos.q - 1;
+    a2.r = pos.r;
+    const before2 = t2.troops;
+    attackUnit(b2, s2, a2.id, t2.id);
+    expect(ambushDamage).toBeLessThan(before2 - t2.troops);
   });
 });

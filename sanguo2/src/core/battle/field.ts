@@ -340,6 +340,13 @@ export function attackUnit(
   const tg = s.generals[t.generalId];
   const terrain = terrainAt(b, t.q, t.r);
   const defenseBonus = terrain === 'hill' || terrain === 'forest' || terrain === 'city' ? 1.2 : 1;
+  // 伏兵：首次被攻击时只吃 40% 伤害，来袭者被牵制一日 [推定]
+  const ambushHit = t.ambush === true ? 0.4 : 1;
+  if (t.ambush) {
+    t.ambush = false;
+    u.stunned = Math.max(u.stunned, 1);
+    b.log.unshift(`${s.generals[t.generalId]?.key ?? '敌军'} 伏兵杀出！`);
+  }
   // 包围：目标身边我方部队越多，伤害越高（侧翼包抄）[推定]
   const surround = b.units.filter(
     (x) => x.side !== t.side && x.troops > 0 && x.id !== u.id && hexDist(x, t) === 1,
@@ -357,7 +364,10 @@ export function attackUnit(
     flank;
   const def = branchPower(t, s, terrain) * defenseBonus * (t.formation === 'iron' ? 1.15 : 1);
   const ratio = clamp(atk / (atk + def + 1), 0.08, 0.92);
-  const dmg = Math.max(10, Math.round(u.troops * 0.16 * ratio * 2 * (0.9 + nextRandom(s) * 0.2)));
+  const dmg = Math.max(
+    10,
+    Math.round(u.troops * 0.16 * ratio * 2 * (0.9 + nextRandom(s) * 0.2) * ambushHit),
+  );
   t.troops = Math.max(0, t.troops - dmg);
 
   // 擒将：铁锹阵且有兵时更容易
@@ -388,7 +398,8 @@ export function attackUnit(
 
 /* ------------------------------------------------------------------ 战术（战斗内，消耗战术值）[V] */
 
-export type TacticId = 'curse' | 'challenge' | 'strongbow' | 'rally' | 'firearrow' | 'blast';
+export type TacticId =
+  'curse' | 'challenge' | 'strongbow' | 'rally' | 'firearrow' | 'blast' | 'ambush';
 
 export const TACTICS: Record<
   TacticId,
@@ -400,6 +411,7 @@ export const TACTICS: Record<
   rally: { name: '士气向上', cost: 8, desc: '全军攻击上升' },
   firearrow: { name: '火矢', cost: 10, desc: '弓兵伤害大增' },
   blast: { name: '爆炎', cost: 12, requiresInt: 93, desc: '范围杀伤 9 格' },
+  ambush: { name: '伏兵', cost: 6, desc: '藏于山林，首击减伤并牵制来敌' },
 };
 
 export interface TacticResult {
@@ -455,6 +467,16 @@ export function useTactic(
     const text = `爆炎！敌军损失 ${total} 兵`;
     b.log.unshift(text);
     return { ok: true, text };
+  }
+
+  if (tactic === 'ambush') {
+    const here = terrainAt(b, u.q, u.r);
+    if (here !== 'forest' && here !== 'hill') return { ok: false, text: '只能在森林或山地设伏' };
+    u.tacticPoints -= info.cost;
+    u.ambush = true;
+    u.moved = true;
+    u.acted = true;
+    return { ok: true, text: `${g.key} 设下伏兵` };
   }
 
   u.tacticPoints -= info.cost;
@@ -723,6 +745,19 @@ function aiAct(b: FieldBattle, s: GameState, u: BattleUnit): void {
   // 智力高时优先计策
   if (g && g.int >= 75 && u.tacticPoints >= 6 && hexDist(u, nearest) <= 4 && nextRandom(s) < 0.35) {
     castStratagem(b, s, u.id, 'fire', nearest.id);
+    return;
+  }
+  // 伏兵：在森林/山地待敌，智力够且敌军尚未贴身
+  const here = terrainAt(b, u.q, u.r);
+  if (
+    g &&
+    !u.ambush &&
+    u.tacticPoints >= 6 &&
+    hexDist(u, nearest) >= 3 &&
+    (here === 'forest' || here === 'hill') &&
+    nextRandom(s) < 0.6
+  ) {
+    useTactic(b, s, u.id, 'ambush');
     return;
   }
   // 战术：士气向上 / 爆炎（智力够时）
