@@ -63,6 +63,9 @@ const group = signal<'govern' | 'army' | 'store' | 'town'>('govern');
 const selectedTargetCity = signal<CityId | null>(null);
 const paramKind = signal<'land' | 'industry' | 'pop'>('land');
 const paramItem = signal(2);
+const paramFacility = signal<'shop' | 'school' | 'hospital' | 'weaponShop' | 'weaponUpgrade'>(
+  'school',
+);
 const action = signal<string>('land');
 const paramA = signal(100);
 const paramB = signal(100);
@@ -675,6 +678,38 @@ export function App() {
                       </div>
                     )}
 
+                    {action.value === 'buildFacility' && (
+                      <div class="row">
+                        <label class="lbl">{isZh ? '设施' : 'Facility'}</label>
+                        <select
+                          class="select"
+                          data-testid="facility-select"
+                          value={paramFacility.value}
+                          onChange={(e) =>
+                            (paramFacility.value = e.currentTarget
+                              .value as typeof paramFacility.value)
+                          }
+                        >
+                          {(
+                            [
+                              ['shop', isZh ? '商店 300金' : 'Shop'],
+                              ['school', isZh ? '学校 500金' : 'School'],
+                              ['hospital', isZh ? '医院 400金' : 'Hospital'],
+                              ['weaponShop', isZh ? '武库 600金' : 'Armory'],
+                              [
+                                'weaponUpgrade',
+                                isZh
+                                  ? `武库升级（当前 ${city.facilities.weaponTier} 级）`
+                                  : 'Upgrade armory',
+                              ],
+                            ] as const
+                          ).map(([v, label]) => (
+                            <option value={v}>{label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
                     {action.value === 'alliance' && (
                       <div class="row">
                         <label class="lbl">
@@ -893,12 +928,13 @@ function actionsFor(g: string, isZh: boolean) {
     ['sellTreasure', 'sellTreasure', isZh ? '卖宝' : 'Sell treasure'],
     ['buyRice', 'buyRice', isZh ? '买米' : 'Buy rice'],
     ['sellRice', 'sellRice', isZh ? '卖米' : 'Sell rice'],
+    ['buildFacility', 'buildFacility', isZh ? '建造设施' : 'Build facility'],
   ];
   const byGroup: Record<string, string[]> = {
     govern: ['develop', 'floodControl', 'search', 'moveGeneral', 'alliance', 'alienate', 'woo'],
     army: ['conscript', 'march', 'scout', 'appointGovernor', 'captiveAction'],
     store: ['rewardGeneral', 'appease', 'stockpile'],
-    town: ['study', 'heal', 'buyWeapon', 'sellTreasure', 'buyRice', 'sellRice'],
+    town: ['study', 'heal', 'buyWeapon', 'sellTreasure', 'buyRice', 'sellRice', 'buildFacility'],
   };
   return (
     <>
@@ -1004,6 +1040,13 @@ function buildCommand(ctx: {
         generalId,
         targetId: targetGen.id,
         itemId: paramItem.value,
+      };
+    case 'buildFacility':
+      return {
+        type: 'buildFacility' as const,
+        cityId,
+        generalId,
+        facility: paramFacility.value,
       };
     case 'sellTreasure':
       return {

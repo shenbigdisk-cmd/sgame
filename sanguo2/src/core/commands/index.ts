@@ -70,6 +70,12 @@ export type Command =
   | { type: 'buyRice'; cityId: CityId; generalId: GeneralId; rice: number }
   | { type: 'sellRice'; cityId: CityId; generalId: GeneralId; rice: number }
   | {
+      type: 'buildFacility';
+      cityId: CityId;
+      generalId: GeneralId;
+      facility: 'shop' | 'school' | 'hospital' | 'weaponShop' | 'weaponUpgrade';
+    }
+  | {
       type: 'captiveAction';
       cityId: CityId;
       generalId: GeneralId;
@@ -1063,6 +1069,80 @@ const sellTreasureHandler: Handler<Extract<Command, { type: 'sellTreasure' }>> =
   },
 };
 
+const buildFacilityHandler: Handler<Extract<Command, { type: 'buildFacility' }>> = {
+  validate(s, c) {
+    const r = getCtx(s, c.cityId, c.generalId);
+    if (!r.ok) return r;
+    const f = r.ctx.city.facilities;
+    if (c.facility === 'weaponUpgrade') {
+      if (!f.weaponShop) return { ok: false, reason: 'No armory in this city' };
+      if (f.weaponTier >= 2) return { ok: false, reason: 'Armory is already max tier' };
+    } else if (f[c.facility]) {
+      return { ok: false, reason: 'Facility already built' };
+    }
+    if (r.ctx.city.order < RULES.facilityMinOrder)
+      return { ok: false, reason: 'Order is too low to build' };
+    const cost = buildCost(c.facility, f.weaponTier);
+    if (r.ctx.city.gold < cost) return { ok: false, reason: 'Insufficient gold' };
+    return { ok: true };
+  },
+  forecast(s, c) {
+    const city = s.cities[c.cityId];
+    if (!city) return invalid();
+    const cost = buildCost(c.facility, city.facilities.weaponTier);
+    const label =
+      c.facility === 'weaponUpgrade'
+        ? `武库升至 ${city.facilities.weaponTier + 1} 级`
+        : `兴建${FACILITY_NAME[c.facility]}`;
+    return {
+      summary: `${label}（金 -${cost}）`,
+      odds: 1,
+      deltas: { gold: -cost, order: '+2' },
+      why: [`当前统治度 ${city.order}`, '需统治度 ≥ 40'],
+      cost: 1,
+    };
+  },
+  execute(s, c, ev) {
+    const r = getCtx(s, c.cityId, c.generalId);
+    if (!r.ok) return;
+    const f = r.ctx.city.facilities;
+    const cost = buildCost(c.facility, f.weaponTier);
+    r.ctx.city.gold -= cost;
+    if (c.facility === 'weaponUpgrade') {
+      f.weaponTier = clamp(f.weaponTier + 1, 0, 2);
+    } else {
+      f[c.facility] = true;
+    }
+    r.ctx.city.order = clamp(r.ctx.city.order + 2, 0, RULES.maxOrder);
+    spend(s, r.ctx, c);
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'build',
+      text:
+        c.facility === 'weaponUpgrade'
+          ? `武库 ${f.weaponTier} 级`
+          : `${FACILITY_NAME[c.facility]}落成`,
+    });
+  },
+};
+
+const FACILITY_NAME: Record<'shop' | 'school' | 'hospital' | 'weaponShop', string> = {
+  shop: '商店',
+  school: '学校',
+  hospital: '医院',
+  weaponShop: '武库',
+};
+
+function buildCost(
+  kind: 'shop' | 'school' | 'hospital' | 'weaponShop' | 'weaponUpgrade',
+  tier: number,
+): number {
+  if (kind === 'weaponUpgrade') return RULES.weaponUpgradeCost[Math.min(2, tier + 1)] ?? 1500;
+  return RULES.facilityCost[kind];
+}
+
 const buyRiceHandler: Handler<Extract<Command, { type: 'buyRice' }>> = {
   validate(s, c) {
     const r = getCtx(s, c.cityId, c.generalId);
@@ -1357,6 +1437,7 @@ export const registry: Registry = {
   sellTreasure: sellTreasureHandler as Handler<Command>,
   buyRice: buyRiceHandler as Handler<Command>,
   sellRice: sellRiceHandler as Handler<Command>,
+  buildFacility: buildFacilityHandler as Handler<Command>,
   captiveAction: captiveHandler as Handler<Command>,
   endTurn: endTurnHandler as Handler<Command>,
   endSession: endSessionHandler as Handler<Command>,

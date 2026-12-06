@@ -402,3 +402,25 @@ it('城池易手后记录 recentCapture，供地图高亮', async () => {
   pushChronicle([{ type: 'cityCaptured', cityId: target.id, factionId: pf.id }], game.value);
   expect(recentCapture.value).toBe(target.id);
 });
+
+it('设施建造指令可从界面发出', () => {
+  startNewGame(0 as FactionId, 1235);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const city = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  city.facilities.school = false;
+  city.gold = 2000;
+  city.order = 70;
+  selectedCityId.value = city.id;
+  const g = cityGenerals(game.value, city.id)[0]!;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const r = issueCommand({
+    type: 'buildFacility',
+    cityId: city.id,
+    generalId: g.id,
+    facility: 'school',
+  });
+  expect(r.ok).toBe(true);
+  expect(game.value.cities[city.id]!.facilities.school).toBe(true);
+});

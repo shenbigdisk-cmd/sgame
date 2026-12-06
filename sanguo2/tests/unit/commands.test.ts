@@ -172,3 +172,82 @@ describe('买装备真正生效', () => {
     expect(city.gold).toBe(0);
   });
 });
+
+describe('设施建造', () => {
+  it('花金建校，建成后不能重复建', () => {
+    const { s, city, gens } = setup(311);
+    city.facilities.school = false;
+    city.facilities.shop = false;
+    city.gold = 2000;
+    city.order = 70;
+    const g = gens[0]!;
+    const c: Command = {
+      type: 'buildFacility',
+      cityId: city.id,
+      generalId: g.id,
+      facility: 'school',
+    };
+    const r = dispatch(s, c);
+    expect(r.result.ok).toBe(true);
+    expect(s.cities[city.id]!.facilities.school).toBe(true);
+    expect(s.cities[city.id]!.gold).toBeLessThan(2000);
+    const again = dispatch(s, {
+      type: 'buildFacility',
+      cityId: city.id,
+      generalId: gens[1]?.id ?? g.id,
+      facility: 'school',
+    });
+    expect(again.result).toEqual({ ok: false, reason: 'Facility already built' });
+  });
+
+  it('统治度太低或无钱时不能建造', () => {
+    const { s, city, gens } = setup(312);
+    city.facilities.hospital = false;
+    city.order = 10;
+    city.gold = 5000;
+    const g = gens[0]!;
+    expect(
+      dispatch(s, {
+        type: 'buildFacility',
+        cityId: city.id,
+        generalId: g.id,
+        facility: 'hospital',
+      }).result,
+    ).toEqual({ ok: false, reason: 'Order is too low to build' });
+    city.order = 60;
+    city.gold = 10;
+    expect(
+      dispatch(s, {
+        type: 'buildFacility',
+        cityId: city.id,
+        generalId: g.id,
+        facility: 'hospital',
+      }).result,
+    ).toEqual({ ok: false, reason: 'Insufficient gold' });
+  });
+
+  it('武库可升级到 2 级后封顶', () => {
+    const { s, city, gens } = setup(313);
+    city.facilities.weaponShop = true;
+    city.facilities.weaponTier = 0;
+    city.gold = 9000;
+    city.order = 80;
+    const g = gens[0]!;
+    const up = (gid: GeneralId) =>
+      dispatch(s, {
+        type: 'buildFacility',
+        cityId: city.id,
+        generalId: gid,
+        facility: 'weaponUpgrade',
+      });
+    expect(up(g.id).result.ok).toBe(true);
+    expect(s.cities[city.id]!.facilities.weaponTier).toBe(1);
+    const g2 = gens[1] ?? g;
+    g2.usedThisMonth = false;
+    expect(up(g2.id).result.ok).toBe(true);
+    expect(s.cities[city.id]!.facilities.weaponTier).toBe(2);
+    const g3 = gens[2] ?? g2;
+    g3.usedThisMonth = false;
+    expect(up(g3.id).result).toEqual({ ok: false, reason: 'Armory is already max tier' });
+  });
+});

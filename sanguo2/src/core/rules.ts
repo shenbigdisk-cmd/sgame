@@ -64,6 +64,10 @@ export const RULES = {
   studyCostByInt: { low: 30, mid: 20, high: 10 } as const, // 智<30:30; 30~59:20; >=60:10
   studyIntCap: 80,
   healCost: 50,
+  // 设施建设 [D]：需统治度达标，一次性花费金
+  facilityMinOrder: 40,
+  facilityCost: { shop: 300, school: 500, hospital: 400, weaponShop: 600 } as const,
+  weaponUpgradeCost: [0, 800, 1500] as const, // 武库升到 1 级 / 2 级
   treasureGoldRate: 100,
 
   // 灾害损失 [D]
