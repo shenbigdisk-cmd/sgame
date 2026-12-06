@@ -847,6 +847,8 @@ export function applyBattleOutcome(
       g.troops = Math.max(0, u.troops);
       g.hp = Math.max(1, u.hp);
     }
+    // 攻城未下也让守方城防受损，避免「同一条边境线反复推拉」的死循环 [推定]
+    city.order = clamp(city.order - (4 + Math.floor(nextRandom(s) * 4)), 0, 100);
     ev.push({
       type: 'battleResolved',
       cityId: city.id,

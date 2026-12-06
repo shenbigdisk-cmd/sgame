@@ -4,7 +4,14 @@ import { nextRandom } from '../rng';
 import { cityGenerals, generalWar } from '../selectors';
 import { clamp } from '../rules';
 import type { CityId, FactionId, FieldBattle, GameState, General, GeneralId } from '../types';
-import { applyBattleOutcome, attackUnit, canMoveTo, evaluateOutcome, moveUnit, terrainAt } from './field';
+import {
+  applyBattleOutcome,
+  attackUnit,
+  canMoveTo,
+  evaluateOutcome,
+  moveUnit,
+  terrainAt,
+} from './field';
 
 /**
  * 全自动作战：用于 AI 对 AI，以及玩家的“自动作战”。
@@ -20,9 +27,17 @@ export function autoResolveFieldBattle(s: GameState, b: FieldBattle, ev: GameEve
         if (enemies.length === 0) break;
         const nearest = enemies.slice().sort((a, c) => hexDist(u, a) - hexDist(u, c))[0]!;
         const g = s.generals[u.generalId];
-        if (g && g.int >= 70 && u.tacticPoints >= 6 && hexDist(u, nearest) <= 4 && nextRandom(s) < 0.3) {
+        if (
+          g &&
+          g.int >= 70 &&
+          u.tacticPoints >= 6 &&
+          hexDist(u, nearest) <= 4 &&
+          nextRandom(s) < 0.3
+        ) {
           // 智力高者用计
-          const dmg = Math.round(g.int * (terrainAt(b, nearest.q, nearest.r) === 'water' ? 2.2 : 1.1));
+          const dmg = Math.round(
+            g.int * (terrainAt(b, nearest.q, nearest.r) === 'water' ? 2.2 : 1.1),
+          );
           nearest.troops = Math.max(0, nearest.troops - dmg);
           u.tacticPoints -= 3;
           u.acted = true;
@@ -44,9 +59,17 @@ export function autoResolveFieldBattle(s: GameState, b: FieldBattle, ev: GameEve
       u.acted = false;
       if (u.stunned > 0) u.stunned -= 1;
     }
-    b.attackerRice = Math.max(0, b.attackerRice - Math.round(b.units.filter((u) => u.side === 'attacker').reduce((a, u) => a + u.troops, 0) / 1000 * 4));
+    b.attackerRice = Math.max(
+      0,
+      b.attackerRice -
+        Math.round(
+          (b.units.filter((u) => u.side === 'attacker').reduce((a, u) => a + u.troops, 0) / 1000) *
+            4,
+        ),
+    );
     if (b.attackerRice <= 0) {
-      for (const u of b.units.filter((x) => x.side === 'attacker')) u.troops = Math.max(0, u.troops - 15);
+      for (const u of b.units.filter((x) => x.side === 'attacker'))
+        u.troops = Math.max(0, u.troops - 15);
     }
     b.day += 1;
     evaluateOutcome(b);
@@ -70,18 +93,35 @@ export function quickResolve(
   const atkGens = attackerGeneralIds
     .map((id) => s.generals[id])
     .filter((g): g is General => Boolean(g));
-  const defGens = city.ownerId !== undefined
-    ? cityGenerals(s, cityId).filter((g) => g.factionId === city.ownerId)
-    : [];
+  const defGens =
+    city.ownerId !== undefined
+      ? cityGenerals(s, cityId).filter((g) => g.factionId === city.ownerId)
+      : [];
   const atkStart = atkGens.reduce((a, g) => a + g.troops, 0);
-  const defStart = defGens.reduce((a, g) => a + g.troops, 0) + (defGens.length === 0 ? 400 + city.order * 4 : 0);
+  const defStart =
+    defGens.reduce((a, g) => a + g.troops, 0) + (defGens.length === 0 ? 400 + city.order * 4 : 0);
 
-  const atkPower = atkGens.reduce((a, g) => a + g.troops * (0.7 + Math.max(generalWar(g), g.int) / 150), 0);
-  const defPower = defGens.reduce((a, g) => a + g.troops * (0.7 + Math.max(generalWar(g), g.int) / 150) * (1 + city.order / 200), 0)
-    + (defGens.length === 0 ? defStart * 0.8 : 0);
+  // 守方已是孤城时士气崩溃（原版「兵临城下」的效果）[推定]
+  const lastStand =
+    city.ownerId !== undefined && s.cities.filter((c) => c.ownerId === city.ownerId).length <= 1;
+  const atkPower = atkGens.reduce(
+    (a, g) => a + g.troops * (0.7 + Math.max(generalWar(g), g.int) / 150),
+    0,
+  );
+  const defPower =
+    defGens.reduce(
+      (a, g) =>
+        a + g.troops * (0.7 + Math.max(generalWar(g), g.int) / 150) * (1 + city.order / 200),
+      0,
+    ) *
+      (lastStand ? 0.78 : 1) +
+    (defGens.length === 0 ? defStart * 0.8 : 0);
 
+  // 优势判定：比「略占上风」更保守——守方有城防，攻方需明显优势才能破城，
+  // 否则长期模拟里两强会无休止地互推边界（拉锯）[推定]
   const total = atkPower + defPower + 1;
-  const attackerWon = atkPower / total > 0.5 - 0.06 + nextRandom(s) * 0.12;
+  const edge = atkPower / total - 0.5;
+  const attackerWon = edge > 0.04 + nextRandom(s) * 0.07 - edge * 0.5;
   const intensity = clamp(0.35 + nextRandom(s) * 0.3, 0.2, 0.8);
 
   const atkLoss = Math.round(atkStart * intensity * (attackerWon ? 0.6 : 1.1));
@@ -118,7 +158,10 @@ export function quickResolve(
         delete g.factionId;
         g.location = { kind: 'city', cityId: city.id };
       } else {
-        const fallback = oldOwner !== undefined ? s.cities.find((c) => c.ownerId === oldOwner && c.id !== city.id) : undefined;
+        const fallback =
+          oldOwner !== undefined
+            ? s.cities.find((c) => c.ownerId === oldOwner && c.id !== city.id)
+            : undefined;
         if (fallback) g.location = { kind: 'city', cityId: fallback.id };
         else {
           g.status = 'free';
@@ -131,7 +174,16 @@ export function quickResolve(
       s.factions[oldOwner]!.alive = false;
       ev.push({ type: 'factionEliminated', factionId: oldOwner });
     }
-    ev.push({ type: 'battleResolved', cityId: city.id, attackerFactionId, ...(oldOwner !== undefined ? { defenderFactionId: oldOwner } : {}), attackerWon: true, attackerLosses: atkLoss, defenderLosses: defLoss, capturedGenerals: 0 });
+    ev.push({
+      type: 'battleResolved',
+      cityId: city.id,
+      attackerFactionId,
+      ...(oldOwner !== undefined ? { defenderFactionId: oldOwner } : {}),
+      attackerWon: true,
+      attackerLosses: atkLoss,
+      defenderLosses: defLoss,
+      capturedGenerals: 0,
+    });
     ev.push({ type: 'cityCaptured', cityId: city.id, factionId: attackerFactionId });
   } else {
     for (const g of atkGens) {
@@ -140,6 +192,17 @@ export function quickResolve(
       g.usedThisMonth = true;
     }
     for (const g of defGens) g.exp += Math.floor(atkLoss / 100);
-    ev.push({ type: 'battleResolved', cityId: city.id, attackerFactionId, ...(oldOwner !== undefined ? { defenderFactionId: oldOwner } : {}), attackerWon: false, attackerLosses: atkLoss, defenderLosses: defLoss, capturedGenerals: 0 });
+    // 攻方虽退，守方也伤元气：城防/统治度下降，长期围攻才能破城 [推定]
+    city.order = clamp(city.order - (4 + Math.floor(nextRandom(s) * 4)), 0, 100);
+    ev.push({
+      type: 'battleResolved',
+      cityId: city.id,
+      attackerFactionId,
+      ...(oldOwner !== undefined ? { defenderFactionId: oldOwner } : {}),
+      attackerWon: false,
+      attackerLosses: atkLoss,
+      defenderLosses: defLoss,
+      capturedGenerals: 0,
+    });
   }
 }

@@ -38,9 +38,15 @@ export function launchAiBattle(
   const city = s.cities[order.from]!;
   const rice = Math.min(city.rice, Math.max(300, 500));
   city.rice -= rice;
-  ev.push({ type: 'march', fromCityId: order.from as never, toCityId: order.to as never, factionId: order.factionId as never });
+  ev.push({
+    type: 'march',
+    fromCityId: order.from as never,
+    toCityId: order.to as never,
+    factionId: order.factionId as never,
+  });
   const target = s.cities[order.to]!;
-  const targetIsPlayer = target.ownerId !== undefined && s.factions[target.ownerId]?.isPlayer === true;
+  const targetIsPlayer =
+    target.ownerId !== undefined && s.factions[target.ownerId]?.isPlayer === true;
   if (targetIsPlayer) {
     s.flags.pendingAiMarch = JSON.stringify(order);
     return { battle: true };
@@ -68,6 +74,7 @@ export function runAiFrom(s: GameState, ev: GameEvent[], startIndex: number): { 
     if (!faction.alive || faction.isPlayer) continue;
     s.flags.aiResumeFrom = i;
     rebalanceGarrisons(s, faction);
+    supplyFrontline(s, faction);
     let guard = 0;
     while (faction.commandBooksLeft > 0 && guard < 40) {
       guard += 1;
@@ -110,16 +117,33 @@ function rebalanceGarrisons(s: GameState, faction: Faction): void {
   const group = (city: City): General[] =>
     cityGenerals(s, city.id).filter((g) => g.factionId === faction.id);
 
-  // 从「非边境且武将多」的城调出，补充「守备薄弱」的城
+  // 收尾阶段：与「只剩一两城的敌人」接壤的城作为主攻方向，尽量堆兵
+  const weakFoes = new Set(
+    s.factions
+      .filter((f) => f.alive && f.id !== faction.id && factionCities(s, f.id).length <= 2)
+      .map((f) => f.id),
+  );
+  const focus = owned.filter((c) =>
+    (getAdjacency()[c.id] ?? []).some((e) => {
+      const n = s.cities[e.to];
+      return n && n.ownerId !== undefined && weakFoes.has(n.ownerId);
+    }),
+  );
+  const maxPerCity = Math.max(1, Math.min(RULES.maxGeneralsPerCity, 10));
+
+  const receivers = [
+    ...focus.filter((c) => group(c).length < maxPerCity),
+    ...owned
+      .filter((c) => group(c).length < 3 && (!border.has(c.id) || group(c).length < 2))
+      .sort((a, b) => group(a).length - group(b).length),
+  ];
+  // 内地（非边境）城只留 1~2 将守备，其余全部调往主攻方向 / 边境
   const donors = owned
-    .filter((c) => !border.has(c.id) && group(c).length >= 3)
+    .filter((c) => !focus.includes(c) && group(c).length > (border.has(c.id) ? 2 : 1))
     .sort((a, b) => group(b).length - group(a).length);
-  const receivers = owned
-    .filter((c) => group(c).length < 3 && (!border.has(c.id) || group(c).length < 2))
-    .sort((a, b) => group(a).length - group(b).length);
 
   for (const to of receivers) {
-    const from = donors[0];
+    const from = donors.find((c) => group(c).length > (border.has(c.id) ? 2 : 1));
     if (!from) break;
     const pool = group(from)
       .filter((g) => g.id !== faction.rulerId && !g.usedThisMonth)
@@ -128,7 +152,38 @@ function rebalanceGarrisons(s: GameState, faction: Faction): void {
     if (!mover) continue;
     mover.location = { kind: 'city', cityId: to.id };
     mover.usedThisMonth = true;
-    if (group(from).length <= 2) donors.shift();
+  }
+}
+
+/**
+ * 前线补给 [推定]：AI 只会把钱粮留在「开发得最好」的城里，
+ * 边境城一旦米为 0 就既买不了米也征不了兵，导致攻势耗尽、
+ * 长期对局退化成两三强边界拉锯。这里沿道路把内地余粮调入前线。
+ */
+function supplyFrontline(s: GameState, faction: Faction): void {
+  const owned = factionCities(s, faction.id);
+  const border = new Set(borderCities(s, faction).map((c) => c.id));
+  const cities = owned;
+  for (const to of cities) {
+    const isFront = border.has(to.id);
+    const riceNeed = isFront ? 900 : 0;
+    const goldNeed = isFront ? 400 : 0;
+    if (to.rice >= riceNeed && to.gold >= goldNeed) continue;
+    const donors = (getAdjacency()[to.id] ?? [])
+      .map((e) => s.cities[e.to])
+      .filter((c): c is City => Boolean(c) && c!.ownerId === faction.id)
+      .filter((c) => !border.has(c.id) || cities.length <= 2)
+      .sort((a, b) => b.rice - a.rice);
+    for (const from of donors) {
+      const riceGive = Math.min(Math.max(0, riceNeed - to.rice), Math.max(0, from.rice - 700));
+      const goldGive = Math.min(Math.max(0, goldNeed - to.gold), Math.max(0, from.gold - 300));
+      if (riceGive < 200 && goldGive < 100) continue;
+      from.rice -= riceGive;
+      to.rice += riceGive;
+      from.gold -= goldGive;
+      to.gold += goldGive;
+      break;
+    }
   }
 }
 
@@ -137,7 +192,9 @@ function bestMarch(s: GameState, faction: Faction): MarchOrder | null {
   const p = faction.personality;
   const border = borderCities(s, faction);
   for (const city of border) {
-    const gens = cityGenerals(s, city.id).filter((g) => g.factionId === faction.id && !g.usedThisMonth);
+    const gens = cityGenerals(s, city.id).filter(
+      (g) => g.factionId === faction.id && !g.usedThisMonth,
+    );
     const troops = gens.reduce((a, g) => a + g.troops, 0);
     if (troops < 1500 || city.rice < 500) continue;
     // 原版一方最多 10 队；留 1 将守城（若有余力）
@@ -156,7 +213,8 @@ function bestMarch(s: GameState, faction: Faction): MarchOrder | null {
       if (!target || target.ownerId === faction.id) continue;
       if ((faction.alliances[target.ownerId ?? -1]?.monthsLeft ?? 0) > 0) continue;
       const isEmpty = target.ownerId === undefined;
-      const targetIsPlayer = target.ownerId !== undefined && s.factions[target.ownerId]?.isPlayer === true;
+      const targetIsPlayer =
+        target.ownerId !== undefined && s.factions[target.ownerId]?.isPlayer === true;
       if (targetIsPlayer) {
         if (p.aggression < 0.55) continue; // 谨慎的 AI 不轻易开战
         // 开局宽限期（按难度）：低难度给玩家更多时间经营
@@ -167,10 +225,17 @@ function bestMarch(s: GameState, faction: Faction): MarchOrder | null {
         const playerCities = s.cities.filter((c) => c.ownerId === target.ownerId).length;
         if (playerCities <= 1 && p.aggression < 0.8) continue;
       }
-      const defGens = target.ownerId !== undefined
-        ? cityGenerals(s, target.id).filter((g) => g.factionId === target.ownerId)
-        : [];
-      const defTroops = defGens.reduce((a, g) => a + g.troops, 0) + (defGens.length === 0 ? 400 : 0);
+      const defGens =
+        target.ownerId !== undefined
+          ? cityGenerals(s, target.id).filter((g) => g.factionId === target.ownerId)
+          : [];
+      // 收尾：敌势力只剩一两城时不计代价猛攻；自己只剩一城则倾巢而出 [推定]
+      const foeCities = target.ownerId !== undefined ? factionCities(s, target.ownerId).length : 0;
+      const myCities = factionCities(s, faction.id).length;
+      const finishNeed =
+        foeCities > 0 && foeCities <= 2 ? 0.85 : myCities <= 1 ? 0.6 : Number.POSITIVE_INFINITY;
+      const defTroops =
+        defGens.reduce((a, g) => a + g.troops, 0) + (defGens.length === 0 ? 400 : 0);
       const advantage = send / Math.max(1, defTroops + target.order);
       // 对玩家用兵更谨慎：玩家会亲自指挥，AI 需要压倒性优势
       if (targetIsPlayer) {
@@ -179,10 +244,21 @@ function bestMarch(s: GameState, faction: Faction): MarchOrder | null {
       }
       // 空城优先，且要求明显优势
       if (isEmpty && advantage > 0.8) {
-        return { from: city.id, to: target.id, factionId: faction.id, generalIds: attackers.map((g) => g.id) };
+        return {
+          from: city.id,
+          to: target.id,
+          factionId: faction.id,
+          generalIds: attackers.map((g) => g.id),
+        };
       }
-      if (!isEmpty && advantage > 1.2 - p.aggression * 0.45) {
-        return { from: city.id, to: target.id, factionId: faction.id, generalIds: attackers.map((g) => g.id) };
+      const need = Math.min(1.2 - p.aggression * 0.45, finishNeed);
+      if (!isEmpty && advantage > need) {
+        return {
+          from: city.id,
+          to: target.id,
+          factionId: faction.id,
+          generalIds: attackers.map((g) => g.id),
+        };
       }
     }
   }
@@ -194,7 +270,9 @@ function bestPlan(s: GameState, faction: Faction): Plan | null {
   const border = new Set(borderCities(s, faction).map((c) => c.id));
 
   for (const city of factionCities(s, faction.id)) {
-    const gens = cityGenerals(s, city.id).filter((g) => g.factionId === faction.id && !g.usedThisMonth);
+    const gens = cityGenerals(s, city.id).filter(
+      (g) => g.factionId === faction.id && !g.usedThisMonth,
+    );
     if (gens.length === 0) continue;
     const isBorder = border.has(city.id);
     const idle = gens.slice();
@@ -207,7 +285,10 @@ function bestPlan(s: GameState, faction: Faction): Plan | null {
         continue;
       }
       if (g.troops < cap && city.gold >= 60 && city.rice >= 300) {
-        const amount = Math.min(cap - g.troops, Math.floor((city.gold / RULES.goldPer100Troops) * 100));
+        const amount = Math.min(
+          cap - g.troops,
+          Math.floor((city.gold / RULES.goldPer100Troops) * 100),
+        );
         if (amount >= 100) {
           plans.push({ city, general: g, score: 45 + (isBorder ? 15 : 0) + (cap - g.troops) / 40 });
         }
@@ -238,12 +319,13 @@ function bestPlan(s: GameState, faction: Faction): Plan | null {
 function runPlan(s: GameState, faction: Faction, plan: Plan): void {
   const { city, general: g } = plan;
   const month = s.date.month;
-  const disasterSeason = (RULES.floodMonths as readonly number[]).includes(month) ||
+  const disasterSeason =
+    (RULES.floodMonths as readonly number[]).includes(month) ||
     (RULES.droughtMonths as readonly number[]).includes(month);
 
-  // 缺粮时买米（2 金 = 1 米）
-  if (city.rice < 400 && city.gold >= 300) {
-    const want = Math.min(RULES.maxRice - city.rice, 1200);
+  // 缺粮时买米（2 金 = 1 米）；边境大军更要多囤，否则打不动也守不住 [推定]
+  if (city.rice < 800 && city.gold >= 300) {
+    const want = Math.min(RULES.maxRice - city.rice, 1600);
     const buy = Math.min(want, Math.floor(city.gold / 2));
     if (buy >= 100) {
       city.gold -= Math.ceil(buy / 2);
@@ -258,7 +340,9 @@ function runPlan(s: GameState, faction: Faction, plan: Plan): void {
     const rice = Math.min(100, city.rice);
     city.gold -= gold;
     city.rice -= rice;
-    const gain = Math.round((gold / 100) * ((gov?.virtue ?? 60) / 6) + (rice / 100) * ((gov?.virtue ?? 60) / 9));
+    const gain = Math.round(
+      (gold / 100) * ((gov?.virtue ?? 60) / 6) + (rice / 100) * ((gov?.virtue ?? 60) / 9),
+    );
     city.order = Math.min(100, city.order + Math.max(1, gain));
     return;
   }
@@ -270,7 +354,10 @@ function runPlan(s: GameState, faction: Faction, plan: Plan): void {
   }
   // 征兵
   if (g.troops < 1000 && city.gold >= 60 && city.rice >= 300) {
-    const amount = Math.min(1000 - g.troops, Math.floor((city.gold / RULES.goldPer100Troops) * 100));
+    const amount = Math.min(
+      1000 - g.troops,
+      Math.floor((city.gold / RULES.goldPer100Troops) * 100),
+    );
     if (amount >= 100) {
       city.gold -= Math.ceil((amount / 100) * RULES.goldPer100Troops);
       g.troops = Math.min(1000, g.troops + amount);
@@ -281,7 +368,8 @@ function runPlan(s: GameState, faction: Faction, plan: Plan): void {
   if (city.gold > 150) {
     const gain = Math.round(g.int * 2.2 + 8) + Math.round(nextRandom(s) * 10);
     if (city.land < 600) city.land = Math.min(RULES.maxLand, city.land + gain);
-    else if (city.industry < RULES.maxIndustry) city.industry = Math.min(RULES.maxIndustry, city.industry + gain);
+    else if (city.industry < RULES.maxIndustry)
+      city.industry = Math.min(RULES.maxIndustry, city.industry + gain);
     else city.pop = Math.min(RULES.maxPop, city.pop + gain * 60);
     city.order = Math.min(100, city.order + 1);
     return;
