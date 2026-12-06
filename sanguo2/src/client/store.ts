@@ -321,7 +321,10 @@ export function battleClickHex(hex: Hex): void {
       showToast('该部队本日已行动', 'info');
       return;
     }
-    if (dist <= (selected.buff.strongBow > 0 && selected.mix.archer >= 2 ? 2 : 1) && !selected.acted) {
+    if (
+      dist <= (selected.buff.strongBow > 0 && selected.mix.archer >= 2 ? 2 : 1) &&
+      !selected.acted
+    ) {
       const res = attackUnit(next, s, selected.id, clicked.id);
       battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
       afterBattleAction(s, next);
@@ -507,14 +510,32 @@ export function startDuelInBattle(
 /** 单挑结果落到战场与势力身上：败者部队溃散，战果写进战报与提示 */
 function settleDuel(s: GameState, d: DuelState): DuelResolution | null {
   const b = activeBattle.value;
+  if (d.winner === 'draw') {
+    // 停战：不分胜负，双方收兵回阵，部队与武将都不受损
+    showToast('双方罢兵，不分胜负', 'info');
+    playSfx('ok');
+    pushChronicle(
+      [{ type: 'duel', winnerId: d.attackerId, loserId: d.defenderId, result: 'flee' }],
+      s,
+    );
+    return null;
+  }
   const res = resolveDuel(s, d, b?.cityId);
   if (!res) return null;
   if (b) {
     const nb = structuredClone(b);
     const lu = nb.units.find((u) => u.generalId === res.loserId);
     if (lu) {
-      lu.troops = 0;
-      lu.hp = 0;
+      if (
+        res.result === 'flee' &&
+        d.retreated === (res.loserId === d.attackerId ? 'attacker' : 'defender')
+      ) {
+        // 撤退/投降：部队未溃散，但兵力受损
+        lu.troops = Math.round(lu.troops * 0.7);
+      } else {
+        lu.troops = 0;
+        lu.hp = 0;
+      }
     }
     activeBattle.value = nb;
   }

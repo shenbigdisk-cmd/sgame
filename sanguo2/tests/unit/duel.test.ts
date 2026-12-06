@@ -139,3 +139,29 @@ describe('单挑后的处置', () => {
     }
   });
 });
+
+describe('停战与投降', () => {
+  it('停战以平局收场，双方不受伤', () => {
+    const s = createInitialState(START_SCENARIO, 41);
+    const a = s.generals.find((g) => g.key === 'guanyu')!;
+    const d = s.generals.find((g) => g.key === 'lvbu')!;
+    const duel = initDuel(s, a.id, d.id);
+    stepDuel(s, duel, 'truce', items, 'attacker');
+    expect(duel.winner).toBe('draw');
+    expect(duel.attackerHp).toBe(duel.attackerMax);
+    expect(duel.defenderHp).toBe(duel.defenderMax);
+  });
+
+  it('投降判负但不致残，败者保命', () => {
+    const s = createInitialState(START_SCENARIO, 42);
+    const a = s.generals.find((g) => g.key === 'guanyu')!;
+    const d = s.generals.find((g) => g.key === 'lvbu')!;
+    const duel = initDuel(s, a.id, d.id);
+    stepDuel(s, duel, 'surrender', items, 'attacker');
+    expect(duel.winner).toBe('defender');
+    const res = resolveDuel(s, duel);
+    expect(res?.result).toBe('flee');
+    expect(a.status).toBe('active');
+    expect(a.hp).toBeGreaterThan(0);
+  });
+});

@@ -23,8 +23,12 @@ export function DuelView() {
           <div class="duelist">
             <img src={getPortraitUrl(aDef?.key ?? '')} alt="" />
             <div class="name">{aDef ? localName(aDef.name) : 'A'}</div>
-            <div class="hpbar"><div style={{ width: `${(d.attackerHp / d.attackerMax) * 100}%` }} /></div>
-            <div class="muted">{isZh ? '体力' : 'HP'} {Math.round(d.attackerHp)}/{d.attackerMax} · 武{generalWar(a!)}</div>
+            <div class="hpbar">
+              <div style={{ width: `${(d.attackerHp / d.attackerMax) * 100}%` }} />
+            </div>
+            <div class="muted">
+              {isZh ? '体力' : 'HP'} {Math.round(d.attackerHp)}/{d.attackerMax} · 武{generalWar(a!)}
+            </div>
           </div>
           <div class="vs">
             <div>{isZh ? `第 ${d.round} 回合` : `Round ${d.round}`}</div>
@@ -33,23 +37,35 @@ export function DuelView() {
           <div class="duelist">
             <img src={getPortraitUrl(bDef?.key ?? '')} alt="" />
             <div class="name">{bDef ? localName(bDef.name) : 'B'}</div>
-            <div class="hpbar"><div class="foe" style={{ width: `${(d.defenderHp / d.defenderMax) * 100}%` }} /></div>
-            <div class="muted">{isZh ? '体力' : 'HP'} {Math.round(d.defenderHp)}/{d.defenderMax} · 武{generalWar(b!)}</div>
+            <div class="hpbar">
+              <div class="foe" style={{ width: `${(d.defenderHp / d.defenderMax) * 100}%` }} />
+            </div>
+            <div class="muted">
+              {isZh ? '体力' : 'HP'} {Math.round(d.defenderHp)}/{d.defenderMax} · 武{generalWar(b!)}
+            </div>
           </div>
         </div>
 
-        <ul class="duel-log">{d.log.slice(0, 6).map((l) => <li>{l}</li>)}</ul>
+        <ul class="duel-log">
+          {d.log.slice(0, 6).map((l) => (
+            <li>{l}</li>
+          ))}
+        </ul>
 
         {d.winner ? (
           <div class="duel-actions">
             <b>
               {d.winner === 'draw'
-                ? isZh ? '不分胜负' : 'Draw'
+                ? isZh
+                  ? '不分胜负'
+                  : 'Draw'
                 : d.winner === 'attacker'
                   ? `${aDef ? localName(aDef.name) : 'A'} 胜`
                   : `${bDef ? localName(bDef.name) : 'B'} 胜`}
             </b>
-            <button class="btn primary" onClick={closeDuel}>{isZh ? '返回战场' : 'Return'}</button>
+            <button class="btn primary" onClick={closeDuel}>
+              {isZh ? '返回战场' : 'Return'}
+            </button>
           </div>
         ) : (
           <div class="duel-actions">
@@ -58,7 +74,9 @@ export function DuelView() {
                 {DUEL_MOVES[m].name}
               </button>
             ))}
-            <button class="btn primary" onClick={duelAuto}>{isZh ? '自动' : 'Auto'}</button>
+            <button class="btn primary" onClick={duelAuto}>
+              {isZh ? '自动' : 'Auto'}
+            </button>
           </div>
         )}
       </div>

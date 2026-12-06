@@ -151,7 +151,7 @@ export interface FieldBattle {
   pendingDuelLoser?: { side: 'attacker' | 'defender'; generalId: GeneralId };
 }
 
-export type DuelMove = 'probe' | 'attack' | 'reckless' | 'tactic' | 'flee';
+export type DuelMove = 'probe' | 'attack' | 'reckless' | 'tactic' | 'flee' | 'truce' | 'surrender';
 
 export interface DuelState {
   attackerId: GeneralId;

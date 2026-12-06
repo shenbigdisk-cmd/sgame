@@ -15,8 +15,10 @@ export const DUEL_MOVES: Record<DuelMove, { name: string; desc: string }> = {
   probe: { name: '牵制', desc: '必中，伤害小' },
   attack: { name: '攻击', desc: '命中一般，伤害一般' },
   reckless: { name: '舍身一击', desc: '命中低，伤害大，失手自损' },
-  tactic: { name: '战术', desc: '停战/劝降' },
-  flee: { name: '撤退', desc: '可能损失体力' },
+  tactic: { name: '劝降', desc: '敌将体力低、我方智德高时可能心服' },
+  flee: { name: '撤退', desc: '判负，可能损失体力' },
+  truce: { name: '停战', desc: '双方罢兵，不分胜负' },
+  surrender: { name: '投降', desc: '认输保命，全军士气受损' },
 };
 
 function itemOf(items: ItemDef[], id: number | undefined): ItemDef | undefined {
@@ -67,6 +69,11 @@ export function duelHitChance({ attacker, defender, move, items }: DuelHitInput)
   if (move === 'reckless') return clamp(base + 0.25 - 0.28 + heavy, 0.12, 0.6);
   return clamp(base + 0.06 + heavy, 0.2, 0.92);
 }
+
+/**
+ * 投降者士气全失：全军攻击下降一日 [推定]，用于 store 里投降后的战场惩罚。
+ */
+export const SURRENDER_PENALTY = 0.85;
 
 /**
  * 单挑胜者如何处置败将 [推定]：
@@ -146,6 +153,31 @@ export function stepDuel(
   const d = s.generals[duel.defenderId]!;
   const player = playerSide === 'attacker' ? a : d;
   const ai = playerSide === 'attacker' ? d : a;
+
+  if (playerMove === 'truce') {
+    duel.winner = 'draw';
+    duel.log.unshift('双方罢兵，不分胜负');
+    return {
+      text: '停战',
+      damageToDefender: 0,
+      damageToAttacker: 0,
+      selfDamage: 0,
+      winner: 'draw',
+    };
+  }
+
+  if (playerMove === 'surrender') {
+    duel.winner = playerSide === 'attacker' ? 'defender' : 'attacker';
+    duel.retreated = playerSide;
+    duel.log.unshift(`${player.key} 弃械认输`);
+    return {
+      text: '投降',
+      damageToDefender: 0,
+      damageToAttacker: 0,
+      selfDamage: 0,
+      winner: duel.winner,
+    };
+  }
 
   if (playerMove === 'flee') {
     const loss = weight(player, items) > 12 ? rngInt(s, 2, 6) : rngInt(s, 0, 3);
