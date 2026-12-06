@@ -31,6 +31,7 @@ import type {
 import { createInitialState, loadStaticContent, START_SCENARIO } from '@content/load';
 import { localName, setLocale, type Locale } from '@content/i18n';
 import { saveToSlot } from './save';
+import { playSfx, setSfxEnabled } from './sfx';
 
 export type StaticContent = ReturnType<typeof loadStaticContent>;
 export const staticContent = loadStaticContent();
@@ -53,6 +54,13 @@ export const showNewGame = signal(false);
 export const showChronicle = signal(false);
 export const showRank = signal(false);
 export const selectedDetailId = signal<GeneralId | null>(null);
+export const sfxOn = signal(true);
+export function toggleSfx(): void {
+  sfxOn.value = !sfxOn.value;
+  setSfxEnabled(sfxOn.value);
+  if (sfxOn.value) playSfx('click');
+}
+
 
 export function closeGeneralDetail(): void {
   selectedDetailId.value = null;
@@ -87,6 +95,7 @@ export function toggleLocale(): void {
 }
 
 export function showToast(msg: string, kind: 'error' | 'info' = 'error'): void {
+  playSfx(kind === 'error' ? 'error' : 'click');
   toastKind.value = kind;
   toastMessage.value = msg;
   const captured = msg;
@@ -143,6 +152,7 @@ export function issueCommand(cmd: Command): Result {
   undoStack.push(prev);
   undoDepth.value = undoStack.length;
   game.value = next;
+  playSfx('ok');
   pushChronicle(events, next);
   if (events.length > 0) showToast(summarize(events[0]!, next), 'info');
   selectedGeneralId.value = null;
@@ -255,6 +265,7 @@ function startBattle(
     `${cityDef ? localName(cityDef.name) : cityId} 之战：第 1 日`,
     ...battle.log,
   ];
+  playSfx('march');
   s.phase = 'battle';
   activeBattle.value = battle;
   battleLog.value = battle.log.slice();
@@ -440,6 +451,7 @@ function finishBattle(s: GameState, b: FieldBattle): void {
   activeDuel.value = null;
   selectedBattleUnitId.value = null;
   s.phase = 'orders';
+  playSfx(summary.attackerWon ? 'capture' : 'defeat');
   showToast(
     summary.attackerWon
       ? `${nameOfCity(b.cityId)} 陷落！`

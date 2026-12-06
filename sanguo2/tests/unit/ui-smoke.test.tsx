@@ -10,7 +10,13 @@ import {
   playerMarch,
   selectedCityId,
   selectedDetailId,
+  showAdvisor,
+  showChronicle,
+  showNewGame,
   showRank,
+  showSaveModal,
+  undoDepth,
+  undoLastCommand,
   showHelp,
   startNewGame,
 } from '@client/store';
@@ -161,4 +167,66 @@ it('从界面点击可发出「开发」指令：命令书减少', async () => {
   expect(game.value.cities[city.id]!.industry).toBeGreaterThanOrEqual(industryBefore);
   render(<App />, host);
   expect(host.querySelector('[data-testid="execute"]')).not.toBeNull();
+});
+
+it('撤销可回滚上一条指令；结束本月后撤销栈清空', async () => {
+  startNewGame(0 as FactionId, 557);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const city = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  selectedCityId.value = city.id;
+
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const actionSelect = host.querySelector('[data-testid="action"]') as HTMLSelectElement;
+  actionSelect.value = 'develop';
+  actionSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  await tick();
+
+  const books0 = game.value.factions[pf.id]!.commandBooksLeft;
+  (host.querySelector('[data-testid="execute"]') as HTMLButtonElement).click();
+  await tick();
+  expect(game.value.factions[pf.id]!.commandBooksLeft).toBe(books0 - 1);
+
+  undoLastCommand();
+  expect(game.value.factions[pf.id]!.commandBooksLeft).toBe(books0);
+  expect(undoDepth.value).toBe(0);
+
+  issueCommand({ type: 'endTurn' });
+  expect(undoDepth.value).toBe(0);
+});
+
+it('所有弹窗都能无异常渲染', async () => {
+  startNewGame(2 as FactionId, 558);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+
+  const cases: Array<[import('@preact/signals').Signal<boolean>, string]> = [
+    [showHelp, '.modal'],
+    [showChronicle, '.chronicle'],
+    [showAdvisor, '.tips'],
+    [showSaveModal, '.saves'],
+    [showNewGame, '.lord-grid'],
+  ];
+  for (const [sig] of cases) {
+    sig.value = true;
+    render(<App />, host);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(host.querySelectorAll('.modal').length).toBeGreaterThan(0);
+    sig.value = false;
+  }
+
+  // 战报列表需要有内容时也不崩
+  issueCommand({ type: 'endTurn' });
+  showChronicle.value = true;
+  render(<App />, host);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(host.querySelectorAll('.chronicle li').length).toBeGreaterThan(0);
+  showChronicle.value = false;
+
+  // 结束面板
+  game.value = { ...game.value, flags: { ...game.value.flags, gameOver: true, playerWon: true } };
+  render(<App />, host);
+  expect(host.textContent).toContain('天下统一');
+  game.value = { ...game.value, flags: { ...game.value.flags, gameOver: false } };
 });

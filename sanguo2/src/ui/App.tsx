@@ -30,9 +30,11 @@ import {
   showRoads,
   showSaveModal,
   showToast,
+  sfxOn,
   startNewGame,
   staticContent,
   toggleLocale,
+  toggleSfx,
   undoDepth,
   undoLastCommand,
 } from '@client/store';
@@ -166,6 +168,7 @@ export function App() {
           <button class="btn small" onClick={() => (showRank.value = true)}>{isZh ? '势力' : 'Factions'}</button>
           <button class="btn small" onClick={() => (showAdvisor.value = !showAdvisor.value)}>{isZh ? '军师' : 'Advisor'}</button>
           <button class="btn small" onClick={async () => { showSaves.value = await listSaves(); showSaveModal.value = true; }}>{isZh ? '存档' : 'Save'}</button>
+          <button class="btn small" onClick={toggleSfx}>{sfxOn.value ? (isZh ? '音效开' : 'SFX on') : isZh ? '音效关' : 'SFX off'}</button>
           <button class="btn small" onClick={() => (showNewGame.value = true)}>{isZh ? '新局' : 'New'}</button>
           <button class="btn small" disabled={undoDepth.value === 0} onClick={undoLastCommand}>{isZh ? '撤销' : 'Undo'}</button>
           <button class="btn small" onClick={toggleLocale}>{isZh ? 'EN' : '中'}</button>
