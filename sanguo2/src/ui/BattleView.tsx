@@ -1,0 +1,166 @@
+import { computed } from '@preact/signals';
+import { FORMATION_INFO, STRATAGEMS, TACTICS, terrainAt, usableStratagems } from '@core/battle/field';
+import { generalLevel, generalWar } from '@core/selectors';
+import type { Formation } from '@core/types';
+import { localName } from '@content/i18n';
+import {
+  activeBattle,
+  battleAttackNearest,
+  battleAutoResolve,
+  battleRetreat,
+  battleWait,
+  battleEndDay,
+  battleLog,
+  battleMoveSelected,
+  battleSetFormation,
+  battleUseStratagem,
+  battleUseTactic,
+  game,
+  playerBattleSide,
+  selectedBattleUnitId,
+  staticContent,
+} from '@client/store';
+import { zh } from './format';
+
+const TERRAIN_LABEL: Record<string, string> = {
+  plain: '平地',
+  forest: '森林',
+  hill: '山地',
+  water: '水',
+  city: '城',
+  road: '道路',
+  desert: '沙地',
+};
+
+export function BattleView() {
+  const b = activeBattle.value;
+  if (!b) return null;
+  const s = game.value;
+  const isZh = zh();
+  const side = playerBattleSide.value;
+  const myUnits = b.units.filter((u) => u.side === side && u.troops > 0);
+  const sel = b.units.find((u) => u.id === selectedBattleUnitId.value) ?? myUnits[0];
+  const foe = b.units.filter((u) => u.side !== side && u.troops > 0);
+  const cityDef = staticContent.cities[b.cityId];
+  const selGen = sel ? s.generals[sel.generalId] : undefined;
+  const strats = sel ? usableStratagems(b, s, sel.id) : [];
+
+  return (
+    <div class="battle-overlay">
+      <header class="battle-head">
+        <div class="battle-title">
+          {cityDef ? localName(cityDef.name) : b.cityId} · 第 {b.day} / {b.maxDays} 日
+        </div>
+        <div class="battle-side">
+          {isZh ? '我军' : 'Mine'} {myUnits.reduce((a, u) => a + u.troops, 0)} 兵 · {isZh ? '敌军' : 'Foe'} {foe.reduce((a, u) => a + u.troops, 0)} 兵 · 粮 {b.attackerRice}
+        </div>
+        <button class="btn small" onClick={battleAutoResolve}>{isZh ? '自动作战' : 'Auto'}</button>
+      </header>
+
+      <div class="battle-grid-wrap">
+        <div class="battle-grid" style={`grid-template-columns:repeat(${b.terrain[0]?.length ?? 13},1fr)`}>
+          {b.terrain.map((row, r) =>
+            row.map((t, q) => {
+              const unit = b.units.find((u) => u.troops > 0 && u.q === q && u.r === r);
+              const isSel = unit && unit.id === sel?.id;
+              const isFoe = unit && unit.side !== side;
+              const gen = unit ? s.generals[unit.generalId] : undefined;
+              return (
+                <div
+                  class={`cell t-${t} ${isSel ? 'sel' : ''} ${isFoe ? 'foe' : ''} ${unit && !isFoe ? 'mine' : ''}`}
+                  onClick={() => {
+                    if (unit && unit.side === side) selectedBattleUnitId.value = unit.id;
+                    else if (unit && isFoe) battleAttackNearest();
+                  }}
+                  title={`${TERRAIN_LABEL[t] ?? t} (${q},${r})`}
+                >
+                  {unit && (
+                    <>
+                      <span class="u-name">{gen ? shortName(gen.key) : '军'}</span>
+                      <span class="u-troop">{unit.troops}</span>
+                      {unit.commander && <span class="u-star">★</span>}
+                    </>
+                  )}
+                </div>
+              );
+            }),
+          )}
+        </div>
+      </div>
+
+      <div class="battle-controls">
+        {sel && selGen ? (
+          <>
+            <div class="unit-card">
+              <b>{localName(staticContent.generals[sel.generalId]?.name ?? { zh: '兵', en: 'Unit' })}</b>
+              <span>兵 {sel.troops}/{sel.startTroops}</span>
+              <span>体 {sel.hp}</span>
+              <span>武 {generalWar(selGen)} 智 {selGen.int}</span>
+              <span>战术值 {sel.tacticPoints}</span>
+              <span>{FORMATION_INFO[sel.formation].name}</span>
+              {sel.stunned > 0 && <span class="warn">受缚 {sel.stunned}</span>}
+            </div>
+            <div class="btn-row">
+              <button class="btn" onClick={() => battleMoveSelected(-1, 0)}>←</button>
+              <button class="btn" onClick={() => battleMoveSelected(1, 0)}>→</button>
+              <button class="btn" onClick={() => battleMoveSelected(0, -1)}>↑</button>
+              <button class="btn" onClick={() => battleMoveSelected(0, 1)}>↓</button>
+              <button class="btn primary" onClick={battleAttackNearest}>{isZh ? '攻击最近敌军' : 'Attack'}</button>
+              <button class="btn" onClick={battleWait}>{isZh ? '待机' : 'Wait'}</button>
+              <button class="btn" onClick={battleEndDay}>{isZh ? '结束本日' : 'End day'}</button>
+              {side === 'attacker' && (
+                <button class="btn" onClick={battleRetreat}>{isZh ? '撤退' : 'Retreat'}</button>
+              )}
+            </div>
+            <div class="btn-row wrap">
+              <span class="mini-label">{isZh ? '阵法' : 'Formation'}:</span>
+              {(Object.keys(FORMATION_INFO) as Formation[]).map((f) => (
+                <button class={`chip ${sel.formation === f ? 'on' : ''}`} title={FORMATION_INFO[f].effect} onClick={() => battleSetFormation(f)}>
+                  {FORMATION_INFO[f].name}
+                </button>
+              ))}
+            </div>
+            <div class="btn-row wrap">
+              <span class="mini-label">{isZh ? '战术' : 'Tactics'}:</span>
+              {Object.entries(TACTICS).map(([id, info]) => (
+                <button
+                  class="chip"
+                  disabled={sel.tacticPoints < info.cost || (info.requiresInt ? selGen.int < info.requiresInt : false)}
+                  title={info.desc}
+                  onClick={() => battleUseTactic(id as never)}
+                >
+                  {info.name} ({info.cost})
+                </button>
+              ))}
+            </div>
+            {strats.length > 0 && (
+              <div class="btn-row wrap">
+                <span class="mini-label">{isZh ? '计策' : 'Schemes'}:</span>
+                {strats.map((id) => (
+                  <button class="chip" title={STRATAGEMS[id].desc} onClick={() => battleUseStratagem(id)}>
+                    {STRATAGEMS[id].name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <div class="muted">{isZh ? '我军已无可用部队' : 'No units left'}</div>
+        )}
+        <ul class="battle-log">
+          {battleLog.value.slice(0, 5).map((l) => <li>{l}</li>)}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function shortName(key: string): string {
+  const def = staticContent.generals.find((g) => g.key === key);
+  if (!def) return key.slice(0, 2);
+  const zhName = localName(def.name);
+  return zhName.length > 2 ? zhName.slice(0, 2) : zhName;
+}
+
+export const battleTerrainAt = computed(() => terrainAt);
+export { generalLevel };

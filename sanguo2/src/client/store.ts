@@ -1,59 +1,76 @@
 import { computed, signal } from '@preact/signals';
-import '@core/turn/pipeline';
-import { autoResolveDuel, initDuel, stepDuel, type DuelStance, type DuelState } from '@core/battle/duel';
-import { resolveQuickBattle } from '@core/battle/quick';
+import { autoResolveFieldBattle } from '@core/battle/auto';
 import {
-  applyTacticalOutcome,
-  attackTacticalUnit,
+  applyBattleOutcome,
+  attackUnit,
   canMoveTo,
-  endTacticalDay,
-  initTacticalBattle,
-  moveTacticalUnit,
-  type TacticalBattle,
-} from '@core/battle/tactical';
-import { dispatch, type Command, type Result } from '@core/commands';
+  castStratagem,
+  createBattle,
+  endDay,
+  moveUnit,
+  setFormation,
+  useTactic,
+  type StratagemId,
+  type TacticId,
+} from '@core/battle/field';
+import { applyDuelToGenerals, autoResolveDuel, initDuel, stepDuel } from '@core/battle/duel';
+import { dispatch, type Command, type Forecast, forecastCommand, type Result } from '@core/commands';
 import type { GameEvent } from '@core/events';
-import { runScriptedEvents, type ScriptedEventDef } from '@core/events/dsl';
-import { hexDist, type Hex } from '@core/hex';
-import { resumeAfterBattles } from '@core/turn/pipeline';
-import type { CityId, FactionId, GameState, GeneralId } from '@core/types';
-import { createInitialState, loadStaticContent } from '@content/load';
+import type { Hex } from '@core/hex';
+import { runPlayerEndTurn, resumeEndTurn } from '@core/turn/pipeline';
+import type {
+  CityId,
+  DuelMove,
+  DuelState,
+  FactionId,
+  FieldBattle,
+  Formation,
+  GameState,
+  GeneralId,
+} from '@core/types';
+import { createInitialState, loadStaticContent, START_SCENARIO } from '@content/load';
 import { localName, setLocale, type Locale } from '@content/i18n';
-import eventsRaw from '../../content/base/events.json';
-import { formatGameEvent } from './formatEvent';
-import { formatCommandText } from './formatCommand';
 import { saveToSlot } from './save';
 
 export type StaticContent = ReturnType<typeof loadStaticContent>;
 export const staticContent = loadStaticContent();
-export const game = signal<GameState>(createInitialState('190-dongzhuo', 19001));
+
+export const game = signal<GameState>(createInitialState(START_SCENARIO, 18901));
 export const selectedCityId = signal<CityId | null>(2 as CityId);
-export const showRoads = signal(true);
 export const localeSignal = signal<Locale>('zh-Hans');
+export const showRoads = signal(true);
 export const toastMessage = signal<string | null>(null);
 export const toastKind = signal<'error' | 'info'>('info');
-export const recentEvents = signal<GameEvent[]>([]);
-export const lastEventBatch = signal<GameEvent[]>([]);
-export const undoDepth = signal<number>(0);
-
-export const showAdvisorModal = signal<boolean>(false);
-export const showSaveModal = signal<boolean>(false);
-export const showNewGameModal = signal<boolean>(false);
-export const activeDuel = signal<DuelState | null>(null);
-export const activeTacticalBattle = signal<TacticalBattle | null>(null);
+export const chronicle = signal<GameEvent[]>([]);
+export const lastEvents = signal<GameEvent[]>([]);
+export const activeBattle = signal<FieldBattle | null>(null);
+export const activeDuel = signal<{ state: DuelState; returnToBattle: boolean } | null>(null);
 export const selectedBattleUnitId = signal<number | null>(null);
 export const battleLog = signal<string[]>([]);
+export const showHelp = signal(true);
+export const showSaveModal = signal(false);
+export const showNewGame = signal(false);
+export const showChronicle = signal(false);
+export const showAdvisor = signal(false);
+export const selectedGeneralId = signal<GeneralId | null>(null);
+export const selectedTargetId = signal<GeneralId | null>(null);
+export const undoDepth = signal(0);
 
 const undoStack: GameState[] = [];
 
 export const selectedCity = computed(() => {
   const id = selectedCityId.value;
-  if (id === null) return null;
-  return game.value.cities[id] ?? null;
+  return id === null ? null : (game.value.cities[id] ?? null);
 });
 
-export function selectCity(cityId: CityId | null): void {
-  selectedCityId.value = cityId;
+export const playerFaction = computed(
+  () => game.value.factions.find((f) => f.isPlayer) ?? game.value.factions[0],
+);
+
+export function selectCity(id: CityId | null): void {
+  selectedCityId.value = id;
+  selectedGeneralId.value = null;
+  selectedTargetId.value = null;
 }
 
 export function toggleLocale(): void {
@@ -65,32 +82,32 @@ export function toggleLocale(): void {
 export function showToast(msg: string, kind: 'error' | 'info' = 'error'): void {
   toastKind.value = kind;
   toastMessage.value = msg;
+  const captured = msg;
   setTimeout(() => {
-    if (toastMessage.value === msg) toastMessage.value = null;
-  }, 3200);
+    if (toastMessage.value === captured) toastMessage.value = null;
+  }, 3600);
 }
 
-function openNextPendingBattle(s: GameState): void {
-  const pb = s.pendingBattles[0];
-  if (!pb) {
-    activeTacticalBattle.value = null;
-    return;
-  }
-  const army = s.armies.find((a) => a.id === pb.attackerArmyId);
-  const city = s.cities[pb.defenderCityId];
-  if (!army || !city) {
-    s.pendingBattles.shift();
-    openNextPendingBattle(s);
-    return;
-  }
-  const battle = initTacticalBattle(s, army, city);
-  activeTacticalBattle.value = battle;
-  const playerFaction = s.factions.find((f) => f.isPlayer);
-  const playerSide = army.factionId === playerFaction?.id ? 'attacker' : 'defender';
-  const firstUnit = battle.units.find((u) => u.side === playerSide && u.troops > 0);
-  selectedBattleUnitId.value = firstUnit?.id ?? null;
-  const cityDef = staticContent.cities[city.id];
-  battleLog.value = [`${cityDef ? localName(cityDef.name) : city.key} 攻防战开始！`];
+export function nameOfCity(id: number): string {
+  const def = staticContent.cities[id];
+  return def ? localName(def.name) : `城${id}`;
+}
+
+export function nameOfGeneral(id: number): string {
+  const def = staticContent.generals[id];
+  return def ? localName(def.name) : `将${id}`;
+}
+
+function pushChronicle(events: GameEvent[], state: GameState): void {
+  chronicle.value = [...events.slice().reverse(), ...chronicle.value].slice(0, 120);
+  lastEvents.value = events;
+  void state;
+}
+
+/* ------------------------------------------------------------------ 命令 */
+
+export function previewCommand(cmd: Command): Forecast {
+  return forecastCommand(game.value, cmd);
 }
 
 export function issueCommand(cmd: Command): Result {
@@ -98,194 +115,457 @@ export function issueCommand(cmd: Command): Result {
   const next = structuredClone(prev);
   const { events, result } = dispatch(next, cmd);
   if (!result.ok) {
-    showToast(formatCommandText(result.reason, localeSignal.value === 'zh-Hans'));
+    showToast(result.reason);
     return result;
   }
 
   if (cmd.type === 'endTurn') {
-    if (next.turnPhase === 'awaiting_battle') {
-      openNextPendingBattle(next);
-    } else {
-      runScriptedEvents(next, eventsRaw as ScriptedEventDef[], events);
-      void saveToSlot('autosave', next);
-    }
-    undoStack.length = 0;
-  } else {
-    undoStack.push(prev);
+    const ev: GameEvent[] = [...events];
+    const res = runPlayerEndTurn(next, ev);
+    if (!res.battle) undoStack.length = 0;
+    game.value = next;
+    pushChronicle(ev, next);
+    if (res.battle) enterBattleFromFlag(next);
+    else void saveToSlot('autosave', next);
+    undoDepth.value = undoStack.length;
+    selectedGeneralId.value = null;
+    selectedTargetId.value = null;
+    return result;
   }
+
+  undoStack.push(prev);
   undoDepth.value = undoStack.length;
   game.value = next;
-  recentEvents.value = [...events.slice(-8).reverse(), ...recentEvents.value].slice(0, 20);
-  lastEventBatch.value = events;
-  if (cmd.type !== 'endTurn' && events.length > 0) {
-    showToast(formatGameEvent(events[0]!, next, staticContent, localeSignal.value), 'info');
-  }
+  pushChronicle(events, next);
+  if (events.length > 0) showToast(summarize(events[0]!, next), 'info');
+  selectedGeneralId.value = null;
   return result;
 }
 
-function finishCurrentBattleAndResume(nextState: GameState, ev: GameEvent[]): void {
-  const battleEvt = ev.find((e) => e.type === 'battleResolved');
-  if (battleEvt && battleEvt.type === 'battleResolved') {
-    const cityDef = staticContent.cities[battleEvt.cityId];
-    const cname = cityDef ? localName(cityDef.name) : `City ${battleEvt.cityId}`;
-    showToast(
-      battleEvt.attackerWon
-        ? `攻克 ${cname}！`
-        : `${cname} 防守成功！`,
-    );
-  }
-
-  if (nextState.pendingBattles.length > 0) {
-    openNextPendingBattle(nextState);
-  } else {
-    activeTacticalBattle.value = null;
-    resumeAfterBattles(nextState, ev);
-    runScriptedEvents(nextState, eventsRaw as ScriptedEventDef[], ev);
-    void saveToSlot('autosave', nextState);
-  }
-  game.value = nextState;
-  recentEvents.value = [...ev.slice(-8).reverse(), ...recentEvents.value].slice(0, 20);
+export function undoLastCommand(): void {
+  const prev = undoStack.pop();
+  if (!prev) return;
+  undoDepth.value = undoStack.length;
+  game.value = prev;
 }
 
-export function clickBattleHex(hex: Hex): void {
-  const battle = activeTacticalBattle.value;
-  if (!battle || battle.outcome) return;
+function summarize(ev: GameEvent, s: GameState): string {
+  switch (ev.type) {
+    case 'taskDone':
+      return `${nameOfGeneral(ev.generalId)}：${ev.text}`;
+    case 'search': {
+      if (ev.found === 'general') return `发现 ${nameOfGeneral(ev.targetId ?? 0)}！`;
+      if (ev.found === 'gold') return `发现金 ${ev.amount}`;
+      if (ev.found === 'rice') return `发现米 ${ev.amount}`;
+      if (ev.found === 'treasure') return '发现宝物';
+      return '搜索无所获';
+    }
+    case 'recruit':
+      return ev.success ? `${nameOfGeneral(ev.targetId)} 归顺` : `${nameOfGeneral(ev.targetId)} 拒绝`;
+    case 'defect':
+      return `${nameOfGeneral(ev.generalId)} 倒戈`;
+    case 'march':
+      return `${nameOfCity(ev.fromCityId)} → ${nameOfCity(ev.toCityId)} 出兵`;
+    case 'cityCaptured':
+      return `${nameOfCity(ev.cityId)} 被攻占！`;
+    case 'economy':
+      return ev.kind === 'gold' ? `${nameOfCity(ev.cityId)} 收金 ${ev.gold}` : `${nameOfCity(ev.cityId)} 收米 ${ev.rice}`;
+    case 'disaster':
+      return `${nameOfCity(ev.cityId)} ${ev.kind === 'flood' ? '水灾' : ev.kind === 'drought' ? '旱灾' : '民变'}！`;
+    case 'appeared':
+      return `${nameOfGeneral(ev.generalId)} 现身 ${nameOfCity(ev.cityId)}`;
+    case 'battleResolved':
+      return `${nameOfCity(ev.cityId)} 之战结束`;
+    case 'alliance':
+      return '同盟成立';
+    case 'gameEnded':
+      return ev.reason === 'unified' ? '天下统一！' : '势力覆灭';
+    case 'turnStarted':
+      return `${ev.year}年${ev.month}月`;
+    default:
+      return s.date.year + '年';
+  }
+}
 
+/* ------------------------------------------------------------------ 战斗 */
+
+export function enterBattleFromFlag(s: GameState): void {
+  const raw = s.flags.pendingAiMarch;
+  if (typeof raw !== 'string') return;
+  const order = JSON.parse(raw) as { from: number; to: number; factionId: number; generalIds: number[] };
+  delete s.flags.pendingAiMarch;
+  startBattle(s, order.to, order.from, order.factionId, order.generalIds, 5000);
+}
+
+export function playerMarch(
+  fromId: CityId,
+  toId: CityId,
+  generalIds: GeneralId[],
+  rice: number,
+  gold: number,
+): Result {
+  const s = game.value;
+  const city = s.cities[fromId]!;
+  const cmd: Command = { type: 'march', fromId, toId, generalIds, rice, gold };
+  const next = structuredClone(s);
+  const { result, events } = dispatch(next, cmd);
+  if (!result.ok) {
+    showToast(result.reason);
+    return result;
+  }
+  undoStack.length = 0;
+  undoDepth.value = 0;
+  game.value = next;
+  pushChronicle(events, next);
+  const factionId = city.ownerId!;
+  startBattle(next, toId, fromId, factionId, generalIds, rice);
+  return result;
+}
+
+function startBattle(
+  s: GameState,
+  cityId: number,
+  fromCityId: number,
+  factionId: number,
+  generalIds: number[],
+  rice: number,
+): void {
+  const cityDef = staticContent.cities[cityId];
+  const battle = createBattle(
+    s,
+    cityId as CityId,
+    fromCityId as CityId,
+    factionId,
+    generalIds as GeneralId[],
+    rice,
+    0,
+  );
+  // 玩家可指挥的一方
+  const pf = s.factions.find((f) => f.isPlayer);
+  const playerSide: 'attacker' | 'defender' =
+    pf && factionId === pf.id ? 'attacker' : 'defender';
+  battle.log = [
+    `${cityDef ? localName(cityDef.name) : cityId} 之战：第 1 日`,
+    ...battle.log,
+  ];
+  s.phase = 'battle';
+  activeBattle.value = battle;
+  battleLog.value = battle.log.slice();
+  const first = battle.units.find((u) => u.side === playerSide && u.troops > 0);
+  selectedBattleUnitId.value = first?.id ?? null;
+}
+
+export const playerBattleSide = computed<'attacker' | 'defender'>(() => {
+  const s = game.value;
+  const b = activeBattle.value;
+  const pf = s.factions.find((f) => f.isPlayer);
+  if (!b || !pf) return 'attacker';
+  return b.attackerFactionId === pf.id ? 'attacker' : 'defender';
+});
+
+export function battleClickHex(hex: Hex): void {
+  const b = activeBattle.value;
+  if (!b || b.outcome) return;
   const s = structuredClone(game.value);
-  const b = structuredClone(battle);
-  const playerFaction = s.factions.find((f) => f.isPlayer);
-  const army = s.armies.find((a) => a.id === b.armyId);
-  const playerSide = army && playerFaction && army.factionId === playerFaction.id ? 'attacker' : 'defender';
+  const next = structuredClone(b);
+  const side = playerBattleSide.value;
 
-  const clickedUnit = b.units.find((u) => u.troops > 0 && u.hex.q === hex.q && u.hex.r === hex.r);
-  if (clickedUnit && clickedUnit.side === playerSide) {
-    selectedBattleUnitId.value = clickedUnit.id;
+  const clicked = next.units.find((u) => u.troops > 0 && u.q === hex.q && u.r === hex.r);
+  const selected = next.units.find((u) => u.id === selectedBattleUnitId.value);
+  if (clicked && clicked.side === side) {
+    selectedBattleUnitId.value = clicked.id;
     return;
   }
+  if (!selected || selected.side !== side || selected.troops <= 0) return;
 
-  const sel = b.units.find((u) => u.id === selectedBattleUnitId.value);
-  if (!sel || sel.side !== playerSide || sel.troops <= 0) return;
-
-  if (clickedUnit && clickedUnit.side !== playerSide) {
-    if (!sel.acted && hexDist(sel.hex, clickedUnit.hex) <= 1) {
-      const dmg = attackTacticalUnit(s, b, sel.id, clickedUnit.id);
-      const tName = staticContent.generals[clickedUnit.generalId]?.name;
-      battleLog.value = [
-        `第${b.day}日：造成 ${dmg} 伤害 (${tName ? localName(tName) : '守军'})`,
-        ...battleLog.value,
-      ].slice(0, 6);
-      if (b.outcome) {
-        const ev: GameEvent[] = [];
-        applyTacticalOutcome(s, b, ev);
-        finishCurrentBattleAndResume(s, ev);
-        return;
-      }
-      game.value = s;
-      activeTacticalBattle.value = b;
+  if (clicked && clicked.side !== side) {
+    const dist = Math.max(Math.abs(selected.q - clicked.q), Math.abs(selected.r - clicked.r));
+    if (dist <= 1 && !selected.acted) {
+      const res = attackUnit(next, s, selected.id, clicked.id);
+      battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
+      afterBattleAction(s, next);
     }
     return;
   }
 
-  if (!sel.moved && canMoveTo(b, sel, hex)) {
-    moveTacticalUnit(b, sel.id, hex);
-    activeTacticalBattle.value = b;
+  if (canMoveTo(next, selected, hex, s)) {
+    moveUnit(next, selected.id, hex, s);
+    game.value = s;
+    activeBattle.value = next;
   }
 }
 
-export function endBattleTurnDay(): void {
-  const battle = activeTacticalBattle.value;
-  if (!battle || battle.outcome) return;
-  const s = structuredClone(game.value);
-  const b = structuredClone(battle);
-  const playerFaction = s.factions.find((f) => f.isPlayer);
-  const army = s.armies.find((a) => a.id === b.armyId);
-  const playerSide = army && playerFaction && army.factionId === playerFaction.id ? 'attacker' : 'defender';
+export function battleMoveSelected(dq: number, dr: number): void {
+  const b = activeBattle.value;
+  const sel = b?.units.find((u) => u.id === selectedBattleUnitId.value);
+  if (!b || !sel) return;
+  battleClickHex({ q: sel.q + dq, r: sel.r + dr });
+}
 
-  endTacticalDay(s, b, playerSide);
-  battleLog.value = [`进入第 ${b.day} 日`, ...battleLog.value].slice(0, 6);
+export function battleAttackNearest(): void {
+  const b = activeBattle.value;
+  if (!b) return;
+  const sel = b.units.find((u) => u.id === selectedBattleUnitId.value);
+  if (!sel) return;
+  const enemy = b.units
+    .filter((u) => u.side !== sel.side && u.troops > 0)
+    .sort((a, c) => Math.hypot(a.q - sel.q, a.r - sel.r) - Math.hypot(c.q - sel.q, c.r - sel.r))[0];
+  if (enemy) battleClickHex({ q: enemy.q, r: enemy.r });
+}
+
+export function battleUseTactic(tactic: TacticId): void {
+  const b = activeBattle.value;
+  if (!b) return;
+  const s = structuredClone(game.value);
+  const next = structuredClone(b);
+  const sel = next.units.find((u) => u.id === selectedBattleUnitId.value);
+  if (!sel) return;
+  const target = next.units.find((u) => u.side !== sel.side && u.troops > 0);
+  const res = useTactic(next, s, sel.id, tactic, target?.id);
+  battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
+  if (res.duel) {
+    startDuelInBattle(s, next, res.duel.attackerId, res.duel.defenderId);
+    return;
+  }
+  afterBattleAction(s, next);
+}
+
+export function battleUseStratagem(strat: StratagemId): void {
+  const b = activeBattle.value;
+  if (!b) return;
+  const s = structuredClone(game.value);
+  const next = structuredClone(b);
+  const sel = next.units.find((u) => u.id === selectedBattleUnitId.value);
+  if (!sel) return;
+  const target = next.units.find((u) => u.side !== sel.side && u.troops > 0);
+  if (!target) return;
+  const res = castStratagem(next, s, sel.id, strat, target.id);
+  battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
+  afterBattleAction(s, next);
+}
+
+export function battleSetFormation(formation: Formation): void {
+  const b = activeBattle.value;
+  if (!b) return;
+  const s = structuredClone(game.value);
+  const next = structuredClone(b);
+  setFormation(next, playerBattleSide.value, formation);
+  game.value = s;
+  activeBattle.value = next;
+}
+
+/** 待机：该部队本日不再行动，自动切到下一支可用部队 */
+export function battleWait(): void {
+  const b = activeBattle.value;
+  if (!b) return;
+  const next = structuredClone(b);
+  const sel = next.units.find((u) => u.id === selectedBattleUnitId.value);
+  if (sel) {
+    sel.moved = true;
+    sel.acted = true;
+  }
+  const side = playerBattleSide.value;
+  const nextUnit = next.units.find(
+    (u) => u.side === side && u.troops > 0 && !u.acted && u.id !== sel?.id,
+  );
+  selectedBattleUnitId.value = nextUnit?.id ?? sel?.id ?? null;
+  activeBattle.value = next;
+}
+
+/** 撤退：攻方退兵，战斗判守方胜 */
+export function battleRetreat(): void {
+  const b = activeBattle.value;
+  if (!b || b.outcome) return;
+  const s = structuredClone(game.value);
+  const next = structuredClone(b);
+  for (const u of next.units) {
+    if (u.side === 'attacker') u.troops = 0;
+  }
+  next.log.unshift('攻方鸣金收兵，撤离战场');
+  next.outcome = 'defender';
+  battleLog.value = next.log.slice(0, 8);
+  afterBattleAction(s, next);
+}
+
+export function battleEndDay(): void {
+  const b = activeBattle.value;
+  if (!b || b.outcome) return;
+  const s = structuredClone(game.value);
+  const next = structuredClone(b);
+  endDay(next, s, playerBattleSide.value);
+  battleLog.value = [`第 ${next.day} 日`, ...next.log].slice(0, 8);
+  afterBattleAction(s, next);
+}
+
+export function battleAutoResolve(): void {
+  const b = activeBattle.value;
+  if (!b) return;
+  const s = structuredClone(game.value);
+  const next = structuredClone(b);
+  autoResolveFieldBattle(s, next, []);
+  afterBattleAction(s, next);
+}
+
+function afterBattleAction(s: GameState, b: FieldBattle): void {
   if (b.outcome) {
-    const ev: GameEvent[] = [];
-    applyTacticalOutcome(s, b, ev);
-    finishCurrentBattleAndResume(s, ev);
+    game.value = s;
+    activeBattle.value = b;
+    finishBattle(s, b);
     return;
   }
   game.value = s;
-  activeTacticalBattle.value = b;
+  activeBattle.value = b;
+  battleLog.value = b.log.slice(0, 8);
 }
 
-export function quickResolveActiveBattle(): void {
-  const battle = activeTacticalBattle.value;
-  if (!battle) return;
-  const s = structuredClone(game.value);
-  const armyIdx = s.armies.findIndex((a) => a.id === battle.armyId);
-  const army = armyIdx >= 0 ? s.armies[armyIdx] : undefined;
-  const city = s.cities[battle.cityId];
+function finishBattle(s: GameState, b: FieldBattle): void {
   const ev: GameEvent[] = [];
-  if (army && city) {
-    resolveQuickBattle(s, army, city, ev);
-    s.armies.splice(armyIdx, 1);
+  const summary = applyBattleOutcome(s, b, ev);
+  activeBattle.value = null;
+  selectedBattleUnitId.value = null;
+  s.phase = 'orders';
+  showToast(
+    summary.attackerWon
+      ? `${nameOfCity(b.cityId)} 陷落！`
+      : `${nameOfCity(b.cityId)} 守住了`,
+    'info',
+  );
+  // 若是 AI 进攻玩家，通过 resumeEndTurn 继续结算
+  if (typeof s.flags.aiResumeFrom === 'number') {
+    const resumeEv: GameEvent[] = [];
+    resumeEndTurn(s, resumeEv);
+    ev.push(...resumeEv);
   }
-  s.pendingBattles = s.pendingBattles.filter((pb) => pb.attackerArmyId !== battle.armyId);
-  finishCurrentBattleAndResume(s, ev);
+  game.value = s;
+  pushChronicle(ev, s);
 }
 
-export function undoLastCommand(): boolean {
-  const prev = undoStack.pop();
-  if (!prev) return false;
-  undoDepth.value = undoStack.length;
-  game.value = prev;
-  return true;
+/* ------------------------------------------------------------------ 单挑 */
+
+export function startDuelDirect(attackerId: GeneralId, defenderId: GeneralId): void {
+  if (!activeBattle.value) return;
+  activeDuel.value = { state: initDuel(game.value, attackerId, defenderId), returnToBattle: true };
 }
 
-export function startNewGame(rulerFactionId: FactionId, seed = 19001): void {
+export function startDuelInBattle(
+  s: GameState,
+  b: FieldBattle,
+  attackerId: GeneralId,
+  defenderId: GeneralId,
+): void {
+  const duel = initDuel(s, attackerId, defenderId);
+  activeDuel.value = { state: duel, returnToBattle: true };
+  activeBattle.value = b;
+  game.value = s;
+}
+
+export function duelMove(move: DuelMove): void {
+  const holder = activeDuel.value;
+  if (!holder || holder.state.winner) return;
+  const s = structuredClone(game.value);
+  const d = structuredClone(holder.state);
+  const side = playerBattleSide.value;
+  stepDuel(s, d, move, staticContent.items, side);
+  if (d.winner) {
+    applyDuelToGenerals(s, d);
+    const loserId = d.winner === 'attacker' ? d.defenderId : d.attackerId;
+    const winnerId = d.winner === 'attacker' ? d.attackerId : d.defenderId;
+    const loser = s.generals[loserId]!;
+    if (loser.hp <= 0) {
+      loser.status = 'dead';
+      showToast(`${nameOfGeneral(loserId)} 阵亡！`, 'info');
+    }
+    // 单挑失败方部队溃散
+    const b = activeBattle.value;
+    if (b) {
+      const nb = structuredClone(b);
+      const loserUnit = nb.units.find((u) => u.generalId === loserId);
+      if (loserUnit) {
+        loserUnit.troops = 0;
+        loserUnit.hp = 0;
+      }
+      activeBattle.value = nb;
+    }
+    showToast(`${nameOfGeneral(winnerId)} 单挑获胜！`, 'info');
+  }
+  game.value = s;
+  activeDuel.value = { state: d, returnToBattle: holder.returnToBattle };
+}
+
+export function duelAuto(): void {
+  const holder = activeDuel.value;
+  if (!holder) return;
+  const s = structuredClone(game.value);
+  const d = structuredClone(holder.state);
+  autoResolveDuel(s, d, staticContent.items, playerBattleSide.value);
+  applyDuelToGenerals(s, d);
+  if (d.winner) {
+    const loserId = d.winner === 'attacker' ? d.defenderId : d.attackerId;
+    const b = activeBattle.value;
+    if (b) {
+      const nb = structuredClone(b);
+      const lu = nb.units.find((u) => u.generalId === loserId);
+      if (lu) {
+        lu.troops = 0;
+        lu.hp = 0;
+      }
+      activeBattle.value = nb;
+    }
+  }
+  game.value = s;
+  activeDuel.value = { state: d, returnToBattle: holder.returnToBattle };
+}
+
+export function closeDuel(): void {
+  activeDuel.value = null;
+  const b = activeBattle.value;
+  if (!b) return;
+  if (b.outcome) {
+    const s = structuredClone(game.value);
+    finishBattle(s, b);
+    return;
+  }
+  // 单挑落败方部队已溃散，重新判定胜负
+  const next = structuredClone(b);
+  if (!next.outcome) {
+    const atkAlive = next.units.some((u) => u.side === 'attacker' && u.troops > 0);
+    const defAlive = next.units.some((u) => u.side === 'defender' && u.troops > 0);
+    if (!atkAlive) next.outcome = 'defender';
+    else if (!defAlive) next.outcome = 'attacker';
+  }
+  if (next.outcome) {
+    const s = structuredClone(game.value);
+    finishBattle(s, next);
+  } else {
+    activeBattle.value = next;
+  }
+}
+
+/* ------------------------------------------------------------------ 新游戏 / 存档 */
+
+export const newGameDifficulty = signal(1);
+
+export function startNewGame(factionId: FactionId, seed = Math.floor(Math.random() * 1e6)): void {
   undoStack.length = 0;
   undoDepth.value = 0;
-  recentEvents.value = [];
-  activeTacticalBattle.value = null;
-  const next = createInitialState('190-dongzhuo', seed);
-  for (const f of next.factions) {
-    f.isPlayer = f.id === rulerFactionId;
-  }
-  const pf = next.factions[rulerFactionId];
-  selectedCityId.value = pf ? pf.capitalId : (0 as CityId);
+  chronicle.value = [];
+  activeBattle.value = null;
+  activeDuel.value = null;
+  const next = createInitialState(START_SCENARIO, seed, factionId, newGameDifficulty.value);
+  const pf = next.factions[factionId];
+  selectCity(pf ? pf.capitalId : (0 as CityId));
   game.value = next;
-  showNewGameModal.value = false;
+  showNewGame.value = false;
 }
 
 export function applyLoadedState(loaded: GameState): void {
   undoStack.length = 0;
   undoDepth.value = 0;
-  recentEvents.value = [];
-  activeTacticalBattle.value = null;
+  chronicle.value = [];
+  activeBattle.value = null;
+  activeDuel.value = null;
   const pf = loaded.factions.find((f) => f.isPlayer);
-  selectedCityId.value = pf ? pf.capitalId : (0 as CityId);
+  selectCity(pf ? pf.capitalId : (0 as CityId));
   game.value = loaded;
   showSaveModal.value = false;
-  if (loaded.turnPhase === 'awaiting_battle' && loaded.pendingBattles.length > 0) {
-    openNextPendingBattle(loaded);
-  }
-}
-
-export function startDuel(challengerId: GeneralId, defenderId: GeneralId): void {
-  activeDuel.value = initDuel(game.value, challengerId, defenderId);
-}
-
-export function playDuelRound(stance: DuelStance): void {
-  const d = activeDuel.value;
-  if (!d || d.winner) return;
-  const nextState = structuredClone(game.value);
-  const nextDuel = structuredClone(d);
-  stepDuel(nextState, nextDuel, stance);
-  game.value = nextState;
-  activeDuel.value = nextDuel;
-}
-
-export function skipDuel(): void {
-  const d = activeDuel.value;
-  if (!d || d.winner) return;
-  const nextState = structuredClone(game.value);
-  const nextDuel = structuredClone(d);
-  autoResolveDuel(nextState, nextDuel);
-  game.value = nextState;
-  activeDuel.value = nextDuel;
 }

@@ -1,33 +1,30 @@
 import { z } from 'zod';
-import type {
-  City,
-  CityId,
-  Faction,
-  FactionId,
-  GameState,
-  General,
-  GeneralId,
-} from '@core/types';
+import type { City, CityId, Faction, FactionId, GameState, General, GeneralId } from '@core/types';
 import { initWorldGraph } from '@core/graph';
+import { troopCapacity } from '@core/rules';
 import {
   CityDefSchema,
   GeneralDefSchema,
+  ItemDefSchema,
   RoadDefSchema,
   ScenarioDefSchema,
   type CityDef,
   type GeneralDef,
+  type ItemDef,
   type RoadDef,
   type ScenarioDef,
 } from './schemas';
 import citiesRaw from '../../content/base/cities.json';
 import roadsRaw from '../../content/base/roads.json';
 import generalsRaw from '../../content/base/generals.json';
-import scenario190Raw from '../../content/scenarios/190-dongzhuo.json';
+import itemsRaw from '../../content/base/items.json';
+import scenario189Raw from '../../content/scenarios/189-kingdoms.json';
 
 export interface StaticContent {
   cities: CityDef[];
   roads: RoadDef[];
   generals: GeneralDef[];
+  items: ItemDef[];
   scenarios: Record<string, ScenarioDef>;
 }
 
@@ -38,124 +35,161 @@ export function loadStaticContent(): StaticContent {
   const cities = z.array(CityDefSchema).parse(citiesRaw);
   const roads = z.array(RoadDefSchema).parse(roadsRaw);
   const generals = z.array(GeneralDefSchema).parse(generalsRaw);
-  const scenario190 = ScenarioDefSchema.parse(scenario190Raw);
+  const items = z.array(ItemDefSchema).parse(itemsRaw);
+  const scenario189 = ScenarioDefSchema.parse(scenario189Raw);
   initWorldGraph(cities.length, roads);
-  cachedContent = {
-    cities,
-    roads,
-    generals,
-    scenarios: {
-      [scenario190.id]: scenario190,
-    },
-  };
+  cachedContent = { cities, roads, generals, items, scenarios: { [scenario189.id]: scenario189 } };
   return cachedContent;
 }
 
-export function createInitialState(scenarioId: string, seed = 19001): GameState {
+export const START_SCENARIO = '189-kingdoms';
+
+export function itemById(content: StaticContent, id: number | undefined): ItemDef | undefined {
+  return id === undefined ? undefined : content.items[id];
+}
+
+/** 初始装备：按武力给不同档次的武器与防具 [D] */
+function startingEquipment(def: GeneralDef, content: StaticContent): { weaponId?: number; armorId?: number } {
+  const weapons = content.items.filter((i) => i.kind === 'weapon');
+  const armors = content.items.filter((i) => i.kind === 'armor');
+  const tier = def.war >= 95 ? 3 : def.war >= 85 ? 2 : def.war >= 70 ? 1 : 0;
+  const weaponKey = tier === 3 ? 'dajian' : tier === 2 ? 'changjian' : tier === 1 ? 'mao' : 'duanjian';
+  const armorKey = tier === 3 ? 'jiazou' : tier >= 1 ? 'dou' : 'lunjin';
+  const weapon = weapons.find((w) => w.key === weaponKey);
+  const armor = armors.find((a) => a.key === armorKey);
+  return {
+    ...(weapon?.id !== undefined ? { weaponId: weapon.id } : {}),
+    ...(armor?.id !== undefined ? { armorId: armor.id } : {}),
+  };
+}
+
+/**
+ * 初始出仕：君主所在城的同城武将出仕；其余武将为“在野”，
+ * 需通过【搜索】在对应城池被探索发现 [V]（如赵云在幽州、诸葛亮在荆州）。
+ */
+export function createInitialState(
+  scenarioId: string,
+  seed = 18901,
+  playerFactionId?: FactionId,
+  difficulty = 1,
+): GameState {
   const content = loadStaticContent();
   const scenario = content.scenarios[scenarioId];
-  if (!scenario) {
-    throw new Error(`Unknown scenario: ${scenarioId}`);
-  }
+  if (!scenario) throw new Error(`Unknown scenario: ${scenarioId}`);
 
   const cityByKey = new Map(content.cities.map((c) => [c.key, c]));
   const generalByKey = new Map(content.generals.map((g) => [g.key, g]));
-  const factionByKey = new Map(scenario.factions.map((f) => [f.key, f]));
 
   const factions: Faction[] = scenario.factions.map((f) => {
     const rulerDef = generalByKey.get(f.rulerKey);
     const capDef = cityByKey.get(f.capitalKey);
-    if (!rulerDef || !capDef) {
-      throw new Error(`Invalid faction definition: ${f.key}`);
-    }
+    if (!rulerDef || !capDef) throw new Error(`Invalid faction definition: ${f.key}`);
     return {
       id: f.id as FactionId,
       key: f.key,
       rulerId: rulerDef.id as GeneralId,
       capitalId: capDef.id as CityId,
       color: f.color,
-      relations: {},
       personality: { ...f.personality },
-      taxRate: 1,
+      isPlayer: playerFactionId !== undefined ? f.id === playerFactionId : (f.isPlayer ?? false),
       alive: true,
-      isPlayer: f.isPlayer ?? false,
+      commandBooksLeft: 3,
+      alliances: {},
     };
   });
 
-  const scenarioCityMap = new Map(scenario.cities.map((c) => [c.cityKey, c]));
+  const cityOwner = new Map<string, Faction>();
+  for (const c of scenario.cities) {
+    if (!c.ownerKey) continue;
+    const f = factions.find((x) => x.key === c.ownerKey);
+    if (f) cityOwner.set(c.cityKey, f);
+  }
+
   const cities: City[] = content.cities.map((def) => {
-    const init = scenarioCityMap.get(def.key);
-    const ownerFaction = init?.ownerKey ? factionByKey.get(init.ownerKey) : undefined;
-    const troops: City['troops'] = {};
-    if (init?.troops) {
-      if (init.troops.spear !== undefined) troops.spear = init.troops.spear;
-      if (init.troops.cav !== undefined) troops.cav = init.troops.cav;
-      if (init.troops.xbow !== undefined) troops.xbow = init.troops.xbow;
-    } else {
-      troops.spear = 2000;
-    }
+    const owner = cityOwner.get(def.key);
     return {
       id: def.id as CityId,
       key: def.key,
-      ...(ownerFaction ? { ownerId: ownerFaction.id as FactionId } : {}),
+      ...(owner ? { ownerId: owner.id as FactionId } : {}),
+      order: def.base.order,
+      gold: def.base.gold,
+      rice: def.base.rice,
+      land: def.base.land,
+      industry: def.base.industry,
       pop: def.base.pop,
-      agriculture: def.base.agriculture,
-      commerce: def.base.commerce,
-      order: init?.order ?? 70,
-      defense: def.base.defense,
-      loyalty: init?.loyalty ?? 70,
-      gold: init?.gold ?? 3000,
-      food: init?.food ?? 10000,
-      troops,
-      training: 60,
-      morale: 70,
-      weapons: { horse: 0, xbow: 0, siege: 0 },
-      facilities: [],
-      policy: 'balanced',
-      ordersUsedThisTurn: 0,
+      treasure: def.base.treasure,
+      floodCtrl: def.base.floodCtrl,
+      terrain: def.terrain,
+      facilities: { ...def.facilities },
       intel: {},
     };
   });
 
-  const scenarioGenMap = new Map(scenario.generals.map((g) => [g.generalKey, g]));
+  const initialLoyalty = scenario.initialLoyalty ?? {};
+  const rulerFactionByKey = new Map(scenario.factions.map((f) => [f.rulerKey, f]));
+
   const generals: General[] = content.generals.map((def) => {
-    const init = scenarioGenMap.get(def.key);
-    const cityDef = init ? cityByKey.get(init.cityKey) : content.cities[0];
-    const factionDef = init?.factionKey ? factionByKey.get(init.factionKey) : undefined;
+    const homeDef = cityByKey.get(def.appearCity) ?? content.cities[0]!;
+    const rulerFaction = rulerFactionByKey.get(def.key);
+    const isRuler = Boolean(rulerFaction);
+    const owner: Faction | undefined = isRuler
+      ? factions.find((f) => f.key === def.key)
+      : cityOwner.get(def.appearCity);
+    const homeCityDef = isRuler && rulerFaction ? cityByKey.get(rulerFaction.capitalKey) : homeDef;
+    const active = Boolean(owner) && (isRuler || def.appearYear <= scenario.year);
+    const eq = startingEquipment(def, content);
+    const levelTroops = troopCapacity(1);
     return {
       id: def.id as GeneralId,
       key: def.key,
-      stats: { ...def.stats },
-      loyalty: init?.loyalty ?? 70,
-      ambition: def.ambition,
-      duty: def.duty,
-      affinity: def.affinity,
-      birthYear: def.birth,
-      ...(def.death !== undefined ? { deathYear: def.death } : {}),
-      status: factionDef ? 'employed' : 'free',
-      ...(factionDef ? { factionId: factionDef.id as FactionId } : {}),
-      location: { kind: 'city', cityId: (cityDef?.id ?? 0) as CityId },
+      hp: def.hp,
+      war: def.war,
+      int: def.int,
+      virtue: def.virtue,
+      loyalty: initialLoyalty[def.key] ?? (isRuler ? 100 : 72),
+      exp: 0,
+      terrain: (def.terrain === 'desert' ? 'plain' : def.terrain) as 'plain' | 'water' | 'mountain',
+      troops: active ? (isRuler ? levelTroops : 600) : 0,
+      wounded: false,
+      status: active ? 'active' : 'free',
+      ...(active && owner ? { factionId: owner.id as FactionId } : {}),
+      location: {
+        kind: 'city',
+        cityId: (isRuler ? (homeCityDef?.id ?? homeDef.id) : homeDef.id) as CityId,
+      },
+      ...eq,
+      usedThisMonth: false,
+      appearYear: def.appearYear,
+      appearCityKey: def.appearCity,
       traits: [...def.traits],
-      skills: [...def.skills],
-      items: [],
-      relations: [],
     };
   });
 
+  // 太守：君主所在城由君主担任，其余由德最高者 [V]
+  for (const city of cities) {
+    if (city.ownerId === undefined) continue;
+    const gens = generals.filter((g) => g.status === 'active' && g.location.cityId === city.id);
+    const rulerId = factions[city.ownerId]?.rulerId;
+    const gov =
+      gens.find((g) => g.id === rulerId) ??
+      gens.slice().sort((a, b) => b.virtue - a.virtue)[0];
+    if (gov) city.governorId = gov.id;
+  }
+
   return {
-    schema: 3,
+    schema: 4,
     seed,
     rngState: seed,
     date: { year: scenario.year, month: scenario.month },
     scenarioId: scenario.id,
-    turnPhase: 'orders',
+    phase: 'orders',
+    difficulty,
     cities,
     generals,
     factions,
-    armies: [],
-    pendingBattles: [],
     flags: {},
     log: [],
     turnSerial: 0,
+    weather: 'clear',
   };
 }

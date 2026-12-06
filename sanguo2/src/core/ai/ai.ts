@@ -1,0 +1,303 @@
+import { RULES, clamp } from '../rules';
+import type { GameEvent } from '../events';
+import { getAdjacency } from '../graph';
+import { cityGenerals, factionCities, generalWar, governorOf } from '../selectors';
+import type { City, Faction, GameState, General } from '../types';
+import { nextRandom } from '../rng';
+import { quickResolve } from '../battle/auto';
+
+interface Plan {
+  city: City;
+  general: General;
+  score: number;
+}
+
+/** 边境城：与不同势力（含空城）的城池相邻 */
+function borderCities(s: GameState, faction: Faction): City[] {
+  return factionCities(s, faction.id).filter((city) =>
+    (getAdjacency()[city.id] ?? []).some((e) => {
+      const n = s.cities[e.to];
+      return n && n.ownerId !== faction.id;
+    }),
+  );
+}
+
+export interface MarchOrder {
+  from: number;
+  to: number;
+  factionId: number;
+  generalIds: number[];
+}
+
+/** 由 AI 发起一场战斗：玩家为目标时返回给 UI 处理，否则快速结算 */
+export function launchAiBattle(
+  s: GameState,
+  ev: GameEvent[],
+  order: MarchOrder,
+): { battle: boolean } {
+  const city = s.cities[order.from]!;
+  const rice = Math.min(city.rice, Math.max(300, 500));
+  city.rice -= rice;
+  ev.push({ type: 'march', fromCityId: order.from as never, toCityId: order.to as never, factionId: order.factionId as never });
+  const target = s.cities[order.to]!;
+  const targetIsPlayer = target.ownerId !== undefined && s.factions[target.ownerId]?.isPlayer === true;
+  if (targetIsPlayer) {
+    s.flags.pendingAiMarch = JSON.stringify(order);
+    return { battle: true };
+  }
+  // 非玩家目标 → 快速结算
+  quickResolve(
+    s,
+    order.to as never,
+    order.factionId as never,
+    order.generalIds as never[],
+    ev,
+    order.from as never,
+  );
+  return { battle: false };
+}
+
+/**
+ * 依次让 AI 势力行动，命令书用尽为止。
+ * 若需要玩家介入战斗，则记录进度并返回 battle=true。
+ */
+export function runAiFrom(s: GameState, ev: GameEvent[], startIndex: number): { battle: boolean } {
+  const factions = s.factions;
+  for (let i = startIndex; i < factions.length; i++) {
+    const faction = factions[i]!;
+    if (!faction.alive || faction.isPlayer) continue;
+    s.flags.aiResumeFrom = i;
+    rebalanceGarrisons(s, faction);
+    let guard = 0;
+    while (faction.commandBooksLeft > 0 && guard < 40) {
+      guard += 1;
+      if (s.flags.gameOver) return { battle: false };
+      const order = bestMarch(s, faction);
+      if (order && nextRandom(s) < 0.95) {
+        faction.commandBooksLeft -= 1;
+        for (const gid of order.generalIds) {
+          const g = s.generals[gid];
+          if (g) g.usedThisMonth = true;
+        }
+        const res = launchAiBattle(s, ev, order);
+        if (res.battle) return { battle: true };
+        continue;
+      }
+      const plan = bestPlan(s, faction);
+      if (!plan) break;
+      faction.commandBooksLeft -= 1;
+      plan.general.usedThisMonth = true;
+      runPlan(s, faction, plan);
+    }
+    // 势力行动完毕
+    s.flags.aiResumeFrom = i + 1;
+  }
+  return { battle: false };
+}
+
+export function runAiTurn(s: GameState, ev: GameEvent[]): void {
+  runAiFrom(s, ev, 0);
+}
+
+/**
+ * AI 兵力调度：把内地多余的武将调往守备薄弱的城池。
+ * 原版里没有“调派”以外的自动机制，但 AI 不做这一步就会永远卡在
+ * 「一城十将、其余空城」的状态，无法形成攻势。
+ */
+function rebalanceGarrisons(s: GameState, faction: Faction): void {
+  const border = new Set(borderCities(s, faction).map((c) => c.id));
+  const owned = factionCities(s, faction.id);
+  const group = (city: City): General[] =>
+    cityGenerals(s, city.id).filter((g) => g.factionId === faction.id);
+
+  // 从「非边境且武将多」的城调出，补充「守备薄弱」的城
+  const donors = owned
+    .filter((c) => !border.has(c.id) && group(c).length >= 3)
+    .sort((a, b) => group(b).length - group(a).length);
+  const receivers = owned
+    .filter((c) => group(c).length < 3 && (!border.has(c.id) || group(c).length < 2))
+    .sort((a, b) => group(a).length - group(b).length);
+
+  for (const to of receivers) {
+    const from = donors[0];
+    if (!from) break;
+    const pool = group(from)
+      .filter((g) => g.id !== faction.rulerId && !g.usedThisMonth)
+      .sort((a, b) => b.troops - a.troops);
+    const mover = pool[0];
+    if (!mover) continue;
+    mover.location = { kind: 'city', cityId: to.id };
+    mover.usedThisMonth = true;
+    if (group(from).length <= 2) donors.shift();
+  }
+}
+
+/** AI 的出征规划 */
+function bestMarch(s: GameState, faction: Faction): MarchOrder | null {
+  const p = faction.personality;
+  const border = borderCities(s, faction);
+  for (const city of border) {
+    const gens = cityGenerals(s, city.id).filter((g) => g.factionId === faction.id && !g.usedThisMonth);
+    const troops = gens.reduce((a, g) => a + g.troops, 0);
+    if (troops < 1500 || city.rice < 500) continue;
+    // 原版一方最多 10 队；留 1 将守城（若有余力）
+    const sorted = gens
+      .slice()
+      .sort((a, b) => generalWar(b) + b.troops - (generalWar(a) + a.troops))
+      .filter((g) => g.troops >= 200);
+    const maxSend = RULES.maxUnitsPerSide;
+    const attackers = sorted.length > maxSend ? sorted.slice(0, maxSend) : sorted;
+    if (attackers.length === 0) continue;
+    const send = attackers.reduce((a, g) => a + g.troops, 0);
+    if (send < 1200) continue;
+
+    for (const edge of getAdjacency()[city.id] ?? []) {
+      const target = s.cities[edge.to];
+      if (!target || target.ownerId === faction.id) continue;
+      if ((faction.alliances[target.ownerId ?? -1]?.monthsLeft ?? 0) > 0) continue;
+      const isEmpty = target.ownerId === undefined;
+      const targetIsPlayer = target.ownerId !== undefined && s.factions[target.ownerId]?.isPlayer === true;
+      if (targetIsPlayer) {
+        if (p.aggression < 0.55) continue; // 谨慎的 AI 不轻易开战
+        // 开局宽限期（按难度）：低难度给玩家更多时间经营
+        const graceMonths = s.difficulty <= 0 ? 12 : s.difficulty === 1 ? 6 : 0;
+        const monthsPlayed = (s.date.year - 189) * 12 + s.date.month;
+        if (monthsPlayed <= graceMonths) continue;
+        // 玩家只剩最后一座城时，AI 需压倒性优势才进攻
+        const playerCities = s.cities.filter((c) => c.ownerId === target.ownerId).length;
+        if (playerCities <= 1 && p.aggression < 0.8) continue;
+      }
+      const defGens = target.ownerId !== undefined
+        ? cityGenerals(s, target.id).filter((g) => g.factionId === target.ownerId)
+        : [];
+      const defTroops = defGens.reduce((a, g) => a + g.troops, 0) + (defGens.length === 0 ? 400 : 0);
+      const advantage = send / Math.max(1, defTroops + target.order);
+      // 对玩家用兵更谨慎：玩家会亲自指挥，AI 需要压倒性优势
+      if (targetIsPlayer) {
+        const need = [2.4, 1.9, 1.5][clamp(s.difficulty, 0, 2)] ?? 1.9;
+        if (advantage < need - p.aggression * 0.2) continue;
+      }
+      // 空城优先，且要求明显优势
+      if (isEmpty && advantage > 0.8) {
+        return { from: city.id, to: target.id, factionId: faction.id, generalIds: attackers.map((g) => g.id) };
+      }
+      if (!isEmpty && advantage > 1.2 - p.aggression * 0.45) {
+        return { from: city.id, to: target.id, factionId: faction.id, generalIds: attackers.map((g) => g.id) };
+      }
+    }
+  }
+  return null;
+}
+
+function bestPlan(s: GameState, faction: Faction): Plan | null {
+  const plans: Plan[] = [];
+  const border = new Set(borderCities(s, faction).map((c) => c.id));
+
+  for (const city of factionCities(s, faction.id)) {
+    const gens = cityGenerals(s, city.id).filter((g) => g.factionId === faction.id && !g.usedThisMonth);
+    if (gens.length === 0) continue;
+    const isBorder = border.has(city.id);
+    const idle = gens.slice();
+
+    for (const g of idle) {
+      const cap = 1000;
+      // 缺粮时优先屯粮，而不是继续扩军
+      if (city.rice < 400 && city.gold >= 300) {
+        plans.push({ city, general: g, score: 70 });
+        continue;
+      }
+      if (g.troops < cap && city.gold >= 60 && city.rice >= 300) {
+        const amount = Math.min(cap - g.troops, Math.floor((city.gold / RULES.goldPer100Troops) * 100));
+        if (amount >= 100) {
+          plans.push({ city, general: g, score: 45 + (isBorder ? 15 : 0) + (cap - g.troops) / 40 });
+        }
+      }
+    }
+
+    const clever = idle.slice().sort((a, b) => b.int - a.int)[0];
+    if (clever && city.gold > 200) {
+      plans.push({ city, general: clever, score: 20 + (isBorder ? -6 : 8) });
+    }
+    if (clever && city.floodCtrl < 70) {
+      plans.push({ city, general: clever, score: 18 + (100 - city.floodCtrl) / 8 });
+    }
+    const virtuous = idle.slice().sort((a, b) => b.virtue - a.virtue)[0];
+    if (virtuous && city.order > 40) {
+      plans.push({ city, general: virtuous, score: 22 });
+    }
+    if (city.order < 60 && city.gold > 300 && virtuous) {
+      plans.push({ city, general: virtuous, score: 32 + (60 - city.order) });
+    }
+  }
+
+  if (plans.length === 0) return null;
+  plans.sort((a, b) => b.score - a.score);
+  return plans[0]!;
+}
+
+function runPlan(s: GameState, faction: Faction, plan: Plan): void {
+  const { city, general: g } = plan;
+  const month = s.date.month;
+  const disasterSeason = (RULES.floodMonths as readonly number[]).includes(month) ||
+    (RULES.droughtMonths as readonly number[]).includes(month);
+
+  // 缺粮时买米（2 金 = 1 米）
+  if (city.rice < 400 && city.gold >= 300) {
+    const want = Math.min(RULES.maxRice - city.rice, 1200);
+    const buy = Math.min(want, Math.floor(city.gold / 2));
+    if (buy >= 100) {
+      city.gold -= Math.ceil(buy / 2);
+      city.rice = Math.min(RULES.maxRice, city.rice + buy);
+      return;
+    }
+  }
+  // 统治度太低 → 安抚民心
+  if (city.order < 60 && city.gold > 300) {
+    const gov = governorOf(s, city.id);
+    const gold = Math.min(100, city.gold);
+    const rice = Math.min(100, city.rice);
+    city.gold -= gold;
+    city.rice -= rice;
+    const gain = Math.round((gold / 100) * ((gov?.virtue ?? 60) / 6) + (rice / 100) * ((gov?.virtue ?? 60) / 9));
+    city.order = Math.min(100, city.order + Math.max(1, gain));
+    return;
+  }
+  // 灾季前修防灾
+  const fcTarget = disasterSeason ? 85 : 55;
+  if (city.floodCtrl < fcTarget) {
+    city.floodCtrl = Math.min(RULES.maxFloodCtrl, city.floodCtrl + Math.round(g.int * 0.35 + 5));
+    return;
+  }
+  // 征兵
+  if (g.troops < 1000 && city.gold >= 60 && city.rice >= 300) {
+    const amount = Math.min(1000 - g.troops, Math.floor((city.gold / RULES.goldPer100Troops) * 100));
+    if (amount >= 100) {
+      city.gold -= Math.ceil((amount / 100) * RULES.goldPer100Troops);
+      g.troops = Math.min(1000, g.troops + amount);
+      return;
+    }
+  }
+  // 开发：先补土地（10 月收米），再补产业，最后人口
+  if (city.gold > 150) {
+    const gain = Math.round(g.int * 2.2 + 8) + Math.round(nextRandom(s) * 10);
+    if (city.land < 600) city.land = Math.min(RULES.maxLand, city.land + gain);
+    else if (city.industry < RULES.maxIndustry) city.industry = Math.min(RULES.maxIndustry, city.industry + gain);
+    else city.pop = Math.min(RULES.maxPop, city.pop + gain * 60);
+    city.order = Math.min(100, city.order + 1);
+    return;
+  }
+  // 搜索
+  if (city.order > 40 && g.virtue > 60) {
+    const odds = clamp(0.2 + g.virtue / 220, 0.2, 0.92);
+    if (nextRandom(s) > odds) return;
+    const free = s.generals.filter((x) => x.status === 'free' && x.location.cityId === city.id);
+    if (free.length > 0 && nextRandom(s) < clamp(0.35 + g.virtue / 200, 0.2, 0.85)) {
+      const pick = free[0]!;
+      pick.status = 'active';
+      pick.factionId = faction.id;
+      pick.usedThisMonth = true;
+      return;
+    }
+    city.gold = Math.min(RULES.maxGold, city.gold + Math.round(nextRandom(s) * 300 + 100));
+  }
+}

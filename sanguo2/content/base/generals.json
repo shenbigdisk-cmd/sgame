@@ -1,26 +1,1286 @@
 [
-  { "id": 0,  "key": "caocao",     "name": { "zh": "曹操", "en": "Cao Cao" },     "birth": 155, "death": 220, "stats": { "lea": 96, "war": 74, "int": 92, "pol": 94, "cha": 95 }, "ambition": 95, "duty": 40, "affinity": 25, "traits": ["strategist", "ambitious"], "skills": ["rally"] },
-  { "id": 1,  "key": "liubei",     "name": { "zh": "刘备", "en": "Liu Bei" },     "birth": 161, "death": 223, "stats": { "lea": 78, "war": 73, "int": 76, "pol": 80, "cha": 98 }, "ambition": 75, "duty": 92, "affinity": 75, "traits": ["benevolent"], "skills": ["inspire"] },
-  { "id": 2,  "key": "guanyu",     "name": { "zh": "关羽", "en": "Guan Yu" },     "birth": 160, "death": 220, "stats": { "lea": 95, "war": 97, "int": 75, "pol": 62, "cha": 93 }, "ambition": 30, "duty": 98, "affinity": 75, "traits": ["loyal", "martial_saint"], "skills": ["crescent_blade"] },
-  { "id": 3,  "key": "zhangfei",   "name": { "zh": "张飞", "en": "Zhang Fei" },   "birth": 167, "death": 221, "stats": { "lea": 86, "war": 98, "int": 42, "pol": 30, "cha": 58 }, "ambition": 25, "duty": 90, "affinity": 75, "traits": ["fierce"], "skills": ["roar"] },
-  { "id": 4,  "key": "zhugeliang", "name": { "zh": "诸葛亮", "en": "Zhuge Liang" }, "birth": 181, "death": 234, "stats": { "lea": 92, "war": 38, "int": 100, "pol": 98, "cha": 94 }, "ambition": 35, "duty": 99, "affinity": 76, "traits": ["sage", "loyal"], "skills": ["fire_ploy"] },
-  { "id": 5,  "key": "sunjian",    "name": { "zh": "孙坚", "en": "Sun Jian" },    "birth": 155, "death": 191, "stats": { "lea": 92, "war": 91, "int": 74, "pol": 70, "cha": 88 }, "ambition": 72, "duty": 78, "affinity": 125, "traits": ["brave"], "skills": ["tiger_charge"] },
-  { "id": 6,  "key": "sunce",      "name": { "zh": "孙策", "en": "Sun Ce" },      "birth": 175, "death": 200, "stats": { "lea": 90, "war": 93, "int": 72, "pol": 68, "cha": 92 }, "ambition": 82, "duty": 76, "affinity": 125, "traits": ["conqueror"], "skills": ["vanguard"] },
-  { "id": 7,  "key": "zhouyu",     "name": { "zh": "周瑜", "en": "Zhou Yu" },     "birth": 175, "death": 210, "stats": { "lea": 95, "war": 71, "int": 96, "pol": 85, "cha": 94 }, "ambition": 60, "duty": 88, "affinity": 126, "traits": ["naval_master"], "skills": ["red_cliffs"] },
-  { "id": 8,  "key": "lvbu",       "name": { "zh": "吕布", "en": "Lu Bu" },       "birth": 161, "death": 199, "stats": { "lea": 88, "war": 100, "int": 35, "pol": 22, "cha": 45 }, "ambition": 88, "duty": 10, "affinity": 145, "traits": ["peerless"], "skills": ["halberd_flurry"] },
-  { "id": 9,  "key": "dongzhuo",   "name": { "zh": "董卓", "en": "Dong Zhuo" },   "birth": 139, "death": 192, "stats": { "lea": 81, "war": 85, "int": 64, "pol": 40, "cha": 32 }, "ambition": 98, "duty": 15, "affinity": 140, "traits": ["tyrant"], "skills": ["intimidate"] },
-  { "id": 10, "key": "yuanshao",   "name": { "zh": "袁绍", "en": "Yuan Shao" },   "birth": 154, "death": 202, "stats": { "lea": 82, "war": 68, "int": 70, "pol": 74, "cha": 86 }, "ambition": 88, "duty": 55, "affinity": 100, "traits": ["noble"], "skills": ["banner"] },
-  { "id": 11, "key": "yuanshu",    "name": { "zh": "袁术", "en": "Yuan Shu" },    "birth": 155, "death": 199, "stats": { "lea": 66, "war": 62, "int": 58, "pol": 52, "cha": 48 }, "ambition": 94, "duty": 20, "affinity": 105, "traits": ["arrogant"], "skills": [] },
-  { "id": 12, "key": "machao",     "name": { "zh": "马超", "en": "Ma Chao" },     "birth": 176, "death": 222, "stats": { "lea": 88, "war": 96, "int": 52, "pol": 44, "cha": 82 }, "ambition": 65, "duty": 68, "affinity": 60, "traits": ["cavalry_ace"], "skills": ["lance_charge"] },
-  { "id": 13, "key": "liubiao",    "name": { "zh": "刘表", "en": "Liu Biao" },    "birth": 142, "death": 208, "stats": { "lea": 68, "war": 52, "int": 75, "pol": 82, "cha": 84 }, "ambition": 40, "duty": 72, "affinity": 85, "traits": ["scholar"], "skills": [] },
-  { "id": 14, "key": "liuzhang",   "name": { "zh": "刘璋", "en": "Liu Zhang" },   "birth": 162, "death": 219, "stats": { "lea": 52, "war": 38, "int": 60, "pol": 72, "cha": 70 }, "ambition": 30, "duty": 65, "affinity": 82, "traits": ["cautious"], "skills": [] },
-  { "id": 15, "key": "gongsunzan", "name": { "zh": "公孙瓒", "en": "Gongsun Zan" }, "birth": 150, "death": 199, "stats": { "lea": 83, "war": 84, "int": 64, "pol": 58, "cha": 78 }, "ambition": 70, "duty": 60, "affinity": 110, "traits": ["cavalry_ace"], "skills": ["white_riders"] },
-  { "id": 16, "key": "xiahoudun",  "name": { "zh": "夏侯惇", "en": "Xiahou Dun" },  "birth": 156, "death": 220, "stats": { "lea": 88, "war": 90, "int": 62, "pol": 68, "cha": 79 }, "ambition": 30, "duty": 92, "affinity": 26, "traits": ["loyal"], "skills": ["steadfast"] },
-  { "id": 17, "key": "xunyu",      "name": { "zh": "荀彧", "en": "Xun Yu" },      "birth": 163, "death": 212, "stats": { "lea": 72, "war": 24, "int": 95, "pol": 97, "cha": 90 }, "ambition": 25, "duty": 92, "affinity": 28, "traits": ["administrator"], "skills": ["logistics"] },
-  { "id": 18, "key": "zhaoyun",    "name": { "zh": "赵云", "en": "Zhao Yun" },    "birth": 168, "death": 229, "stats": { "lea": 91, "war": 96, "int": 78, "pol": 70, "cha": 90 }, "ambition": 25, "duty": 96, "affinity": 74, "traits": ["brave", "loyal"], "skills": ["breakthrough"] },
-  { "id": 19, "key": "huangzhong", "name": { "zh": "黄忠", "en": "Huang Zhong" }, "birth": 148, "death": 220, "stats": { "lea": 84, "war": 93, "int": 62, "pol": 54, "cha": 74 }, "ambition": 25, "duty": 85, "affinity": 78, "traits": ["archer_ace"], "skills": ["snipe"] },
-  { "id": 20, "key": "zhangliao",  "name": { "zh": "张辽", "en": "Zhang Liao" },  "birth": 169, "death": 222, "stats": { "lea": 94, "war": 92, "int": 80, "pol": 66, "cha": 84 }, "ambition": 40, "duty": 84, "affinity": 30, "traits": ["vanguard"], "skills": ["shock_raid"] },
-  { "id": 21, "key": "ganning",    "name": { "zh": "甘宁", "en": "Gan Ning" },    "birth": 175, "death": 220, "stats": { "lea": 86, "war": 94, "int": 68, "pol": 40, "cha": 70 }, "ambition": 55, "duty": 70, "affinity": 124, "traits": ["naval_master"], "skills": ["night_raid"] },
-  { "id": 22, "key": "guojia",     "name": { "zh": "郭嘉", "en": "Guo Jia" },     "birth": 170, "death": 207, "stats": { "lea": 74, "war": 22, "int": 98, "pol": 82, "cha": 84 }, "ambition": 30, "duty": 85, "affinity": 25, "traits": ["strategist"], "skills": ["foresight"] },
-  { "id": 23, "key": "jiaxu",      "name": { "zh": "贾诩", "en": "Jia Xu" },      "birth": 147, "death": 223, "stats": { "lea": 76, "war": 30, "int": 97, "pol": 86, "cha": 64 }, "ambition": 45, "duty": 55, "affinity": 40, "traits": ["schemer"], "skills": ["discord"] }
+  {
+    "id": 0,
+    "key": "liubei",
+    "name": {
+      "zh": "刘备",
+      "en": "Liu Bei"
+    },
+    "hp": 78,
+    "war": 71,
+    "int": 65,
+    "virtue": 99,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "bingzhou",
+    "traits": [
+      "仁德"
+    ]
+  },
+  {
+    "id": 1,
+    "key": "guanyu",
+    "name": {
+      "zh": "关羽",
+      "en": "Guan Yu"
+    },
+    "hp": 97,
+    "war": 97,
+    "int": 84,
+    "virtue": 99,
+    "terrain": "water",
+    "appearYear": 189,
+    "appearCity": "bingzhou",
+    "traits": [
+      "神将"
+    ]
+  },
+  {
+    "id": 2,
+    "key": "zhangfei",
+    "name": {
+      "zh": "张飞",
+      "en": "Zhang Fei"
+    },
+    "hp": 99,
+    "war": 98,
+    "int": 20,
+    "virtue": 98,
+    "terrain": "mountain",
+    "appearYear": 189,
+    "appearCity": "bingzhou",
+    "traits": [
+      "猛将"
+    ]
+  },
+  {
+    "id": 3,
+    "key": "caocao",
+    "name": {
+      "zh": "曹操",
+      "en": "Cao Cao"
+    },
+    "hp": 82,
+    "war": 84,
+    "int": 89,
+    "virtue": 100,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "yanzhou",
+    "traits": [
+      "枭雄"
+    ]
+  },
+  {
+    "id": 4,
+    "key": "xiahoudun",
+    "name": {
+      "zh": "夏侯惇",
+      "en": "Xiahou Dun"
+    },
+    "hp": 90,
+    "war": 89,
+    "int": 58,
+    "virtue": 80,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "yanzhou",
+    "traits": [
+      "骁将"
+    ]
+  },
+  {
+    "id": 5,
+    "key": "xiahouyuan",
+    "name": {
+      "zh": "夏侯渊",
+      "en": "Xiahou Yuan"
+    },
+    "hp": 88,
+    "war": 87,
+    "int": 60,
+    "virtue": 78,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "yanzhou",
+    "traits": [
+      "疾行"
+    ]
+  },
+  {
+    "id": 6,
+    "key": "caoren",
+    "name": {
+      "zh": "曹仁",
+      "en": "Cao Ren"
+    },
+    "hp": 88,
+    "war": 85,
+    "int": 65,
+    "virtue": 80,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "yanzhou",
+    "traits": [
+      "守城"
+    ]
+  },
+  {
+    "id": 7,
+    "key": "caohong",
+    "name": {
+      "zh": "曹洪",
+      "en": "Cao Hong"
+    },
+    "hp": 80,
+    "war": 78,
+    "int": 45,
+    "virtue": 72,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "yanzhou",
+    "traits": []
+  },
+  {
+    "id": 8,
+    "key": "yujin",
+    "name": {
+      "zh": "于禁",
+      "en": "Yu Jin"
+    },
+    "hp": 82,
+    "war": 76,
+    "int": 66,
+    "virtue": 72,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "yanzhou",
+    "traits": []
+  },
+  {
+    "id": 9,
+    "key": "yuejin",
+    "name": {
+      "zh": "乐进",
+      "en": "Yue Jin"
+    },
+    "hp": 80,
+    "war": 82,
+    "int": 58,
+    "virtue": 70,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "yuzhou",
+    "traits": [
+      "先登"
+    ]
+  },
+  {
+    "id": 10,
+    "key": "lidian",
+    "name": {
+      "zh": "李典",
+      "en": "Li Dian"
+    },
+    "hp": 76,
+    "war": 72,
+    "int": 70,
+    "virtue": 74,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "yuzhou",
+    "traits": []
+  },
+  {
+    "id": 11,
+    "key": "xuchu",
+    "name": {
+      "zh": "许褚",
+      "en": "Xu Chu"
+    },
+    "hp": 96,
+    "war": 97,
+    "int": 30,
+    "virtue": 92,
+    "terrain": "mountain",
+    "appearYear": 191,
+    "appearCity": "yuzhou",
+    "traits": [
+      "虎痴"
+    ]
+  },
+  {
+    "id": 12,
+    "key": "dianwei",
+    "name": {
+      "zh": "典韦",
+      "en": "Dian Wei"
+    },
+    "hp": 97,
+    "war": 96,
+    "int": 26,
+    "virtue": 93,
+    "terrain": "mountain",
+    "appearYear": 190,
+    "appearCity": "yuzhou",
+    "traits": [
+      "古之恶来"
+    ]
+  },
+  {
+    "id": 13,
+    "key": "xunyu",
+    "name": {
+      "zh": "荀彧",
+      "en": "Xun Yu"
+    },
+    "hp": 50,
+    "war": 32,
+    "int": 96,
+    "virtue": 96,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "yanzhou",
+    "traits": [
+      "王佐"
+    ]
+  },
+  {
+    "id": 14,
+    "key": "chengyu",
+    "name": {
+      "zh": "程昱",
+      "en": "Cheng Yu"
+    },
+    "hp": 52,
+    "war": 42,
+    "int": 93,
+    "virtue": 84,
+    "terrain": "plain",
+    "appearYear": 190,
+    "appearCity": "yanzhou",
+    "traits": []
+  },
+  {
+    "id": 15,
+    "key": "guojia",
+    "name": {
+      "zh": "郭嘉",
+      "en": "Guo Jia"
+    },
+    "hp": 49,
+    "war": 36,
+    "int": 97,
+    "virtue": 90,
+    "terrain": "plain",
+    "appearYear": 192,
+    "appearCity": "yanzhou",
+    "traits": [
+      "鬼才"
+    ]
+  },
+  {
+    "id": 16,
+    "key": "simayi",
+    "name": {
+      "zh": "司马懿",
+      "en": "Sima Yi"
+    },
+    "hp": 62,
+    "war": 60,
+    "int": 98,
+    "virtue": 95,
+    "terrain": "plain",
+    "appearYear": 194,
+    "appearCity": "yuzhou",
+    "traits": [
+      "鹰视"
+    ]
+  },
+  {
+    "id": 17,
+    "key": "xuhuang",
+    "name": {
+      "zh": "徐晃",
+      "en": "Xu Huang"
+    },
+    "hp": 93,
+    "war": 91,
+    "int": 50,
+    "virtue": 88,
+    "terrain": "plain",
+    "appearYear": 190,
+    "appearCity": "yanzhou",
+    "traits": [
+      "长驱"
+    ]
+  },
+  {
+    "id": 18,
+    "key": "zhangliao",
+    "name": {
+      "zh": "张辽",
+      "en": "Zhang Liao"
+    },
+    "hp": 92,
+    "war": 90,
+    "int": 84,
+    "virtue": 90,
+    "terrain": "plain",
+    "appearYear": 193,
+    "appearCity": "yuzhou",
+    "traits": [
+      "威震"
+    ]
+  },
+  {
+    "id": 19,
+    "key": "sunce",
+    "name": {
+      "zh": "孙策",
+      "en": "Sun Ce"
+    },
+    "hp": 90,
+    "war": 95,
+    "int": 61,
+    "virtue": 100,
+    "terrain": "water",
+    "appearYear": 189,
+    "appearCity": "jiangxia",
+    "traits": [
+      "小霸王"
+    ]
+  },
+  {
+    "id": 20,
+    "key": "sunjian",
+    "name": {
+      "zh": "孙坚",
+      "en": "Sun Jian"
+    },
+    "hp": 92,
+    "war": 93,
+    "int": 62,
+    "virtue": 96,
+    "terrain": "water",
+    "appearYear": 189,
+    "appearCity": "jiangxia",
+    "traits": [
+      "江东之虎"
+    ]
+  },
+  {
+    "id": 21,
+    "key": "chengpu",
+    "name": {
+      "zh": "程普",
+      "en": "Cheng Pu"
+    },
+    "hp": 88,
+    "war": 85,
+    "int": 70,
+    "virtue": 90,
+    "terrain": "water",
+    "appearYear": 189,
+    "appearCity": "jiangxia",
+    "traits": []
+  },
+  {
+    "id": 22,
+    "key": "huanggai",
+    "name": {
+      "zh": "黄盖",
+      "en": "Huang Gai"
+    },
+    "hp": 85,
+    "war": 84,
+    "int": 68,
+    "virtue": 88,
+    "terrain": "water",
+    "appearYear": 189,
+    "appearCity": "jiangxia",
+    "traits": []
+  },
+  {
+    "id": 23,
+    "key": "handang",
+    "name": {
+      "zh": "韩当",
+      "en": "Han Dang"
+    },
+    "hp": 84,
+    "war": 82,
+    "int": 60,
+    "virtue": 85,
+    "terrain": "water",
+    "appearYear": 189,
+    "appearCity": "jiangxia",
+    "traits": []
+  },
+  {
+    "id": 24,
+    "key": "zumao",
+    "name": {
+      "zh": "祖茂",
+      "en": "Zu Mao"
+    },
+    "hp": 75,
+    "war": 78,
+    "int": 50,
+    "virtue": 80,
+    "terrain": "water",
+    "appearYear": 189,
+    "appearCity": "jiangxia",
+    "traits": []
+  },
+  {
+    "id": 25,
+    "key": "zhouyu",
+    "name": {
+      "zh": "周瑜",
+      "en": "Zhou Yu"
+    },
+    "hp": 70,
+    "war": 87,
+    "int": 98,
+    "virtue": 98,
+    "terrain": "water",
+    "appearYear": 192,
+    "appearCity": "jiangxia",
+    "traits": [
+      "美周郎"
+    ]
+  },
+  {
+    "id": 26,
+    "key": "sunquan",
+    "name": {
+      "zh": "孙权",
+      "en": "Sun Quan"
+    },
+    "hp": 70,
+    "war": 65,
+    "int": 80,
+    "virtue": 95,
+    "terrain": "water",
+    "appearYear": 197,
+    "appearCity": "jiangxia",
+    "traits": []
+  },
+  {
+    "id": 27,
+    "key": "lvmeng",
+    "name": {
+      "zh": "吕蒙",
+      "en": "Lu Meng"
+    },
+    "hp": 80,
+    "war": 82,
+    "int": 92,
+    "virtue": 88,
+    "terrain": "water",
+    "appearYear": 194,
+    "appearCity": "jiangxia",
+    "traits": [
+      "白衣渡江"
+    ]
+  },
+  {
+    "id": 28,
+    "key": "ganning",
+    "name": {
+      "zh": "甘宁",
+      "en": "Gan Ning"
+    },
+    "hp": 94,
+    "war": 93,
+    "int": 60,
+    "virtue": 84,
+    "terrain": "water",
+    "appearYear": 190,
+    "appearCity": "jiangxia",
+    "traits": [
+      "锦帆"
+    ]
+  },
+  {
+    "id": 29,
+    "key": "taishici",
+    "name": {
+      "zh": "太史慈",
+      "en": "Taishi Ci"
+    },
+    "hp": 95,
+    "war": 94,
+    "int": 62,
+    "virtue": 86,
+    "terrain": "plain",
+    "appearYear": 191,
+    "appearCity": "yangzhou",
+    "traits": [
+      "猿臂"
+    ]
+  },
+  {
+    "id": 30,
+    "key": "yuanshao",
+    "name": {
+      "zh": "袁绍",
+      "en": "Yuan Shao"
+    },
+    "hp": 75,
+    "war": 70,
+    "int": 52,
+    "virtue": 50,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "jizhou",
+    "traits": [
+      "名门"
+    ]
+  },
+  {
+    "id": 31,
+    "key": "tianfeng",
+    "name": {
+      "zh": "田丰",
+      "en": "Tian Feng"
+    },
+    "hp": 55,
+    "war": 40,
+    "int": 94,
+    "virtue": 92,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "jizhou",
+    "traits": []
+  },
+  {
+    "id": 32,
+    "key": "jushou",
+    "name": {
+      "zh": "沮授",
+      "en": "Ju Shou"
+    },
+    "hp": 52,
+    "war": 38,
+    "int": 92,
+    "virtue": 90,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "qingzhou",
+    "traits": []
+  },
+  {
+    "id": 33,
+    "key": "shenpei",
+    "name": {
+      "zh": "审配",
+      "en": "Shen Pei"
+    },
+    "hp": 55,
+    "war": 45,
+    "int": 88,
+    "virtue": 85,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "qingzhou",
+    "traits": []
+  },
+  {
+    "id": 34,
+    "key": "yanliang",
+    "name": {
+      "zh": "颜良",
+      "en": "Yan Liang"
+    },
+    "hp": 92,
+    "war": 93,
+    "int": 40,
+    "virtue": 75,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "jizhou",
+    "traits": [
+      "河北名将"
+    ]
+  },
+  {
+    "id": 35,
+    "key": "wenchou",
+    "name": {
+      "zh": "文丑",
+      "en": "Wen Chou"
+    },
+    "hp": 92,
+    "war": 92,
+    "int": 38,
+    "virtue": 74,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "jizhou",
+    "traits": [
+      "河北名将"
+    ]
+  },
+  {
+    "id": 36,
+    "key": "gaolan",
+    "name": {
+      "zh": "高览",
+      "en": "Gao Lan"
+    },
+    "hp": 85,
+    "war": 84,
+    "int": 55,
+    "virtue": 80,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "youzhou",
+    "traits": []
+  },
+  {
+    "id": 37,
+    "key": "gaogan",
+    "name": {
+      "zh": "高干",
+      "en": "Gao Gan"
+    },
+    "hp": 72,
+    "war": 70,
+    "int": 60,
+    "virtue": 70,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "jizhou",
+    "traits": []
+  },
+  {
+    "id": 38,
+    "key": "zhangnan",
+    "name": {
+      "zh": "张南",
+      "en": "Zhang Nan"
+    },
+    "hp": 70,
+    "war": 72,
+    "int": 50,
+    "virtue": 65,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "qingzhou",
+    "traits": []
+  },
+  {
+    "id": 39,
+    "key": "yuantan",
+    "name": {
+      "zh": "袁谭",
+      "en": "Yuan Tan"
+    },
+    "hp": 68,
+    "war": 66,
+    "int": 50,
+    "virtue": 60,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "qingzhou",
+    "traits": []
+  },
+  {
+    "id": 40,
+    "key": "yuanxi",
+    "name": {
+      "zh": "袁熙",
+      "en": "Yuan Xi"
+    },
+    "hp": 65,
+    "war": 60,
+    "int": 48,
+    "virtue": 62,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "youzhou",
+    "traits": []
+  },
+  {
+    "id": 41,
+    "key": "chenzhen",
+    "name": {
+      "zh": "陈震",
+      "en": "Chen Zhen"
+    },
+    "hp": 60,
+    "war": 50,
+    "int": 75,
+    "virtue": 80,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "youzhou",
+    "traits": []
+  },
+  {
+    "id": 42,
+    "key": "machao",
+    "name": {
+      "zh": "马超",
+      "en": "Ma Chao"
+    },
+    "hp": 97,
+    "war": 97,
+    "int": 52,
+    "virtue": 99,
+    "terrain": "plain",
+    "appearYear": 193,
+    "appearCity": "liangzhou",
+    "traits": [
+      "锦马超"
+    ]
+  },
+  {
+    "id": 43,
+    "key": "mateng",
+    "name": {
+      "zh": "马腾",
+      "en": "Ma Teng"
+    },
+    "hp": 80,
+    "war": 82,
+    "int": 54,
+    "virtue": 84,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "liangzhou",
+    "traits": []
+  },
+  {
+    "id": 44,
+    "key": "handui",
+    "name": {
+      "zh": "韩遂",
+      "en": "Han Sui"
+    },
+    "hp": 78,
+    "war": 75,
+    "int": 70,
+    "virtue": 80,
+    "terrain": "desert",
+    "appearYear": 189,
+    "appearCity": "liangzhou",
+    "traits": []
+  },
+  {
+    "id": 45,
+    "key": "madai",
+    "name": {
+      "zh": "马岱",
+      "en": "Ma Dai"
+    },
+    "hp": 85,
+    "war": 84,
+    "int": 62,
+    "virtue": 85,
+    "terrain": "plain",
+    "appearYear": 193,
+    "appearCity": "liangzhou",
+    "traits": []
+  },
+  {
+    "id": 46,
+    "key": "maxiu",
+    "name": {
+      "zh": "马休",
+      "en": "Ma Xiu"
+    },
+    "hp": 70,
+    "war": 68,
+    "int": 55,
+    "virtue": 75,
+    "terrain": "plain",
+    "appearYear": 193,
+    "appearCity": "liangzhou",
+    "traits": []
+  },
+  {
+    "id": 47,
+    "key": "pangde",
+    "name": {
+      "zh": "庞德",
+      "en": "Pang De"
+    },
+    "hp": 92,
+    "war": 93,
+    "int": 62,
+    "virtue": 85,
+    "terrain": "plain",
+    "appearYear": 193,
+    "appearCity": "liangzhou",
+    "traits": [
+      "白马"
+    ]
+  },
+  {
+    "id": 48,
+    "key": "dongzhuo",
+    "name": {
+      "zh": "董卓",
+      "en": "Dong Zhuo"
+    },
+    "hp": 88,
+    "war": 87,
+    "int": 47,
+    "virtue": 11,
+    "terrain": "mountain",
+    "appearYear": 189,
+    "appearCity": "luoyang",
+    "traits": [
+      "暴虐"
+    ]
+  },
+  {
+    "id": 49,
+    "key": "lvbu",
+    "name": {
+      "zh": "吕布",
+      "en": "Lu Bu"
+    },
+    "hp": 99,
+    "war": 99,
+    "int": 31,
+    "virtue": 20,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "luoyang",
+    "traits": [
+      "飞将"
+    ]
+  },
+  {
+    "id": 50,
+    "key": "jiaxu",
+    "name": {
+      "zh": "贾诩",
+      "en": "Jia Xu"
+    },
+    "hp": 62,
+    "war": 50,
+    "int": 97,
+    "virtue": 60,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "luoyang",
+    "traits": [
+      "毒士"
+    ]
+  },
+  {
+    "id": 51,
+    "key": "liru",
+    "name": {
+      "zh": "李儒",
+      "en": "Li Ru"
+    },
+    "hp": 55,
+    "war": 40,
+    "int": 95,
+    "virtue": 30,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "luoyang",
+    "traits": []
+  },
+  {
+    "id": 52,
+    "key": "huaxiong",
+    "name": {
+      "zh": "华雄",
+      "en": "Hua Xiong"
+    },
+    "hp": 90,
+    "war": 91,
+    "int": 35,
+    "virtue": 60,
+    "terrain": "mountain",
+    "appearYear": 189,
+    "appearCity": "luoyang",
+    "traits": []
+  },
+  {
+    "id": 53,
+    "key": "lijue",
+    "name": {
+      "zh": "李傕",
+      "en": "Li Jue"
+    },
+    "hp": 80,
+    "war": 82,
+    "int": 55,
+    "virtue": 40,
+    "terrain": "mountain",
+    "appearYear": 189,
+    "appearCity": "changan",
+    "traits": []
+  },
+  {
+    "id": 54,
+    "key": "guosi",
+    "name": {
+      "zh": "郭汜",
+      "en": "Guo Si"
+    },
+    "hp": 78,
+    "war": 80,
+    "int": 50,
+    "virtue": 38,
+    "terrain": "mountain",
+    "appearYear": 189,
+    "appearCity": "changan",
+    "traits": []
+  },
+  {
+    "id": 55,
+    "key": "fanchou",
+    "name": {
+      "zh": "樊稠",
+      "en": "Fan Chou"
+    },
+    "hp": 76,
+    "war": 78,
+    "int": 45,
+    "virtue": 35,
+    "terrain": "mountain",
+    "appearYear": 189,
+    "appearCity": "changan",
+    "traits": []
+  },
+  {
+    "id": 56,
+    "key": "liuzhang",
+    "name": {
+      "zh": "刘璋",
+      "en": "Liu Zhang"
+    },
+    "hp": 61,
+    "war": 39,
+    "int": 44,
+    "virtue": 77,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "chengdu",
+    "traits": []
+  },
+  {
+    "id": 57,
+    "key": "zhangren",
+    "name": {
+      "zh": "张任",
+      "en": "Zhang Ren"
+    },
+    "hp": 85,
+    "war": 86,
+    "int": 80,
+    "virtue": 88,
+    "terrain": "mountain",
+    "appearYear": 189,
+    "appearCity": "hanzhong",
+    "traits": []
+  },
+  {
+    "id": 58,
+    "key": "yanyan",
+    "name": {
+      "zh": "严颜",
+      "en": "Yan Yan"
+    },
+    "hp": 85,
+    "war": 84,
+    "int": 70,
+    "virtue": 85,
+    "terrain": "mountain",
+    "appearYear": 189,
+    "appearCity": "hanzhong",
+    "traits": []
+  },
+  {
+    "id": 59,
+    "key": "leitong",
+    "name": {
+      "zh": "雷铜",
+      "en": "Lei Tong"
+    },
+    "hp": 75,
+    "war": 74,
+    "int": 55,
+    "virtue": 70,
+    "terrain": "mountain",
+    "appearYear": 189,
+    "appearCity": "chengdu",
+    "traits": []
+  },
+  {
+    "id": 60,
+    "key": "wangfu",
+    "name": {
+      "zh": "王甫",
+      "en": "Wang Fu"
+    },
+    "hp": 65,
+    "war": 55,
+    "int": 75,
+    "virtue": 80,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "chengdu",
+    "traits": []
+  },
+  {
+    "id": 61,
+    "key": "huangquan",
+    "name": {
+      "zh": "黄权",
+      "en": "Huang Quan"
+    },
+    "hp": 70,
+    "war": 62,
+    "int": 85,
+    "virtue": 88,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "chengdu",
+    "traits": []
+  },
+  {
+    "id": 62,
+    "key": "dongyun",
+    "name": {
+      "zh": "董允",
+      "en": "Dong Yun"
+    },
+    "hp": 55,
+    "war": 45,
+    "int": 80,
+    "virtue": 85,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "hanzhong",
+    "traits": []
+  },
+  {
+    "id": 63,
+    "key": "fazheng",
+    "name": {
+      "zh": "法正",
+      "en": "Fa Zheng"
+    },
+    "hp": 45,
+    "war": 40,
+    "int": 95,
+    "virtue": 80,
+    "terrain": "plain",
+    "appearYear": 193,
+    "appearCity": "chengdu",
+    "traits": []
+  },
+  {
+    "id": 64,
+    "key": "huangzhong",
+    "name": {
+      "zh": "黄忠",
+      "en": "Huang Zhong"
+    },
+    "hp": 90,
+    "war": 96,
+    "int": 70,
+    "virtue": 88,
+    "terrain": "mountain",
+    "appearYear": 193,
+    "appearCity": "changsha",
+    "traits": [
+      "老当益壮"
+    ]
+  },
+  {
+    "id": 65,
+    "key": "weiyan",
+    "name": {
+      "zh": "魏延",
+      "en": "Wei Yan"
+    },
+    "hp": 90,
+    "war": 91,
+    "int": 62,
+    "virtue": 70,
+    "terrain": "mountain",
+    "appearYear": 194,
+    "appearCity": "changsha",
+    "traits": []
+  },
+  {
+    "id": 66,
+    "key": "pangtong",
+    "name": {
+      "zh": "庞统",
+      "en": "Pang Tong"
+    },
+    "hp": 45,
+    "war": 35,
+    "int": 97,
+    "virtue": 90,
+    "terrain": "mountain",
+    "appearYear": 196,
+    "appearCity": "jingzhou",
+    "traits": [
+      "凤雏"
+    ]
+  },
+  {
+    "id": 67,
+    "key": "xushu",
+    "name": {
+      "zh": "徐庶",
+      "en": "Xu Shu"
+    },
+    "hp": 50,
+    "war": 55,
+    "int": 95,
+    "virtue": 96,
+    "terrain": "plain",
+    "appearYear": 192,
+    "appearCity": "jingzhou",
+    "traits": []
+  },
+  {
+    "id": 68,
+    "key": "zhugeliang",
+    "name": {
+      "zh": "诸葛亮",
+      "en": "Zhuge Liang"
+    },
+    "hp": 55,
+    "war": 40,
+    "int": 100,
+    "virtue": 99,
+    "terrain": "plain",
+    "appearYear": 194,
+    "appearCity": "jingzhou",
+    "traits": [
+      "卧龙"
+    ]
+  },
+  {
+    "id": 69,
+    "key": "maliang",
+    "name": {
+      "zh": "马良",
+      "en": "Ma Liang"
+    },
+    "hp": 50,
+    "war": 40,
+    "int": 90,
+    "virtue": 92,
+    "terrain": "plain",
+    "appearYear": 196,
+    "appearCity": "jingzhou",
+    "traits": []
+  },
+  {
+    "id": 70,
+    "key": "jiangwei",
+    "name": {
+      "zh": "姜维",
+      "en": "Jiang Wei"
+    },
+    "hp": 90,
+    "war": 92,
+    "int": 94,
+    "virtue": 90,
+    "terrain": "mountain",
+    "appearYear": 209,
+    "appearCity": "anding",
+    "traits": []
+  },
+  {
+    "id": 71,
+    "key": "zhaoyun",
+    "name": {
+      "zh": "赵云",
+      "en": "Zhao Yun"
+    },
+    "hp": 98,
+    "war": 97,
+    "int": 86,
+    "virtue": 94,
+    "terrain": "plain",
+    "appearYear": 190,
+    "appearCity": "youzhou",
+    "traits": [
+      "常山赵子龙"
+    ]
+  },
+  {
+    "id": 72,
+    "key": "gongsunzan",
+    "name": {
+      "zh": "公孙瓒",
+      "en": "Gongsun Zan"
+    },
+    "hp": 87,
+    "war": 86,
+    "int": 64,
+    "virtue": 78,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "youzhou",
+    "traits": [
+      "白马义从"
+    ]
+  },
+  {
+    "id": 73,
+    "key": "yuanshu",
+    "name": {
+      "zh": "袁术",
+      "en": "Yuan Shu"
+    },
+    "hp": 70,
+    "war": 62,
+    "int": 58,
+    "virtue": 35,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "yuzhou",
+    "traits": []
+  },
+  {
+    "id": 74,
+    "key": "taoqian",
+    "name": {
+      "zh": "陶谦",
+      "en": "Tao Qian"
+    },
+    "hp": 60,
+    "war": 52,
+    "int": 70,
+    "virtue": 80,
+    "terrain": "plain",
+    "appearYear": 189,
+    "appearCity": "xuzhou",
+    "traits": []
+  },
+  {
+    "id": 75,
+    "key": "liubiao",
+    "name": {
+      "zh": "刘表",
+      "en": "Liu Biao"
+    },
+    "hp": 68,
+    "war": 52,
+    "int": 78,
+    "virtue": 88,
+    "terrain": "water",
+    "appearYear": 189,
+    "appearCity": "jingzhou",
+    "traits": []
+  }
 ]

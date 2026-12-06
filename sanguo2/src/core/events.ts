@@ -1,33 +1,29 @@
-import type { ArmyId, CityId, FactionId, GeneralId } from './types';
+import type { CityId, FactionId, GeneralId } from './types';
 
 export type GameEvent =
+  | { type: 'turnStarted'; year: number; month: number; turnSerial: number }
+  | { type: 'taskDone'; cityId: CityId; generalId: GeneralId; kind: string; text: string }
+  | { type: 'economy'; cityId: CityId; gold?: number; rice?: number; kind: 'gold' | 'rice' }
   | {
-      type: 'turnStarted';
-      year: number;
-      month: number;
-      turnSerial: number;
+      type: 'disaster';
+      cityId: CityId;
+      kind: 'flood' | 'drought' | 'revolt';
+      landLoss: number;
+      riceLoss: number;
+      troopLoss: number;
     }
   | {
-      type: 'taskCompleted';
+      type: 'search';
       cityId: CityId;
       generalId: GeneralId;
-      kind: string;
-      deltaText: string;
+      found: 'general' | 'gold' | 'rice' | 'treasure' | 'nothing';
+      targetId?: GeneralId;
+      amount?: number;
     }
-  | {
-      type: 'economyTick';
-      cityId: CityId;
-      goldDelta: number;
-      foodDelta: number;
-      starved: boolean;
-    }
-  | {
-      type: 'armyMoved';
-      armyId: ArmyId;
-      fromCityId: CityId;
-      toCityId: CityId;
-      progress: number;
-    }
+  | { type: 'recruit'; cityId: CityId; generalId: GeneralId; targetId: GeneralId; success: boolean }
+  | { type: 'defect'; generalId: GeneralId; fromFactionId?: FactionId; toFactionId: FactionId }
+  | { type: 'march'; fromCityId: CityId; toCityId: CityId; factionId: FactionId }
+  | { type: 'battleStarted'; cityId: CityId; attackerFactionId: FactionId; defenderFactionId?: FactionId }
   | {
       type: 'battleResolved';
       cityId: CityId;
@@ -36,32 +32,13 @@ export type GameEvent =
       attackerWon: boolean;
       attackerLosses: number;
       defenderLosses: number;
-      captured: boolean;
+      capturedGenerals: number;
     }
-  | {
-      type: 'officerRecruited';
-      generalId: GeneralId;
-      factionId: FactionId;
-      cityId: CityId;
-      success: boolean;
-    }
-  | {
-      type: 'officerDefected';
-      generalId: GeneralId;
-      fromFactionId?: FactionId;
-      toFactionId: FactionId;
-    }
-  | {
-      type: 'factionEliminated';
-      factionId: FactionId;
-    }
-  | {
-      type: 'gameEnded';
-      winnerFactionId?: FactionId;
-      reason: 'unified' | 'player_eliminated';
-    }
-  | {
-      type: 'log';
-      key: string;
-      params?: Record<string, string | number>;
-    };
+  | { type: 'duel'; winnerId: GeneralId; loserId: GeneralId; result: 'kill' | 'capture' | 'yield' | 'flee' }
+  | { type: 'cityCaptured'; cityId: CityId; factionId: FactionId }
+  | { type: 'cityLost'; cityId: CityId; factionId?: FactionId }
+  | { type: 'alliance'; a: FactionId; b: FactionId; months: number }
+  | { type: 'factionEliminated'; factionId: FactionId }
+  | { type: 'gameEnded'; winnerFactionId?: FactionId; reason: 'unified' | 'eliminated' }
+  | { type: 'appeared'; generalId: GeneralId; cityId: CityId }
+  | { type: 'note'; key: string; params?: Record<string, string | number> };

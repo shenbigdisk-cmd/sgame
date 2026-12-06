@@ -1,13 +1,6 @@
 import { render } from 'preact';
 import { effect } from '@preact/signals';
-import {
-  game,
-  lastEventBatch,
-  localeSignal,
-  selectedCityId,
-  showRoads,
-  staticContent,
-} from '@client/store';
+import { game, lastEvents, localeSignal, selectedCityId, showRoads, staticContent } from '@client/store';
 import { createPixiApp } from '@render/app';
 import { Camera } from '@render/camera';
 import { MapView } from '@render/map/MapView';
@@ -22,7 +15,6 @@ async function bootstrap(): Promise<void> {
   pixiHost.id = 'pixi-host';
   const uiHost = document.createElement('div');
   root.replaceChildren(pixiHost, uiHost);
-
   render(<App />, uiHost);
 
   const app = await createPixiApp(pixiHost);
@@ -43,13 +35,9 @@ async function bootstrap(): Promise<void> {
     h: app.screen.height,
   }));
 
-  app.ticker.add((ticker) => {
-    mapView.updateFx(ticker.deltaMS);
-  });
+  app.ticker.add((ticker) => mapView.updateFx(ticker.deltaMS));
 
-  effect(() => {
-    mapView.setRoadsVisible(showRoads.value);
-  });
+  effect(() => mapView.setRoadsVisible(showRoads.value));
 
   effect(() => {
     void localeSignal.value;
@@ -57,23 +45,24 @@ async function bootstrap(): Promise<void> {
   });
 
   effect(() => {
-    const batch = lastEventBatch.value;
-    for (const ev of batch) {
-      if (ev.type === 'taskCompleted') {
-        mapView.spawnCityFx(ev.cityId, ev.deltaText, 0x7ee8fa);
-      } else if (ev.type === 'armyMoved') {
+    for (const ev of lastEvents.value) {
+      if (ev.type === 'taskDone') {
+        mapView.spawnCityFx(ev.cityId, ev.text, 0x8be9fd);
+      } else if (ev.type === 'economy') {
+        mapView.spawnCityFx(ev.cityId, ev.kind === 'gold' ? `+金${ev.gold}` : `+米${ev.rice}`, 0xf5d76e);
+      } else if (ev.type === 'disaster') {
+        mapView.spawnCityFx(ev.cityId, ev.kind === 'flood' ? '水灾' : ev.kind === 'drought' ? '旱灾' : '民变', 0xff6b6b);
+      } else if (ev.type === 'cityCaptured') {
+        mapView.spawnCityFx(ev.cityId, '陷落!', 0xffd166);
+      } else if (ev.type === 'search' && ev.found === 'general') {
+        mapView.spawnCityFx(ev.cityId, '得贤才!', 0x80ed99);
+      } else if (ev.type === 'march') {
         mapView.spawnCityFx(ev.fromCityId, '出征!', 0xffd166);
-      } else if (ev.type === 'battleResolved') {
-        mapView.spawnCityFx(
-          ev.cityId,
-          ev.attackerWon ? '攻克!' : '守住!',
-          ev.attackerWon ? 0xffd166 : 0x7ee8fa,
-        );
-      } else if (ev.type === 'officerRecruited' && ev.success) {
-        mapView.spawnCityFx(ev.cityId, '登用成功!', 0x80ed99);
       }
     }
   });
+
+  void camera;
 }
 
 void bootstrap();

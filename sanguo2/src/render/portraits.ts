@@ -73,7 +73,8 @@ export function getPortraitUrl(generalKey: string): string {
   const canvas = document.createElement('canvas');
   canvas.width = S;
   canvas.height = S;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
   ctx.imageSmoothingEnabled = false;
 
   const st = resolveStyle(generalKey);

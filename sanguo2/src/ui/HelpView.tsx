@@ -1,0 +1,51 @@
+import { showHelp } from '@client/store';
+import { zh } from './format';
+
+export function HelpView() {
+  const isZh = zh();
+  return (
+    <div class="modal-backdrop" onClick={() => (showHelp.value = false)}>
+      <div class="modal wide" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>{isZh ? '霸王的大陆 · 复刻' : 'Haou no Tairiku · Remake'}</h2>
+          <button class="x" onClick={() => (showHelp.value = false)}>×</button>
+        </header>
+        <p class="lead">
+          {isZh
+            ? '189年，汉室倾颓，群雄并起。每月拥有有限的“命令书”，用它经营城池、招揽人才、调兵遣将，最终一统天下。'
+            : 'In 189 AD the Han collapses. Each month you get a limited number of command books. Build cities, recruit officers and conquer all of China.'}
+        </p>
+        <div class="help-grid">
+          <section>
+            <h3>{isZh ? '命令书' : 'Command books'}</h3>
+            <p>{isZh ? '城池越多，命令书越多（3～13本）。每执行一条指令消耗一本；任命太守不消耗。' : 'More cities give more books (3–13). Each order costs one; appointing a governor is free.'}</p>
+          </section>
+          <section>
+            <h3>{isZh ? '内政' : 'Governance'}</h3>
+            <p>{isZh ? '开发土地（十月收米多）、产业（四月收金多）、人口（放大收益）。统治度低于50会民变，防灾91以上可挡灾害。' : 'Develop land (rice in Oct), industry (gold in Apr) and population. Order under 50 invites revolt.'}</p>
+          </section>
+          <section>
+            <h3>{isZh ? '武将' : 'Officers'}</h3>
+            <p>{isZh ? '武将自带兵力（上限1000），属性为体/武/智/德/忠。智力高开发与计策强，德行高招人易。' : 'Officers carry their own troops (max 1000). INT aids schemes, VIRTUE aids recruitment.'}</p>
+          </section>
+          <section>
+            <h3>{isZh ? '战斗' : 'Battle'}</h3>
+            <p>{isZh ? '出征后进入战场：移动、攻击、阵法（长蛇/鹤翼/锋矢/铁锹）、战术（咒缚/挑战/爆炎）与计策。主将败则全军败，30日不下则退兵。' : 'Move, attack, pick a formation, use tactics and schemes. If your commander falls, the army breaks.'}</p>
+          </section>
+          <section>
+            <h3>{isZh ? '单挑' : 'Duel'}</h3>
+            <p>{isZh ? '牵制必中伤害小，攻击均衡，舍身一击风险大收益高；剑克刀、刀克矛、矛克剑。' : 'Probe always hits lightly; attack is balanced; reckless hits hard but misses badly. Sword > Blade > Spear > Sword.'}</p>
+          </section>
+          <section>
+            <h3>{isZh ? '搜索与人才' : 'Search'}</h3>
+            <p>{isZh ? '在城中【搜索】可发现金、米、宝与在野武将（如赵云在幽州、诸葛亮在荆州）。德行越高成功率越高。' : 'Search a city to find gold, rice, treasure and unaffiliated officers. High VIRTUE helps.'}</p>
+          </section>
+        </div>
+        <footer class="modal-foot">
+          <span class="muted">{isZh ? '点击任意处关闭' : 'Click outside to close'}</span>
+          <button class="btn primary" onClick={() => (showHelp.value = false)}>{isZh ? '开始' : 'Start'}</button>
+        </footer>
+      </div>
+    </div>
+  );
+}

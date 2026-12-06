@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import type { CityId, GameState } from '@core/types';
-import { sumTroops } from '@core/selectors';
+import { cityGenerals } from '@core/selectors';
 import type { CityDef, RoadDef } from '@content/schemas';
 import { localName } from '@content/i18n';
 import {
@@ -138,7 +138,7 @@ export class MapView {
       container.cursor = 'pointer';
       container.cullable = true;
 
-      const castleSprite = new Sprite(this.getCastleTexture(0x888888, def.base.defense >= 80));
+      const castleSprite = new Sprite(this.getCastleTexture(0x888888, def.base.pop >= 50000));
       castleSprite.anchor.set(0.5);
       castleSprite.scale.set(2);
 
@@ -194,7 +194,7 @@ export class MapView {
 
       const faction = city.ownerId !== undefined ? state.factions[city.ownerId] : undefined;
       const color = faction ? faction.color : 0x7a7670;
-      const isLarge = city.defense >= 80;
+      const isLarge = city.pop >= 50000;
 
       node.castleSprite.texture = this.getCastleTexture(color, isLarge);
       node.label.text = localName(def.name);
@@ -207,7 +207,7 @@ export class MapView {
         .fill({ color: 0x0b1021 })
         .stroke({ width: 1.5, color: faction ? color : 0xc8bfa8 });
 
-      const troops = sumTroops(city.troops);
+      const troops = cityGenerals(state, city.id).reduce((a, g) => a + g.troops, 0);
       node.troopText.text = troops > 0 ? `${(troops / 1000).toFixed(1)}k` : '';
     }
 
@@ -224,21 +224,7 @@ export class MapView {
       }
     }
 
-    this.armyLayer.removeChildren();
-    for (const army of state.armies) {
-      const from = this.cityDefs[army.fromCityId];
-      const to = this.cityDefs[army.toCityId];
-      if (!from || !to) continue;
-      const t = Math.max(0.15, Math.min(0.85, army.progress));
-      const x = Math.round(from.pos.x + (to.pos.x - from.pos.x) * t);
-      const y = Math.round(from.pos.y + (to.pos.y - from.pos.y) * t);
-      const color = state.factions[army.factionId]?.color ?? 0xffffff;
-      const sp = new Sprite(this.getArmyTexture(color));
-      sp.anchor.set(0.5);
-      sp.scale.set(2);
-      sp.position.set(x, y);
-      this.armyLayer.addChild(sp);
-    }
+    void this.armyLayer;
   }
 
   spawnCityFx(cityId: CityId, labelText: string, color = 0x7ee8fa): void {
