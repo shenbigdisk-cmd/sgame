@@ -30,7 +30,9 @@ it('UI 可渲染主界面、城池面板与帮助弹窗', () => {
   render(<App />, host);
   expect(host.textContent).toContain('霸王的大陆');
 
-  const mine = game.value.cities.find((c) => c.ownerId === game.value.factions.find((f) => f.isPlayer)!.id)!;
+  const mine = game.value.cities.find(
+    (c) => c.ownerId === game.value.factions.find((f) => f.isPlayer)!.id,
+  )!;
   selectedCityId.value = mine.id;
   render(<App />, host);
   expect(host.querySelector('.city-head')).not.toBeNull();
@@ -44,7 +46,9 @@ it('UI 可渲染主界面、城池面板与帮助弹窗', () => {
 
 it('从界面发出开发命令会提升产业并消耗命令书', () => {
   startNewGame(0 as FactionId, 1234);
-  const mine = game.value.cities.find((c) => c.ownerId === game.value.factions.find((f) => f.isPlayer)!.id)!;
+  const mine = game.value.cities.find(
+    (c) => c.ownerId === game.value.factions.find((f) => f.isPlayer)!.id,
+  )!;
   selectedCityId.value = mine.id;
   const g = cityGenerals(game.value, mine.id)[0]!;
   const before = mine.industry;
@@ -69,7 +73,13 @@ it('出征后进入战场界面并可逐日推进', () => {
   const gens = cityGenerals(game.value, from);
   selectedCityId.value = from;
   const target = 5; // 咸阳
-  const r = playerMarch(from, target as never, gens.map((g) => g.id), 1500, 0);
+  const r = playerMarch(
+    from,
+    target as never,
+    gens.map((g) => g.id),
+    1500,
+    0,
+  );
   expect(r.ok).toBe(true);
   expect(activeBattle.value).not.toBeNull();
 
@@ -241,7 +251,11 @@ it('失败提示以中文显示在顶部', async () => {
   document.body.replaceChildren(host);
   toastMessage.value = null;
   render(<App />, host);
-  const r = issueCommand({ type: 'search', cityId: city.id, generalId: cityGenerals(game.value, city.id)[0]!.id });
+  const r = issueCommand({
+    type: 'search',
+    cityId: city.id,
+    generalId: cityGenerals(game.value, city.id)[0]!.id,
+  });
   expect(r.ok).toBe(false);
   expect(toastMessage.value).toBe('No command books left');
   render(<App />, host);
@@ -251,4 +265,18 @@ it('失败提示以中文显示在顶部', async () => {
   expect(toast!.textContent).toContain('命令书');
   toast!.dispatchEvent(new Event('click', { bubbles: true }));
   expect(toastMessage.value).toBeNull();
+});
+
+it('帮助面板列出单挑处置与包围规则', async () => {
+  startNewGame(0 as FactionId, 560);
+  showHelp.value = true;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  await tick();
+  const text = host.textContent ?? '';
+  expect(text).toContain('单挑处置');
+  expect(text).toContain('包围');
+  expect(text).toContain('继位');
+  showHelp.value = false;
 });
