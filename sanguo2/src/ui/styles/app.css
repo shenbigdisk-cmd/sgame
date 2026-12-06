@@ -59,6 +59,10 @@ html, body, #app {
 .bar { height: 3px; background: #1f3350; margin-top: 2px; }
 .bar > div { height: 100%; background: linear-gradient(90deg, #4b8a5b, #86d69b); }
 
+.facilities { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.chip.facility { opacity: .45; cursor: default; }
+.chip.facility.on { opacity: 1; background: #1b3a2c; border-color: #4d8f66; color: #d8f5e2; }
+
 .commands { border-top: 1px solid #2a3c5a; padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
 .tabs { display: flex; gap: 4px; }
 .tab { flex: 1; cursor: pointer; font-family: inherit; font-size: 11px; padding: 4px 0; color: #a9bdd8; background: #13223a; border: 1px solid #2a3c5a; border-radius: 2px; }
@@ -140,6 +144,21 @@ input[type='range'] { flex: 1; accent-color: #c9a227; }
 .saves { list-style: none; display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .saves li { display: flex; justify-content: space-between; align-items: center; background: #0f1c2f; padding: 6px; font-size: 12px; }
 .saves li div { display: flex; gap: 4px; }
+.officers li.clickable { cursor: pointer; }
+.officers li.clickable:hover { background: #16283f; border-color: #6c9ad1; }
+.portrait.big { width: 96px; height: 96px; border-width: 2px; }
+.detail-top { display: flex; gap: 12px; margin-bottom: 10px; }
+.detail-bars { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.wide-bar { flex: 1; height: 6px; }
+.detail-grid { margin-bottom: 10px; }
+.traits { margin-bottom: 8px; }
+
+.rank-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rank-table th { text-align: left; color: #8aa0bd; font-weight: normal; padding: 4px 6px; border-bottom: 1px solid #2a3c5a; }
+.rank-table td { padding: 4px 6px; border-bottom: 1px solid #16233a; }
+.rank-table tr.me td { color: #ffe9a3; background: #142a20; }
+.swatch { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border: 1px solid #0006; vertical-align: middle; }
+
 .chronicle { list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: 12px; max-height: 60vh; overflow-y: auto; }
 .chronicle li { padding: 4px 6px; background: #0f1c2f; border-left: 2px solid #2f4869; }
 

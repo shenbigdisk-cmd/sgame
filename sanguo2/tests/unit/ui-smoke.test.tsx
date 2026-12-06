@@ -9,6 +9,8 @@ import {
   issueCommand,
   playerMarch,
   selectedCityId,
+  selectedDetailId,
+  showRank,
   showHelp,
   startNewGame,
 } from '@client/store';
@@ -88,4 +90,21 @@ it('连续 14 个月：AI 行动、玩家战斗自动结算、势力此消彼长
   const totalCities = game.value.cities.filter((c) => c.ownerId !== undefined).length;
   expect(totalCities).toBeLessThanOrEqual(30);
   expect(game.value.factions.filter((f) => f.alive).length).toBeGreaterThan(0);
+});
+
+it('势力一览与武将详情可打开', () => {
+  startNewGame(3 as FactionId, 4321);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  showRank.value = true;
+  render(<App />, host);
+  expect(host.querySelector('.rank-table')).not.toBeNull();
+  expect(host.querySelectorAll('.rank-table tbody tr').length).toBeGreaterThanOrEqual(4);
+  showRank.value = false;
+
+  selectedDetailId.value = game.value.generals.find((g) => g.status === 'active')!.id;
+  render(<App />, host);
+  expect(host.querySelector('.detail-bars')).not.toBeNull();
+  expect(host.textContent).toContain('经验');
+  selectedDetailId.value = null;
 });

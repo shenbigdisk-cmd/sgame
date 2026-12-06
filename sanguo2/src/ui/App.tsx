@@ -19,12 +19,14 @@ import {
   playerMarch,
   previewCommand,
   selectedCity,
+  selectedDetailId,
   selectedGeneralId,
   selectedTargetId,
   showAdvisor,
   showChronicle,
   showHelp,
   showNewGame,
+  showRank,
   showRoads,
   showSaveModal,
   showToast,
@@ -48,6 +50,8 @@ import { BattleView } from './BattleView';
 import { DuelView } from './DuelView';
 import { ChronicleView } from './ChronicleView';
 import { HelpView } from './HelpView';
+import { RankPanel } from './RankPanel';
+import { GeneralDetail } from './GeneralDetail';
 
 const group = signal<'govern' | 'army' | 'store' | 'town'>('govern');
 const selectedTargetCity = signal<CityId | null>(null);
@@ -150,6 +154,7 @@ export function App() {
           </button>
           <button class="btn small" onClick={() => (showHelp.value = true)}>{isZh ? '玩法' : 'Help'}</button>
           <button class="btn small" onClick={() => (showChronicle.value = true)}>{isZh ? '战报' : 'Log'}</button>
+          <button class="btn small" onClick={() => (showRank.value = true)}>{isZh ? '势力' : 'Factions'}</button>
           <button class="btn small" onClick={() => (showAdvisor.value = !showAdvisor.value)}>{isZh ? '军师' : 'Advisor'}</button>
           <button class="btn small" onClick={async () => { showSaves.value = await listSaves(); showSaveModal.value = true; }}>{isZh ? '存档' : 'Save'}</button>
           <button class="btn small" onClick={() => (showNewGame.value = true)}>{isZh ? '新局' : 'New'}</button>
@@ -185,6 +190,13 @@ export function App() {
               <Stat label={isZh ? '金' : 'Gold'} value={city.gold} max={RULES.maxGold} plain />
               <Stat label={isZh ? '米' : 'Rice'} value={city.rice} max={RULES.maxRice} plain />
               <Stat label={isZh ? '宝' : 'Treasure'} value={city.treasure} max={RULES.maxTreasure} plain />
+            </div>
+
+            <div class="facilities">
+              <span class="mini-label">{isZh ? '设施' : 'Facilities'}:</span>
+              {facilityList(city, isZh).map(([on, label]) => (
+                <span class={`chip facility ${on ? 'on' : ''}`}>{label}</span>
+              ))}
             </div>
 
             {isMine ? (
@@ -405,7 +417,11 @@ export function App() {
               <h3>{isZh ? '武将' : 'Officers'} ({gens.length}/10)</h3>
               <ul>
                 {gens.map((g) => (
-                  <li key={g.id} class={g.factionId === pf?.id ? 'mine' : g.status === 'free' ? 'free' : g.status === 'captured' ? 'cap' : ''}>
+                  <li
+                    key={g.id}
+                    class={`clickable ${g.factionId === pf?.id ? 'mine' : g.status === 'free' ? 'free' : g.status === 'captured' ? 'cap' : ''}`}
+                    onClick={() => (selectedDetailId.value = g.id)}
+                  >
                     <img class="portrait small" src={getPortraitUrl(g.key)} alt="" />
                     <span class="gname">{nameGen(g.id)}{g.wounded ? ' ✚' : ''}</span>
                     <span class="gstat">体{g.hp} 武{generalWar(g)} 智{g.int} 德{g.virtue}</span>
@@ -425,6 +441,8 @@ export function App() {
         {showHelp.value && <HelpView />}
         {showAdvisor.value && <AdvisorPanel />}
         {showSaveModal.value && <SavePanel />}
+        {showRank.value && <RankPanel />}
+        {selectedDetailId.value !== null && <GeneralDetail />}
         {showNewGame.value && <NewGamePanel />}
         {s.flags.gameOver && <GameOverPanel />}
       </main>
@@ -434,6 +452,15 @@ export function App() {
       </footer>
     </div>
   );
+}
+
+function facilityList(city: City, isZh: boolean): Array<[boolean, string]> {
+  return [
+    [city.facilities.shop, isZh ? '商店' : 'Shop'],
+    [city.facilities.school, isZh ? '学校' : 'School'],
+    [city.facilities.hospital, isZh ? '医院' : 'Hospital'],
+    [city.facilities.weaponShop, `${isZh ? '武库' : 'Armory'}${city.facilities.weaponTier > 0 ? ` ${city.facilities.weaponTier}` : ''}`],
+  ];
 }
 
 function defaultAction(g: string): string {

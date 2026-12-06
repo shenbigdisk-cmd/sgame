@@ -4,7 +4,7 @@ import { factionCities } from '../selectors';
 import type { GameState } from '../types';
 import { runHarvest, runUpkeep, runDisasters, runRevolt, runPopulation } from './economy';
 import { runLoyaltyPhase } from './loyalty';
-import { runAiCaptives, runAppearances, runFactionAbsorb } from './appear';
+import { enforceCityCapacity, runAiCaptives, runAppearances, runFactionAbsorb } from './appear';
 import { runVictoryCheck } from './victory';
 import { runAiFrom } from '../ai/ai';
 
@@ -46,6 +46,7 @@ export function settleMonth(s: GameState, ev: GameEvent[]): void {
   runPopulation(s);
   runFactionAbsorb(s);
   runAiCaptives(s);
+  enforceCityCapacity(s);
   runVictoryCheck(s, ev);
 }
 

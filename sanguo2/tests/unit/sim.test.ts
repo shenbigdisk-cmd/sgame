@@ -4,6 +4,7 @@ import { advanceDate, settleMonth, startMonth } from '@core/turn/pipeline';
 import { runAiFrom } from '@core/ai/ai';
 import type { GameEvent } from '@core/events';
 import type { FactionId } from '@core/types';
+import { cityGenerals } from '@core/selectors';
 
 /**
  * 长跑模拟：把玩家势力也交给 AI，检查 40 年（480 月）内引擎是否稳定。
@@ -50,3 +51,20 @@ it('长期模拟：480 个月内数值不越界、城池不丢失', () => {
   expect(owned).toBeLessThanOrEqual(30);
   expect(alive).toBeGreaterThanOrEqual(1);
 }, 120000);
+
+it('任何城池的武将数都不超过 10', () => {
+  const s = createInitialState(START_SCENARIO, 909, 0 as FactionId, 1);
+  for (const f of s.factions) f.isPlayer = false;
+  const ev: GameEvent[] = [];
+  for (let m = 0; m < 120; m++) {
+    runAiFrom(s, ev, 0);
+    settleMonth(s, ev);
+    if (s.flags.gameOver) break;
+    advanceDate(s);
+    s.turnSerial += 1;
+    startMonth(s, ev);
+    for (const c of s.cities) {
+      expect(cityGenerals(s, c.id).length).toBeLessThanOrEqual(10);
+    }
+  }
+}, 60000);

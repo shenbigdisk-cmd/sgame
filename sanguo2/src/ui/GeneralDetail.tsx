@@ -1,0 +1,116 @@
+import { generalLevel, generalWar } from '@core/selectors';
+import { RULES, nextLevelExp } from '@core/rules';
+import { closeGeneralDetail, game, selectedDetailId, staticContent } from '@client/store';
+import { localName } from '@content/i18n';
+import { getPortraitUrl } from '@render/portraits';
+import { zh } from './format';
+
+const STATUS: Record<string, [string, string]> = {
+  active: ['在职', 'Active'],
+  free: ['在野', 'Free'],
+  captured: ['被俘', 'Captive'],
+  dead: ['阵亡', 'Dead'],
+};
+
+const TERRAIN: Record<string, [string, string]> = {
+  plain: ['平地', 'Plain'],
+  water: ['水', 'Water'],
+  mountain: ['山', 'Mountain'],
+};
+
+/** 武将详情 [D]：把规则里已有、但界面上此前看不到的成长信息展示出来 */
+export function GeneralDetail() {
+  const id = selectedDetailId.value;
+  if (id === null) return null;
+  const s = game.value;
+  const g = s.generals[id];
+  const def = staticContent.generals[id];
+  if (!g || !def) return null;
+
+  const isZh = zh();
+  const lv = generalLevel(g);
+  const need = nextLevelExp(g.exp);
+  const gearName = (itemId?: number, atk?: boolean): string => {
+    if (itemId === undefined) return '—';
+    const it = staticContent.items[itemId];
+    if (!it) return '—';
+    const bonus = atk ? it.atk : it.def;
+    return `${localName(it.name)} ${atk ? '攻' : '防'}+${bonus ?? 0}`;
+  };
+  const faction = g.factionId !== undefined ? s.factions[g.factionId] : undefined;
+  const scenarioFaction = faction
+    ? staticContent.scenarios[s.scenarioId]?.factions[faction.id]
+    : undefined;
+  const factionName = scenarioFaction
+    ? localName(scenarioFaction.name)
+    : faction
+      ? faction.key
+      : isZh
+        ? '在野'
+        : 'free';
+  const status = STATUS[g.status]?.[isZh ? 0 : 1] ?? g.status;
+
+  const bars: Array<[string, number]> = [
+    [isZh ? '体' : 'HP', g.hp],
+    [isZh ? '武' : 'War', generalWar(g)],
+    [isZh ? '智' : 'Int', g.int],
+    [isZh ? '德' : 'Virtue', g.virtue],
+    [isZh ? '忠' : 'Loyalty', Math.round(g.loyalty)],
+  ];
+  const cells: Array<[string, string]> = [
+    [isZh ? '等级' : 'Level', `Lv${lv}`],
+    [isZh ? '经验' : 'Exp', need ? `${g.exp} / ${need}` : `${g.exp} MAX`],
+    [isZh ? '兵力' : 'Troops', `${g.troops} / ${RULES.maxTroopsPerGeneral}`],
+    [isZh ? '战术值' : 'Tactic', `${Math.floor((g.int + lv * 4) / 8)}`],
+    [isZh ? '所属' : 'Faction', factionName],
+    [isZh ? '状态' : 'Status', status],
+    [isZh ? '武器' : 'Weapon', gearName(g.weaponId, true)],
+    [isZh ? '防具' : 'Armor', gearName(g.armorId, false)],
+    [isZh ? '擅长地形' : 'Terrain', (TERRAIN[g.terrain] ?? ['?', '?'])[isZh ? 0 : 1] ?? g.terrain],
+    [isZh ? '首次登场' : 'Appears', `${g.appearYear}`],
+  ];
+
+  return (
+    <div class="modal-backdrop" onClick={closeGeneralDetail}>
+      <div class="modal" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>{localName(def.name)}</h2>
+          <button class="x" onClick={closeGeneralDetail}>×</button>
+        </header>
+
+        <div class="detail-top">
+          <img class="portrait big" src={getPortraitUrl(def.key)} alt="" />
+          <div class="detail-bars">
+            {bars.map(([label, val]) => (
+              <div class="row">
+                <span class="lbl">{label}</span>
+                <div class="bar wide-bar"><div style={{ width: `${Math.min(100, val)}%` }} /></div>
+                <span class="stat-value">{val}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div class="stat-grid detail-grid">
+          {cells.map(([label, val]) => (
+            <div class="stat">
+              <span class="stat-label">{label}</span>
+              <span class="stat-value">{val}</span>
+            </div>
+          ))}
+        </div>
+
+        {def.traits.length > 0 && (
+          <div class="chips traits">
+            {def.traits.map((t) => <span class="chip">{t}</span>)}
+          </div>
+        )}
+
+        {g.wounded && (
+          <p class="warn">{isZh ? '受伤中：可在有医院的城池疗伤。' : 'Wounded — heal at a city with a hospital.'}</p>
+        )}
+        <p class="muted">{isZh ? '点击武将列表中的其他人可切换。' : 'Click another officer to switch.'}</p>
+      </div>
+    </div>
+  );
+}

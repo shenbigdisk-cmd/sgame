@@ -51,6 +51,13 @@ export const showHelp = signal(true);
 export const showSaveModal = signal(false);
 export const showNewGame = signal(false);
 export const showChronicle = signal(false);
+export const showRank = signal(false);
+export const selectedDetailId = signal<GeneralId | null>(null);
+
+export function closeGeneralDetail(): void {
+  selectedDetailId.value = null;
+}
+
 export const showAdvisor = signal(false);
 export const selectedGeneralId = signal<GeneralId | null>(null);
 export const selectedTargetId = signal<GeneralId | null>(null);

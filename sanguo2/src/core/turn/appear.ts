@@ -17,9 +17,10 @@ export function runAppearances(s: GameState, ev: GameEvent[]): void {
     if (!city) continue;
     let placed = city;
     if (cityGenerals(s, city.id).length >= RULES.maxGeneralsPerCity) {
-      const alt = s.cities.find(
-        (c) => c.id !== city.id && cityGenerals(s, c.id).length < RULES.maxGeneralsPerCity && areConnected(city.id, c.id),
-      );
+      const hasRoom = (c: (typeof s.cities)[number]): boolean =>
+        c.id !== city.id && cityGenerals(s, c.id).length < RULES.maxGeneralsPerCity;
+      // 先找相邻城池，其次全图任意有空位者（保证不会超编）
+      const alt = s.cities.find((c) => hasRoom(c) && areConnected(city.id, c.id)) ?? s.cities.find(hasRoom);
       if (alt) placed = alt;
     }
     g.location = { kind: 'city', cityId: placed.id };
@@ -58,6 +59,40 @@ export function runAiCaptives(s: GameState): void {
         g.status = 'free';
         delete g.factionId;
         g.usedThisMonth = true;
+      }
+    }
+  }
+}
+
+/**
+ * 每城最多 10 名武将 [V]。
+ * 战斗结束后残兵败将可能一拥而入，导致单城 15+ 将、其余城池无人，
+ * 因此每次月结都做一次溢出迁移：把超编武将调往本势力有空位的城池。
+ */
+export function enforceCityCapacity(s: GameState): void {
+  for (const faction of s.factions) {
+    if (!faction.alive) continue;
+    const owned = factionCities(s, faction.id);
+    for (const city of owned) {
+      let room = RULES.maxGeneralsPerCity - cityGenerals(s, city.id).length;
+      if (room >= 0) continue;
+      const surplus = cityGenerals(s, city.id)
+        .filter((g) => g.factionId === faction.id && g.id !== faction.rulerId)
+        .sort((a, b) => a.troops - b.troops);
+      for (const g of surplus) {
+        if (room >= 0) break;
+        const dest = owned
+          .filter((c) => c.id !== city.id && cityGenerals(s, c.id).length < RULES.maxGeneralsPerCity)
+          .sort((a, b) => cityGenerals(s, a.id).length - cityGenerals(s, b.id).length)[0];
+        if (dest) {
+          g.location = { kind: 'city', cityId: dest.id };
+        } else {
+          // 无处安置：武将转为在野（原版一城最多 10 将）
+          g.status = 'free';
+          delete g.factionId;
+          g.loyalty = 50;
+        }
+        room += 1;
       }
     }
   }
