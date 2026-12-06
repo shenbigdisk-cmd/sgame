@@ -128,3 +128,18 @@ it('守城成功用成功提示，失守用失败提示', async () => {
   expect(store.activeBattle.value).toBeNull();
   expect(store.toastKind.value).toBe('error');
 });
+
+it('结束本日后自动选中还能行动的部队', async () => {
+  const store = await import('@client/store');
+  beginSiege();
+  const side = store.playerBattleSide.value;
+  const b = store.activeBattle.value!;
+  const mine = b.units.filter((u) => u.side === side && u.troops > 0);
+  store.selectedBattleUnitId.value = mine[0]!.id;
+  store.battleEndDay();
+  const after = store.activeBattle.value!;
+  const sel = after.units.find((u) => u.id === store.selectedBattleUnitId.value);
+  expect(sel).toBeDefined();
+  expect(sel!.side).toBe(side);
+  expect(sel!.troops).toBeGreaterThan(0);
+});

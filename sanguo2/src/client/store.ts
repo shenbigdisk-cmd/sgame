@@ -424,12 +424,17 @@ export function battleWait(): void {
     sel.moved = true;
     sel.acted = true;
   }
-  const side = playerBattleSide.value;
-  const nextUnit = next.units.find(
-    (u) => u.side === side && u.troops > 0 && !u.acted && u.id !== sel?.id,
-  );
-  selectedBattleUnitId.value = nextUnit?.id ?? sel?.id ?? null;
+  selectNextBattleUnit(next, sel?.id);
   activeBattle.value = next;
+}
+
+/** 挑下一支还能行动的部队（已行动的不选），没有则回落到当前部队 */
+function selectNextBattleUnit(b: FieldBattle, currentId?: number): void {
+  const side = playerBattleSide.value;
+  const nextUnit = b.units.find(
+    (u) => u.side === side && u.troops > 0 && !u.acted && u.id !== currentId,
+  );
+  selectedBattleUnitId.value = nextUnit?.id ?? currentId ?? null;
 }
 
 /** 撤退：攻方退兵，战斗判守方胜 */
@@ -454,6 +459,8 @@ export function battleEndDay(): void {
   const next = structuredClone(b);
   endDay(next, s, playerBattleSide.value);
   battleLog.value = [`第 ${next.day} 日`, ...next.log].slice(0, 8);
+  // 新的一天先选中尚可行动的部队，省去玩家手动点选
+  if (!next.outcome) selectNextBattleUnit(next);
   afterBattleAction(s, next);
 }
 
