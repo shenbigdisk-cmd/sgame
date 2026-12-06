@@ -4,6 +4,7 @@ import { cityGenerals, governorOf, generalLevel } from '../selectors';
 import { findEdge } from '../graph';
 import { nextRandom, rngInt as randInt } from '../rng';
 import type { GameEvent } from '../events';
+import { traitEffect } from '../traits';
 import itemsRaw from '../../../content/base/items.json';
 import type { ItemDef } from '@content/schemas';
 
@@ -785,7 +786,10 @@ const alienateHandler: Handler<Extract<Command, { type: 'alienate' }>> = {
     if (!r.ok) return;
     const t = s.generals[c.targetGeneralId]!;
     const odds = clamp(
-      0.5 + (r.ctx.general.int - t.int) / 200 + (r.ctx.general.virtue - t.loyalty) / 300,
+      0.5 +
+        (r.ctx.general.int - t.int) / 200 +
+        (r.ctx.general.virtue - t.loyalty) / 300 +
+        traitEffect(r.ctx.general).charm,
       0.1,
       0.95,
     );
@@ -842,7 +846,10 @@ const wooHandler: Handler<Extract<Command, { type: 'woo' }>> = {
     if (!r.ok) return;
     const t = s.generals[c.targetGeneralId]!;
     const odds = clamp(
-      0.35 + (r.ctx.general.virtue - t.loyalty) / 120 + (r.ctx.general.int - t.int) / 300,
+      0.35 +
+        (r.ctx.general.virtue - t.loyalty) / 120 +
+        (r.ctx.general.int - t.int) / 300 +
+        traitEffect(r.ctx.general).charm,
       0.05,
       0.95,
     );
