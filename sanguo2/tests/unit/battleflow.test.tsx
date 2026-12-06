@@ -25,7 +25,13 @@ function beginSiege(seed = 4242) {
   const from = pf.capitalId;
   selectedCityId.value = from;
   const gens = cityGenerals(game.value, from);
-  playerMarch(from, 5 as never, gens.map((g) => g.id), 800, 0);
+  playerMarch(
+    from,
+    5 as never,
+    gens.map((g) => g.id),
+    800,
+    0,
+  );
   return { pf, from, gens };
 }
 
@@ -53,7 +59,9 @@ describe('战斗流程', () => {
     const target = activeBattle.value!.cityId;
     battleAutoResolve();
     expect(activeBattle.value).toBeNull();
-    expect(game.value.cities[target]!.ownerId).toBe(game.value.factions.find((f) => f.isPlayer)!.id);
+    expect(game.value.cities[target]!.ownerId).toBe(
+      game.value.factions.find((f) => f.isPlayer)!.id,
+    );
   });
 
   it('单挑：可发起、推进到分出胜负、返回战场', () => {
@@ -74,4 +82,41 @@ describe('战斗流程', () => {
     }
     expect(game.value.phase).toBe('orders');
   });
+});
+
+it('点击敌军格子会攻击该目标（而不是「最近」的）', async () => {
+  beginSiege();
+  const store = await import('@client/store');
+  const battle = store.activeBattle.value!;
+  const mine = battle.units.find((u) => u.side === store.playerBattleSide.value && u.troops > 0)!;
+  const foes = battle.units.filter((u) => u.side !== store.playerBattleSide.value && u.troops > 0);
+  const near = foes[0]!;
+  const far = foes[1];
+  // 把双方摆到空地上：我军 (5,4)、近敌 (6,4)、远敌 (6,0)
+  const nb = structuredClone(battle);
+  const me = nb.units.find((u) => u.id === mine.id)!;
+  me.q = 5;
+  me.r = 4;
+  me.moved = false;
+  me.acted = false;
+  const n = nb.units.find((u) => u.id === near.id)!;
+  n.q = 6;
+  n.r = 4;
+  if (far) {
+    const f = nb.units.find((u) => u.id === far.id)!;
+    f.q = 6;
+    f.r = 0;
+  }
+  // 其他部队挪走，避免占位干扰
+  for (const u of nb.units) {
+    if (u.id === me.id || u.id === n.id || (far && u.id === far.id)) continue;
+    u.q = 0;
+    u.r = 0;
+  }
+  store.activeBattle.value = nb;
+  store.selectedBattleUnitId.value = me.id;
+  const before = n.troops;
+  store.battleClickHex({ q: 6, r: 4 });
+  const after = store.activeBattle.value!.units.find((u) => u.id === near.id)!;
+  expect(after.troops).toBeLessThan(before);
 });

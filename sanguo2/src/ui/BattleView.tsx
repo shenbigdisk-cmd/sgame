@@ -5,6 +5,7 @@ import { localName } from '@content/i18n';
 import {
   activeBattle,
   battleAttackNearest,
+  battleClickHex,
   battleAutoResolve,
   battleRetreat,
   battleWait,
@@ -74,8 +75,9 @@ export function BattleView() {
                 <div
                   class={`cell t-${t} ${isSel ? 'sel' : ''} ${isFoe ? 'foe' : ''} ${unit && !isFoe ? 'mine' : ''}`}
                   onClick={() => {
+                    // 点谁打谁：距离与「本日已行动」由 store 里的 battleClickHex 校验
                     if (unit && unit.side === side) selectedBattleUnitId.value = unit.id;
-                    else if (unit && isFoe) battleAttackNearest();
+                    else battleClickHex({ q, r });
                   }}
                   title={`${TERRAIN_LABEL[t] ?? t} (${q},${r})`}
                 >

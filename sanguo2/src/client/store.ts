@@ -318,7 +318,7 @@ export function battleClickHex(hex: Hex): void {
       showToast('该部队本日已行动', 'info');
       return;
     }
-    if (dist <= 1 && !selected.acted) {
+    if (dist <= (selected.buff.strongBow > 0 ? 2 : 1) && !selected.acted) {
       const res = attackUnit(next, s, selected.id, clicked.id);
       battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
       afterBattleAction(s, next);
