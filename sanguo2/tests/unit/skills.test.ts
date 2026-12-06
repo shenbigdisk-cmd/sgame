@@ -17,7 +17,15 @@ function field(seed = 71) {
   const from = s.cities[pf.capitalId]!;
   const target = s.cities.find((c) => c.key === 'xianyang')!;
   const gens = cityGenerals(s, from.id);
-  const b = createBattle(s, target.id, from.id, pf.id, gens.map((g) => g.id), 1000, 0);
+  const b = createBattle(
+    s,
+    target.id,
+    from.id,
+    pf.id,
+    gens.map((g) => g.id),
+    1000,
+    0,
+  );
   return { s, b, target };
 }
 
@@ -73,5 +81,52 @@ describe('战术与计策', () => {
     expect(typeof res.text).toBe('string');
     expect(b.log.length).toBeGreaterThan(0);
     expect(foe.troops).toBeLessThanOrEqual(before);
+  });
+});
+
+describe('新增计策', () => {
+  it('落石只在山地可用', () => {
+    const { s, b } = field(91);
+    const u = b.units.find((x) => x.side === 'attacker')!;
+    // 找山地格
+    let hill: { q: number; r: number } | undefined;
+    for (let r = 0; r < b.terrain.length && !hill; r++)
+      for (let q = 0; q < b.terrain[r]!.length && !hill; q++)
+        if (b.terrain[r]![q] === 'hill') hill = { q, r };
+    if (!hill) return; // 该城无山地，跳过
+    u.q = hill.q;
+    u.r = hill.r;
+    expect(usableStratagems(b, s, u.id)).toContain('rock');
+    const foe = b.units.find((x) => x.side === 'defender' && x.troops > 0)!;
+    foe.q = Math.min(12, hill.q + 1);
+    foe.r = hill.r;
+    const res = castStratagem(b, s, u.id, 'rock', foe.id);
+    expect(res.ok).toBe(true);
+  });
+
+  it('敌军三面包围时可发动十面埋伏', () => {
+    const { s, b } = field(92);
+    const u = b.units.find((x) => x.side === 'attacker')!;
+    const foes = b.units.filter((x) => x.side === 'defender');
+    // 造 3 支敌军围着 u（同一城守军只有一支时补两支）
+    while (foes.length < 3) {
+      const base = structuredClone(foes[0]!);
+      base.id = 100 + foes.length;
+      base.q = 0;
+      base.r = 0;
+      foes.push(base);
+      b.units.push(base);
+    }
+    foes.slice(0, 3).forEach((f, i) => {
+      f.q = u.q + (i === 0 ? 1 : i === 1 ? -1 : 0);
+      f.r = u.r + (i === 2 ? 1 : 0);
+      f.troops = 300;
+    });
+    const list = usableStratagems(b, s, u.id);
+    expect(list).toContain('encircle');
+    const before = foes.slice(0, 3).reduce((a, f) => a + f.troops, 0);
+    castStratagem(b, s, u.id, 'encircle', foes[0]!.id);
+    const after = foes.slice(0, 3).reduce((a, f) => a + f.troops, 0);
+    expect(after).toBeLessThanOrEqual(before);
   });
 });

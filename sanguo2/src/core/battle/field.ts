@@ -522,7 +522,17 @@ export function useTactic(
 /* ------------------------------------------------------------------ 计策（战场地图，消耗机动力）[V] */
 
 export type StratagemId =
-  'fire' | 'trap' | 'feint' | 'strike' | 'torrent' | 'rocket' | 'crossbow' | 'chain';
+  | 'fire'
+  | 'trap'
+  | 'feint'
+  | 'strike'
+  | 'torrent'
+  | 'rocket'
+  | 'crossbow'
+  | 'chain'
+  | 'rock'
+  | 'flood'
+  | 'encircle';
 
 export const STRATAGEMS: Record<StratagemId, { name: string; desc: string }> = {
   fire: { name: '火计', desc: '平地/树林的敌军受损' },
@@ -533,6 +543,9 @@ export const STRATAGEMS: Record<StratagemId, { name: string; desc: string }> = {
   rocket: { name: '火箭', desc: '烧毁敌军军粮' },
   crossbow: { name: '连弩', desc: '守城时对近处敌军射击' },
   chain: { name: '连环', desc: '水中敌军被束缚' },
+  rock: { name: '落石', desc: '山地施放，砸伤近处敌军' },
+  flood: { name: '水攻', desc: '临水施放，淹没敌军并损粮' },
+  encircle: { name: '十面埋伏', desc: '四周皆敌时发动，敌军全体受创被缚' },
 };
 
 export function usableStratagems(b: FieldBattle, s: GameState, unitId: number): StratagemId[] {
@@ -547,6 +560,10 @@ export function usableStratagems(b: FieldBattle, s: GameState, unitId: number): 
   if (stillWaterNear(b, u)) out.push('torrent', 'chain');
   out.push('rocket');
   if (u.side === 'defender' && here === 'city') out.push('crossbow');
+  if (here === 'hill') out.push('rock');
+  if (stillWaterNear(b, u)) out.push('flood');
+  const foes = b.units.filter((x) => x.side !== u.side && x.troops > 0);
+  if (foes.length >= 3 && foes.every((x) => hexDist(u, x) <= 3)) out.push('encircle');
   return out;
 }
 
@@ -626,6 +643,33 @@ export function castStratagem(
       t.stunned = 3;
       text = '连环：敌军被束缚';
       break;
+    case 'rock': {
+      const dmg = rngInt(s, 180, 320);
+      t.troops = Math.max(0, t.troops - dmg);
+      t.stunned = Math.max(t.stunned, 1);
+      text = `落石！敌军损失 ${dmg} 兵`;
+      break;
+    }
+    case 'flood': {
+      const dmg = rngInt(s, 150, 280) + Math.round(int * 1.4);
+      t.troops = Math.max(0, t.troops - dmg);
+      b.attackerRice = Math.max(0, b.attackerRice - (t.side === 'attacker' ? 60 : 0));
+      text = `水攻！敌军损失 ${dmg} 兵`;
+      break;
+    }
+    case 'encircle': {
+      let total = 0;
+      for (const foe of b.units.filter(
+        (x) => x.side !== u.side && x.troops > 0 && hexDist(u, x) <= 3,
+      )) {
+        const dmg = rngInt(s, 80, 160);
+        foe.troops = Math.max(0, foe.troops - dmg);
+        foe.stunned = Math.max(foe.stunned, 1);
+        total += dmg;
+      }
+      text = `十面埋伏！敌军共损 ${total} 兵`;
+      break;
+    }
   }
   u.acted = true;
   evaluateOutcome(b);
