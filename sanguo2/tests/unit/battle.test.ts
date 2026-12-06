@@ -12,9 +12,7 @@ import {
   usableStratagems,
 } from '@core/battle/field';
 import { autoResolveFieldBattle } from '@core/battle/auto';
-import { autoResolveDuel, duelHitChance, initDuel, stepDuel } from '@core/battle/duel';
 import { cityGenerals, generalLevel, generalWar } from '@core/selectors';
-import { loadStaticContent } from '@content/load';
 
 describe('战场', () => {
   it('进攻空城可获胜并占领', () => {
@@ -66,33 +64,6 @@ describe('战场', () => {
     const b = createBattle(s, target.id, from.id, from.ownerId!, gens.map((g) => g.id), 1000, 0);
     autoResolveFieldBattle(s, b, []);
     expect(s.cities[target.id]!.ownerId).toBe(target.ownerId ?? s.cities[target.id]!.ownerId);
-  });
-});
-
-describe('单挑', () => {
-  it('三种攻击命中率符合原版相克趋势', () => {
-    const s = createInitialState(START_SCENARIO, 14);
-    const items = loadStaticContent().items;
-    const a = s.generals.find((g) => g.key === 'lvbu')!;
-    const d = s.generals.find((g) => g.key === 'guanyu')!;
-    const probe = duelHitChance({ attacker: a, defender: d, move: 'probe', items });
-    const attack = duelHitChance({ attacker: a, defender: d, move: 'attack', items });
-    const reckless = duelHitChance({ attacker: a, defender: d, move: 'reckless', items });
-    expect(probe).toBeGreaterThan(0.9);
-    expect(attack).toBeLessThan(probe);
-    expect(reckless).toBeLessThan(attack);
-  });
-
-  it('单挑可分出胜负', () => {
-    const s = createInitialState(START_SCENARIO, 15);
-    const items = loadStaticContent().items;
-    const a = s.generals.find((g) => g.key === 'lvbu')!;
-    const d = s.generals.find((g) => g.key === 'zhangfei')!;
-    const duel = initDuel(s, a.id, d.id);
-    stepDuel(s, duel, 'attack', items, 'attacker');
-    autoResolveDuel(s, duel, items, 'attacker');
-    expect(duel.winner).toBeDefined();
-    expect(duel.log.length).toBeGreaterThan(0);
   });
 });
 

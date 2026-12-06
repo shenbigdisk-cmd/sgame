@@ -3,6 +3,7 @@ import type { GameEvent } from '../events';
 import { factionCities } from '../selectors';
 import type { GameState } from '../types';
 import { nextRandom } from '../rng';
+import { getAdjacency } from '../graph';
 
 /**
  * 忠诚度每月轻微漂移，并处理叛变 [V]
@@ -28,23 +29,31 @@ export function runLoyaltyPhase(s: GameState, ev: GameEvent[]): void {
     }
 
     if (g.loyalty < RULES.defectionLoyalty && !withRuler) {
-      const pDefect = clamp((RULES.defectionLoyalty - g.loyalty) / 200, 0, 0.25);
+      const pDefect = clamp((RULES.defectionLoyalty - g.loyalty) / 120, 0, 0.3);
       if (nextRandom(s) < pDefect) {
-        const nearest = factionCities(s, faction.id)
-          .filter((c) => c.id !== city?.id)
+        // 投奔邻近的别家城池；若无，则在本势力内部调往别城（避祸）
+        const neighbours = (getAdjacency()[g.location.cityId] ?? [])
+          .map((e) => s.cities[e.to])
+          .filter((c): c is NonNullable<typeof c> => Boolean(c));
+        const enemyCity = neighbours
+          .filter((c) => c.ownerId !== undefined && c.ownerId !== faction.id && s.factions[c.ownerId]?.alive)
           .sort((a, b) => b.order - a.order)[0];
-        const toFaction = nearest?.ownerId ?? faction.id;
-        if (!city || toFaction === faction.id) {
-          if (nearest) {
-            g.location = { kind: 'city', cityId: nearest.id };
-            g.usedThisMonth = true;
-          }
+        if (enemyCity?.ownerId !== undefined) {
+          const toFaction = enemyCity.ownerId;
+          g.factionId = toFaction;
+          g.location = { kind: 'city', cityId: enemyCity.id };
+          g.loyalty = 45;
+          g.usedThisMonth = true;
+          ev.push({ type: 'defect', generalId: g.id, fromFactionId: faction.id, toFactionId: toFaction });
           continue;
         }
-        g.factionId = toFaction;
-        g.loyalty = 45;
-        g.usedThisMonth = true;
-        ev.push({ type: 'defect', generalId: g.id, fromFactionId: faction.id, toFactionId: toFaction });
+        const fallback = factionCities(s, faction.id)
+          .filter((c) => c.id !== city?.id)
+          .sort((a, b) => b.order - a.order)[0];
+        if (fallback) {
+          g.location = { kind: 'city', cityId: fallback.id };
+          g.usedThisMonth = true;
+        }
       }
     }
   }

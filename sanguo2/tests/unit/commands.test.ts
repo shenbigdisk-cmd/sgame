@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import { createInitialState, START_SCENARIO } from '@content/load';
+import { dispatch, forecastCommand, consumesBook } from '@core/commands';
+import type { Command } from '@core/commands';
+import { cityGenerals, factionCities, factionGenerals } from '@core/selectors';
+import { startMonth } from '@core/turn/pipeline';
+import type { CityId, FactionId, GeneralId } from '@core/types';
+
+function setup(seed = 189, faction: FactionId = 0 as FactionId) {
+  const s = createInitialState(START_SCENARIO, seed, faction, 1);
+  startMonth(s, []);
+  const pf = s.factions.find((f) => f.isPlayer)!;
+  const city = factionCities(s, pf.id)[0]!;
+  const gens = cityGenerals(s, city.id).filter((g) => g.factionId === pf.id);
+  return { s, pf, city, gens };
+}
+
+describe('命令校验', () => {
+  it('命令书用尽后只剩不耗书的指令可用', () => {
+    const { s, pf, city, gens } = setup();
+    pf.commandBooksLeft = 0;
+    const g = gens[0]!;
+    const develop = dispatch(s, { type: 'develop', cityId: city.id, generalId: g.id, kind: 'land' });
+    expect(develop.result).toEqual({ ok: false, reason: 'No command books left' });
+
+    const appoint = dispatch(s, {
+      type: 'appointGovernor',
+      cityId: city.id,
+      generalId: g.id,
+      governorId: g.id,
+    });
+    expect(appoint.result.ok).toBe(true);
+    expect(consumesBook({ type: 'endTurn' })).toBe(false);
+    expect(consumesBook({ type: 'develop', cityId: city.id, generalId: g.id, kind: 'land' })).toBe(true);
+  });
+
+  it('同月不能重复行动，月初会重置', () => {
+    const { s, city, gens } = setup(190);
+    const g = gens[0]!;
+    expect(dispatch(s, { type: 'search', cityId: city.id, generalId: g.id }).result.ok).toBe(true);
+    const again = dispatch(s, { type: 'search', cityId: city.id, generalId: g.id });
+    expect(again.result).toEqual({ ok: false, reason: 'General already acted this month' });
+    startMonth(s, []);
+    expect(g.usedThisMonth).toBe(false);
+  });
+
+  it('非法参数被拒绝且不改变状态', () => {
+    const { s, city, gens } = setup(191);
+    const g = gens[0]!;
+    const bad: Command[] = [
+      { type: 'conscript', cityId: city.id, generalId: g.id, amount: -100 },
+      { type: 'conscript', cityId: city.id, generalId: g.id, amount: 999999 },
+      { type: 'conscript', cityId: city.id, generalId: g.id, amount: 1.5 },
+      { type: 'buyRice', cityId: city.id, generalId: g.id, rice: -50 },
+      { type: 'sellRice', cityId: city.id, generalId: g.id, rice: 0 },
+      { type: 'sellTreasure', cityId: city.id, generalId: g.id, amount: -1 },
+    ];
+    for (const cmd of bad) {
+      const copy = structuredClone(s);
+      const r = dispatch(copy, cmd);
+      expect(r.result.ok).toBe(false);
+      expect(copy.cities[city.id]!.gold).toBe(city.gold);
+    }
+    // 非法城/将 ID
+    expect(dispatch(s, { type: 'search', cityId: 99 as CityId, generalId: g.id }).result.ok).toBe(false);
+    expect(dispatch(s, { type: 'search', cityId: city.id, generalId: 999 as GeneralId }).result.ok).toBe(false);
+    // 合法指令会正常改变
+    const before = city.land;
+    const ok = dispatch(s, { type: 'develop', cityId: city.id, generalId: g.id, kind: 'land' });
+    expect(ok.result.ok).toBe(true);
+    expect(city.land).toBeGreaterThanOrEqual(before);
+  });
+
+  it('每个指令都有可读的预估文本', () => {
+    const { s, city, gens } = setup(192);
+    const g = gens[0]!;
+    const cmds: Command[] = [
+      { type: 'develop', cityId: city.id, generalId: g.id, kind: 'industry' },
+      { type: 'floodControl', cityId: city.id, generalId: g.id },
+      { type: 'search', cityId: city.id, generalId: g.id },
+      { type: 'conscript', cityId: city.id, generalId: g.id, amount: 200 },
+      { type: 'appease', cityId: city.id, generalId: g.id, gold: 50, rice: 50 },
+      { type: 'buyRice', cityId: city.id, generalId: g.id, rice: 200 },
+      { type: 'sellRice', cityId: city.id, generalId: g.id, rice: 200 },
+    ];
+    for (const cmd of cmds) {
+      const f = forecastCommand(s, cmd);
+      expect(f.summary.length).toBeGreaterThan(0);
+      expect(typeof f.odds).toBe('number');
+      expect(Number.isFinite(f.cost)).toBe(true);
+    }
+  });
+
+  it('非本方城池 / 非本方武将一律拒绝', () => {
+    const { s, gens } = setup(193, 1 as FactionId);
+    const enemyCity = s.cities.find((c) => c.ownerId !== undefined && c.ownerId !== 1)!;
+    const r = dispatch(s, { type: 'search', cityId: enemyCity.id, generalId: gens[0]!.id });
+    expect(r.result.ok).toBe(false);
+
+    const otherFactionGeneral = s.generals.find(
+      (g) => g.status === 'active' && g.factionId !== undefined && g.factionId !== 1,
+    )!;
+    const pf = s.factions.find((f) => f.isPlayer)!;
+    const ownCity = factionCities(s, pf.id)[0]!;
+    const r2 = dispatch(s, {
+      type: 'develop',
+      cityId: ownCity.id,
+      generalId: otherFactionGeneral.id,
+      kind: 'land',
+    });
+    expect(r2.result.ok).toBe(false);
+    expect(factionGenerals(s, 1 as FactionId).length).toBeGreaterThan(0);
+  });
+});

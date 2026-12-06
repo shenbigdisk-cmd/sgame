@@ -287,6 +287,14 @@ export function battleClickHex(hex: Hex): void {
 
   if (clicked && clicked.side !== side) {
     const dist = Math.max(Math.abs(selected.q - clicked.q), Math.abs(selected.r - clicked.r));
+    if (dist > 1) {
+      showToast(next.log[0] ?? '距离太远，无法攻击', 'info');
+      return;
+    }
+    if (selected.acted) {
+      showToast('该部队本日已行动', 'info');
+      return;
+    }
     if (dist <= 1 && !selected.acted) {
       const res = attackUnit(next, s, selected.id, clicked.id);
       battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
