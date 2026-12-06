@@ -40,6 +40,8 @@ export function ChronicleView() {
         return `${city(ev.cityId)}被攻占`;
       case 'appeared':
         return `${gen(ev.generalId)}现身${city(ev.cityId)}`;
+      case 'died':
+        return `${gen(ev.generalId)}病逝${ev.heirId !== undefined ? `，${gen(ev.heirId)}继位` : ''}`;
       case 'alliance':
         return `同盟成立`;
       case 'factionEliminated':

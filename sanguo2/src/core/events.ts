@@ -23,7 +23,12 @@ export type GameEvent =
   | { type: 'recruit'; cityId: CityId; generalId: GeneralId; targetId: GeneralId; success: boolean }
   | { type: 'defect'; generalId: GeneralId; fromFactionId?: FactionId; toFactionId: FactionId }
   | { type: 'march'; fromCityId: CityId; toCityId: CityId; factionId: FactionId }
-  | { type: 'battleStarted'; cityId: CityId; attackerFactionId: FactionId; defenderFactionId?: FactionId }
+  | {
+      type: 'battleStarted';
+      cityId: CityId;
+      attackerFactionId: FactionId;
+      defenderFactionId?: FactionId;
+    }
   | {
       type: 'battleResolved';
       cityId: CityId;
@@ -34,11 +39,17 @@ export type GameEvent =
       defenderLosses: number;
       capturedGenerals: number;
     }
-  | { type: 'duel'; winnerId: GeneralId; loserId: GeneralId; result: 'kill' | 'capture' | 'yield' | 'flee' }
+  | {
+      type: 'duel';
+      winnerId: GeneralId;
+      loserId: GeneralId;
+      result: 'kill' | 'capture' | 'yield' | 'flee';
+    }
   | { type: 'cityCaptured'; cityId: CityId; factionId: FactionId }
   | { type: 'cityLost'; cityId: CityId; factionId?: FactionId }
   | { type: 'alliance'; a: FactionId; b: FactionId; months: number }
   | { type: 'factionEliminated'; factionId: FactionId }
   | { type: 'gameEnded'; winnerFactionId?: FactionId; reason: 'unified' | 'eliminated' }
   | { type: 'appeared'; generalId: GeneralId; cityId: CityId }
+  | { type: 'died'; generalId: GeneralId; factionId?: FactionId; heirId?: GeneralId }
   | { type: 'note'; key: string; params?: Record<string, string | number> };

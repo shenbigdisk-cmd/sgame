@@ -3,7 +3,7 @@ import type { GameEvent } from '../events';
 import { areConnected } from '../graph';
 import { nextRandom } from '../rng';
 import { factionCities, cityGenerals } from '../selectors';
-import type { GameState } from '../types';
+import type { GameState, GeneralId } from '../types';
 
 /** 年初：本年登场的武将以“在野”身份出现在指定城池 [V] */
 export function runAppearances(s: GameState, ev: GameEvent[]): void {
@@ -20,11 +20,70 @@ export function runAppearances(s: GameState, ev: GameEvent[]): void {
       const hasRoom = (c: (typeof s.cities)[number]): boolean =>
         c.id !== city.id && cityGenerals(s, c.id).length < RULES.maxGeneralsPerCity;
       // 先找相邻城池，其次全图任意有空位者（保证不会超编）
-      const alt = s.cities.find((c) => hasRoom(c) && areConnected(city.id, c.id)) ?? s.cities.find(hasRoom);
+      const alt =
+        s.cities.find((c) => hasRoom(c) && areConnected(city.id, c.id)) ?? s.cities.find(hasRoom);
       if (alt) placed = alt;
     }
     g.location = { kind: 'city', cityId: placed.id };
     ev.push({ type: 'appeared', generalId: g.id, cityId: placed.id });
+  }
+}
+
+/** 每名武将的寿命由 id 与 key 决定，同一局内稳定 */
+export function lifespanOf(g: { id: number; key: string }): number {
+  let h = g.id * 2654435761;
+  for (let i = 0; i < g.key.length; i++) h = (h ^ g.key.charCodeAt(i)) * 16777619;
+  const span = RULES.lifespanMax - RULES.lifespanMin;
+  return RULES.lifespanMin + (Math.abs(h) % (span + 1));
+}
+
+/**
+ * 每年年初：年迈武将寿终 [D]。
+ * 若无此机制，长局里 189 年登场的武将能活到 260 年以后，君主永远不换人。
+ */
+export function runDeaths(s: GameState, ev: GameEvent[]): void {
+  for (const g of s.generals) {
+    if (g.status !== 'active') continue;
+    const born = (g.appearYear ?? s.date.year) - RULES.appearAge;
+    if (s.date.year - born < lifespanOf(g)) continue;
+    g.status = 'dead';
+    g.troops = 0;
+    const fid = g.factionId;
+    let heirId: GeneralId | undefined;
+    if (fid !== undefined) {
+      const faction = s.factions[fid];
+      if (faction && faction.rulerId === g.id) {
+        // 继位者必须在同一年也还活着，否则会把帅印交给马上病逝的人
+        const heir = s.generals
+          .filter(
+            (x) =>
+              x.status === 'active' &&
+              x.factionId === fid &&
+              x.id !== g.id &&
+              s.date.year - ((x.appearYear ?? s.date.year) - RULES.appearAge) < lifespanOf(x),
+          )
+          .sort((a, b) => b.virtue - a.virtue || b.int - a.int)[0];
+        // 实在没有「还能活」的人，就交给任一在职武将，避免帅印跟着死人
+        const picked =
+          heir ??
+          s.generals
+            .filter((x) => x.status === 'active' && x.factionId === fid && x.id !== g.id)
+            .sort((a, b) => b.virtue - a.virtue)[0];
+        if (picked) {
+          faction.rulerId = picked.id;
+          picked.loyalty = 100;
+          heirId = picked.id;
+        } else if (factionCities(s, fid).length === 0) {
+          faction.alive = false;
+        }
+      }
+    }
+    ev.push({
+      type: 'died',
+      generalId: g.id,
+      ...(fid !== undefined ? { factionId: fid } : {}),
+      ...(heirId !== undefined ? { heirId } : {}),
+    });
   }
 }
 
@@ -82,7 +141,9 @@ export function enforceCityCapacity(s: GameState): void {
       for (const g of surplus) {
         if (room >= 0) break;
         const dest = owned
-          .filter((c) => c.id !== city.id && cityGenerals(s, c.id).length < RULES.maxGeneralsPerCity)
+          .filter(
+            (c) => c.id !== city.id && cityGenerals(s, c.id).length < RULES.maxGeneralsPerCity,
+          )
           .sort((a, b) => cityGenerals(s, a.id).length - cityGenerals(s, b.id).length)[0];
         if (dest) {
           g.location = { kind: 'city', cityId: dest.id };

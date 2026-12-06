@@ -4,7 +4,13 @@ import { factionCities } from '../selectors';
 import type { GameState } from '../types';
 import { runHarvest, runUpkeep, runDisasters, runRevolt, runPopulation } from './economy';
 import { runLoyaltyPhase } from './loyalty';
-import { enforceCityCapacity, runAiCaptives, runAppearances, runFactionAbsorb } from './appear';
+import {
+  enforceCityCapacity,
+  runAiCaptives,
+  runAppearances,
+  runDeaths,
+  runFactionAbsorb,
+} from './appear';
 import { runVictoryCheck } from './victory';
 import { runAiFrom } from '../ai/ai';
 
@@ -33,7 +39,13 @@ export function startMonth(s: GameState, ev: GameEvent[]): void {
     }
   }
   runAppearances(s, ev);
-  ev.push({ type: 'turnStarted', year: s.date.year, month: s.date.month, turnSerial: s.turnSerial });
+  runDeaths(s, ev);
+  ev.push({
+    type: 'turnStarted',
+    year: s.date.year,
+    month: s.date.month,
+    turnSerial: s.turnSerial,
+  });
 }
 
 /** 月终结算 */

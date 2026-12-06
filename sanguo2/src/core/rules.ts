@@ -64,6 +64,11 @@ export const RULES = {
   studyCostByInt: { low: 30, mid: 20, high: 10 } as const, // 智<30:30; 30~59:20; >=60:10
   studyIntCap: 80,
   healCost: 50,
+  // 武将寿命 [D]：登场时按 20 岁计，寿命 46~78 年 → 终年 66~98 岁
+  appearAge: 20,
+  lifespanMin: 46,
+  lifespanMax: 78,
+
   // 设施建设 [D]：需统治度达标，一次性花费金
   facilityMinOrder: 40,
   facilityCost: { shop: 300, school: 500, hospital: 400, weaponShop: 600 } as const,

@@ -77,7 +77,12 @@ describe('内政命令', () => {
     startMonth(s, []);
     const gens = cityGenerals(s, city.id);
     const books = s.factions[city.ownerId!]!.commandBooksLeft;
-    const r = dispatch(s, { type: 'appointGovernor', cityId: city.id, generalId: gens[0]!.id, governorId: gens[1]!.id });
+    const r = dispatch(s, {
+      type: 'appointGovernor',
+      cityId: city.id,
+      generalId: gens[0]!.id,
+      governorId: gens[1]!.id,
+    });
     expect(r.result.ok).toBe(true);
     expect(s.factions[city.ownerId!]!.commandBooksLeft).toBe(books);
     expect(governorOf(s, city.id)?.id).toBe(gens[1]!.id);
@@ -118,5 +123,42 @@ describe('月结与 AI 模拟', () => {
     // AI 可能花钱，只检查产业与人口能产生的收益规模
     expect(city.gold).toBeGreaterThanOrEqual(0);
     void goldBefore;
+  });
+});
+
+describe('武将寿终', () => {
+  it('超过寿命的武将病逝，君主由德行最高者继位', async () => {
+    const { createInitialState, START_SCENARIO } = await import('@content/load');
+    const { runDeaths, lifespanOf } = await import('@core/turn/appear');
+    const s = createInitialState(START_SCENARIO, 4242, 0 as never, 1);
+    const faction = s.factions.find((f) => f.alive && f.rulerId !== undefined)!;
+    const ruler = s.generals[faction.rulerId]!;
+    const span = lifespanOf(ruler);
+    // 给势力塞一名年轻武将作为接班的继位者
+    const young = s.generals.find((g) => g.status === 'free' && g.id !== ruler.id)!;
+    young.status = 'active';
+    young.factionId = faction.id;
+    young.loyalty = 60;
+    young.location = { kind: 'city', cityId: faction.capitalId };
+    // 把日期推到远超寿命的年份；接班人是这年才登场的年轻人
+    s.date.year = (ruler.appearYear ?? 189) - 20 + span + 1;
+    young.appearYear = s.date.year;
+    const ev: never[] = [];
+    runDeaths(s, ev);
+    expect(ruler.status).toBe('dead');
+    expect(s.factions[faction.id]!.rulerId).not.toBe(ruler.id);
+    const heir = s.generals[s.factions[faction.id]!.rulerId]!;
+    expect(heir.status).toBe('active');
+    expect(heir.loyalty).toBe(100);
+    expect(ev.some((e: never) => (e as unknown as { type: string }).type === 'died')).toBe(true);
+  });
+
+  it('年轻武将不会在当年病逝', async () => {
+    const { createInitialState, START_SCENARIO } = await import('@content/load');
+    const { runDeaths } = await import('@core/turn/appear');
+    const s = createInitialState(START_SCENARIO, 4243, 0 as never, 1);
+    const before = s.generals.filter((g) => g.status === 'active').length;
+    runDeaths(s, []);
+    expect(s.generals.filter((g) => g.status === 'active').length).toBe(before);
   });
 });

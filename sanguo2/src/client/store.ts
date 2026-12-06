@@ -219,6 +219,8 @@ function summarize(ev: GameEvent, s: GameState): string {
       return `${nameOfCity(ev.cityId)} ${ev.kind === 'flood' ? '水灾' : ev.kind === 'drought' ? '旱灾' : '民变'}！`;
     case 'appeared':
       return `${nameOfGeneral(ev.generalId)} 现身 ${nameOfCity(ev.cityId)}`;
+    case 'died':
+      return `${nameOfGeneral(ev.generalId)} 病逝${ev.heirId !== undefined ? `，${nameOfGeneral(ev.heirId)} 继位` : ''}`;
     case 'battleResolved':
       return `${nameOfCity(ev.cityId)} 之战结束`;
     case 'alliance':
