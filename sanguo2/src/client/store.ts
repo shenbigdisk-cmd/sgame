@@ -437,6 +437,7 @@ function finishBattle(s: GameState, b: FieldBattle): void {
   const ev: GameEvent[] = [];
   const summary = applyBattleOutcome(s, b, ev);
   activeBattle.value = null;
+  activeDuel.value = null;
   selectedBattleUnitId.value = null;
   s.phase = 'orders';
   showToast(

@@ -74,15 +74,17 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 
 ## 六、测试
 
-| 文件                           | 覆盖内容                                                                              |
-| ------------------------------ | ------------------------------------------------------------------------------------- |
-| `tests/unit/core.test.ts`      | 内容载入、命令消耗、征兵、月结算、AI 模拟                                             |
-| `tests/unit/commands.test.ts`  | 命令书耗尽、同月重复行动、非法参数不改状态、预估文本、越权指令                        |
-| `tests/unit/economy.test.ts`   | 4 月收金 / 10 月收米、驻军耗粮与逃兵、水旱灾月份、民变、忠诚漂移与叛变                |
-| `tests/unit/battle.test.ts`    | 攻城占城、逐日战斗、移动/攻击/战术/计策、守方不会被瞬破、等级成长                     |
-| `tests/unit/duel.test.ts`      | 三指令命中梯度、重量惩罚、劝降成功率随体力、必定分胜负、撤退判负                      |
-| `tests/unit/sim.test.ts`       | 40 年（480 月）长跑不变量、任意城池 ≤ 10 将                                           |
-| `tests/unit/ui-smoke.test.tsx` | UI 渲染（happy-dom）、下达指令、结束回合、出征进战场、势力一览与武将详情、14 个月长跑 |
+| 文件                             | 覆盖内容                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------- |
+| `tests/unit/core.test.ts`        | 内容载入、命令消耗、征兵、月结算、AI 模拟                                                 |
+| `tests/unit/commands.test.ts`    | 命令书耗尽、同月重复行动、非法参数不改状态、预估文本、越权指令                            |
+| `tests/unit/economy.test.ts`     | 4 月收金 / 10 月收米、驻军耗粮与逃兵、水旱灾月份、民变、忠诚漂移与叛变                    |
+| `tests/unit/battle.test.ts`      | 攻城占城、逐日战斗、移动/攻击/战术/计策、守方不会被瞬破、等级成长                         |
+| `tests/unit/duel.test.ts`        | 三指令命中梯度、重量惩罚、劝降成功率随体力、必定分胜负、撤退判负                          |
+| `tests/unit/sim.test.ts`         | 40 年（480 月）长跑不变量、任意城池 ≤ 10 将                                               |
+| `tests/unit/battleflow.test.tsx` | 出征 → 战场 → 待机/结束本日 → 撤退/自动作战 → 回内政；单挑往返                            |
+| `tests/unit/save.test.ts`        | 存档往返、列表排序、导出/导入、损坏与版本不兼容                                           |
+| `tests/unit/ui-smoke.test.tsx`   | UI 渲染（happy-dom）、下拉切换、点击下达指令、势力一览与武将详情、出征进战场、14 个月长跑 |
 
 `happy-dom` 是新增的 devDependency，仅用于 UI 冒烟测试。
 
