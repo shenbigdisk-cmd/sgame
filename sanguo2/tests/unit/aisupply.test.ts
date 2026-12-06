@@ -27,7 +27,7 @@ describe('AI 后勤与收尾', () => {
       city.gold = 0;
       friend.rice = 5000;
       friend.gold = 3000;
-      runAiFrom(s, []);
+      runAiFrom(s, [], 0);
       expect(friend.rice + city.rice).toBeGreaterThan(0);
       expect(city.rice + friend.rice).toBeGreaterThanOrEqual(5000);
       break;
