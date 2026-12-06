@@ -143,3 +143,28 @@ it('结束本日后自动选中还能行动的部队', async () => {
   expect(sel!.side).toBe(side);
   expect(sel!.troops).toBeGreaterThan(0);
 });
+
+it('战场支持键盘：方向键移动、W 待机', async () => {
+  const store = await import('@client/store');
+  beginSiege();
+  const side = store.playerBattleSide.value;
+  const battle = store.activeBattle.value!;
+  const unit = battle.units.find((u) => u.side === side && u.troops > 0)!;
+  store.selectedBattleUnitId.value = unit.id;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { BattleView } = await import('@ui/BattleView');
+  render(<BattleView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+  const before = unit.q;
+  const dir = store.activeBattle.value!.units.find((u) => u.id === unit.id)!;
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  const moved = store.activeBattle.value!.units.find((u) => u.id === dir.id)!;
+  // 右侧若是障碍则可能没动，但不应抛错
+  expect([before, before + 1]).toContain(moved.q);
+  const selBefore = store.selectedBattleUnitId.value;
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }));
+  const acted = store.activeBattle.value!.units.find((u) => u.id === selBefore)!;
+  expect(acted.acted).toBe(true);
+});

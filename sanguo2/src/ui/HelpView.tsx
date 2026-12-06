@@ -59,6 +59,14 @@ export function HelpView() {
             </p>
           </section>
           <section>
+            <h3>{isZh ? '键盘操作' : 'Hotkeys'}</h3>
+            <p>
+              {isZh
+                ? '战场内：方向键移动、A 攻击最近敌军、W 待机、E 结束本日、R 撤退。点敌军格子可指定目标，强弩生效时可隔一格射击。'
+                : 'In battle: arrows move, A attacks nearest, W waits, E ends the day, R retreats. Click a foe to target it.'}
+            </p>
+          </section>
+          <section>
             <h3>{isZh ? '包围与士气' : 'Encirclement'}</h3>
             <p>
               {isZh

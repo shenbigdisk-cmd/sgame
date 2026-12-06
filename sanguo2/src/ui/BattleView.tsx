@@ -22,6 +22,55 @@ import {
 } from '@client/store';
 import { zh } from './format';
 
+let keysBound = false;
+
+/** 键盘操作：方向键移动、A 攻击最近、W 待机、E 结束本日、R 撤退（只在战场打开时生效） */
+function bindBattleKeys(): void {
+  if (keysBound || typeof window === 'undefined') return;
+  keysBound = true;
+  const onKey = (e: KeyboardEvent): void => {
+    if (!activeBattle.value) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+    switch (e.key) {
+      case 'ArrowLeft':
+      case 'ArrowRight':
+      case 'ArrowUp':
+      case 'ArrowDown': {
+        e.preventDefault();
+        const map: Record<string, [number, number]> = {
+          ArrowLeft: [-1, 0],
+          ArrowRight: [1, 0],
+          ArrowUp: [0, -1],
+          ArrowDown: [0, 1],
+        };
+        const [dq, dr] = map[e.key]!;
+        battleMoveSelected(dq!, dr!);
+        break;
+      }
+      case 'a':
+      case 'A':
+        battleAttackNearest();
+        break;
+      case 'w':
+      case 'W':
+        battleWait();
+        break;
+      case 'e':
+      case 'E':
+        battleEndDay();
+        break;
+      case 'r':
+      case 'R':
+        battleRetreat();
+        break;
+      default:
+        break;
+    }
+  };
+  window.addEventListener('keydown', onKey);
+}
+
 const TERRAIN_LABEL: Record<string, string> = {
   plain: '平地',
   forest: '森林',
@@ -33,6 +82,7 @@ const TERRAIN_LABEL: Record<string, string> = {
 };
 
 export function BattleView() {
+  bindBattleKeys();
   const b = activeBattle.value;
   if (!b) return null;
   const s = game.value;
