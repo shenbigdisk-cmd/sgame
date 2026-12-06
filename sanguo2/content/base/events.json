@@ -1,0 +1,32 @@
+[
+  {
+    "id": "coalition_supplies",
+    "once": true,
+    "trigger": {
+      "all": [
+        { "dateAfter": [190, 2] },
+        { "generalInFaction": ["caocao", "caocao"] }
+      ]
+    },
+    "effects": [
+      { "gold": ["xuchang", 500] },
+      { "message": "event.coalition_supplies" }
+    ]
+  },
+  {
+    "id": "three_visits_longzhong",
+    "once": true,
+    "trigger": {
+      "all": [
+        { "dateAfter": [191, 1] },
+        { "generalInFaction": ["liubei", "liubei"] },
+        { "generalInCity": ["zhugeliang", "xiangyang"] }
+      ]
+    },
+    "effects": [
+      { "joinFaction": ["zhugeliang", "liubei"] },
+      { "addLoyalty": ["zhugeliang", 15] },
+      { "message": "event.three_visits" }
+    ]
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "app.title": "三国策略",
+  "ui.endTurn": "结束回合",
+  "ui.pop": "人口",
+  "ui.agriculture": "农业",
+  "ui.commerce": "商业",
+  "ui.defense": "城防",
+  "ui.order": "治安",
+  "ui.loyalty": "民忠",
+  "ui.gold": "金钱",
+  "ui.food": "粮草",
+  "ui.troops": "兵力",
+  "ui.generals": "武将",
+  "ui.neutral": "空白城",
+  "ui.orders": "指令",
+  "ui.hint": "拖拽移动地图 · 滚轮缩放 · 点击城池查看详情"
+}

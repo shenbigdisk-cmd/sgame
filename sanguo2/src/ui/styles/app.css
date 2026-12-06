@@ -1,0 +1,463 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b1021;
+  color: #f5ebd6;
+  font-family: 'Courier New', 'Noto Sans SC', 'Microsoft YaHei', monospace;
+}
+
+#pixi-host {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+
+.pixel-img {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hud-root {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.fc-window {
+  background: #0b1021;
+  border: 2px solid #f5ebd6;
+  box-shadow:
+    inset 0 0 0 2px #3b4b75,
+    0 4px 0 rgba(0, 0, 0, 0.75);
+}
+
+.top-bar,
+.city-panel,
+.bottom-bar {
+  pointer-events: auto;
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: #0b1021;
+  border-bottom: 3px solid #f5ebd6;
+  box-shadow: inset 0 -2px 0 #3b4b75;
+  gap: 8px;
+}
+
+.top-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ruler-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #141c38;
+  border: 2px solid #ffd166;
+  padding: 2px 8px 2px 2px;
+}
+
+.ruler-badge img {
+  width: 28px;
+  height: 28px;
+  border-right: 1px solid #ffd166;
+}
+
+.title-badge {
+  font-weight: 700;
+  color: #ffd166;
+  font-size: 14px;
+}
+
+.stat-pill {
+  font-size: 13px;
+  background: #141c38;
+  border: 1px solid #6b7ba8;
+  padding: 3px 8px;
+  color: #ffffff;
+}
+
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn {
+  background: #1a2547;
+  color: #f5ebd6;
+  border: 2px solid #8fa0cc;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.btn:hover:not(:disabled) {
+  background: #2b3c6e;
+  border-color: #ffffff;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: #9c3024;
+  border-color: #ffd166;
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #c23e2f;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.city-panel {
+  position: fixed;
+  top: 52px;
+  right: 10px;
+  width: 320px;
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
+  padding: 10px;
+}
+
+.city-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #3b4b75;
+}
+
+.city-header h2 {
+  font-size: 17px;
+  color: #ffd166;
+  letter-spacing: 1px;
+}
+
+.owner-tag {
+  font-size: 12px;
+  color: #98b4e8;
+}
+
+.close-btn {
+  background: #1a2547;
+  border: 1px solid #8fa0cc;
+  color: #ffffff;
+  width: 22px;
+  height: 22px;
+  font-size: 15px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  margin-bottom: 10px;
+  background: #111830;
+  padding: 6px 8px;
+  border: 1px solid #3b4b75;
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #b8c6e8;
+}
+
+.stat-row strong {
+  color: #ffffff;
+}
+
+/* Classic FC 4-Icon Command Bar (城 / 蔵 / 軍 / 街) */
+.fc-icon-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.fc-icon-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 4px;
+  background: #141c38;
+  border: 2px solid #6b7ba8;
+  color: #d6e0f5;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.fc-icon-btn .kanji {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.fc-icon-btn .sub {
+  font-size: 10px;
+  margin-top: 2px;
+}
+
+.fc-icon-btn.active {
+  background: #2b3c6e;
+  border-color: #ffd166;
+  color: #ffd166;
+}
+
+.orders-section {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #3b4b75;
+}
+
+.order-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.select {
+  background: #141c38;
+  color: #ffffff;
+  border: 1px solid #8fa0cc;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.forecast-box {
+  background: #080c18;
+  border: 1px solid #4d6299;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.forecast-summary {
+  color: #7ee8fa;
+  font-weight: 700;
+}
+
+.forecast-why {
+  color: #98a8cc;
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.generals-section h3 {
+  font-size: 12px;
+  color: #ffd166;
+  margin-bottom: 6px;
+}
+
+.general-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.general-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  background: #141c38;
+  padding: 4px 6px;
+  border: 1px solid #3b4b75;
+}
+
+.general-item img {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #8fa0cc;
+  flex-shrink: 0;
+}
+
+.g-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.g-name {
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.g-stats {
+  color: #a8b8dc;
+  font-size: 11px;
+}
+
+.muted-note {
+  font-size: 12px;
+  color: #98a8cc;
+}
+
+.bottom-bar {
+  padding: 5px 12px;
+  font-size: 12px;
+  color: #ffd166;
+  background: #0b1021;
+  border-top: 2px solid #f5ebd6;
+}
+
+.toast {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #8c221a;
+  border: 2px solid #ffd166;
+  color: #ffffff;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: auto;
+  z-index: 30;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 16, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  z-index: 40;
+}
+
+.modal-card {
+  width: min(480px, 94vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 14px;
+}
+
+.advisor-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: #141c38;
+  padding: 8px 10px;
+  border: 1px solid #4d6299;
+  font-size: 12px;
+}
+
+.ruler-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+/* Classic FC Duel Arena */
+.duel-arena {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 14px 18px;
+  margin-bottom: 10px;
+  background: linear-gradient(180deg, #1b3668 0%, #2d5a8c 62%, #3d6e32 62%, #2b4d22 100%);
+  border: 2px solid #f5ebd6;
+}
+
+.duel-fighter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 44%;
+}
+
+.duel-fighter img {
+  width: 72px;
+  height: 72px;
+  border: 2px solid #ffd166;
+  background: #0b1021;
+}
+
+.hp-bar-outer {
+  width: 100%;
+  height: 10px;
+  background: #1a0c0c;
+  border: 1px solid #ffffff;
+}
+
+.hp-bar-inner {
+  height: 100%;
+  background: #e63946;
+  transition: width 0.2s;
+}
+
+.spirit-bar-inner {
+  height: 100%;
+  background: #ffd166;
+  transition: width 0.2s;
+}
+
+@media (max-width: 640px) {
+  .city-panel {
+    top: auto;
+    right: 0;
+    left: 0;
+    bottom: 28px;
+    width: 100%;
+    max-height: 50vh;
+  }
+}
+
+.battle-grid-wrap {
+  background: #1b2d18;
+  border: 2px solid #f5ebd6;
+  padding: 4px;
+}
+
+.battle-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.toast-info {
+  background: #143628;
+  border-color: #80ed99;
+  color: #e8fff0;
+}

@@ -1,0 +1,86 @@
+{
+  "id": "190-dongzhuo",
+  "name": { "zh": "190年 反董卓联军", "en": "190 Coalition Against Dong Zhuo" },
+  "year": 190,
+  "month": 1,
+  "factions": [
+    {
+      "id": 0, "key": "caocao", "name": { "zh": "曹操", "en": "Cao Cao" },
+      "color": 3901695, "rulerKey": "caocao", "capitalKey": "xuchang", "isPlayer": true,
+      "personality": { "aggression": 0.75, "greed": 0.6, "honor": 0.5, "caution": 0.55, "ambition": 0.95 }
+    },
+    {
+      "id": 1, "key": "dongzhuo", "name": { "zh": "董卓", "en": "Dong Zhuo" },
+      "color": 13382451, "rulerKey": "dongzhuo", "capitalKey": "luoyang",
+      "personality": { "aggression": 0.85, "greed": 0.9, "honor": 0.15, "caution": 0.35, "ambition": 0.95 }
+    },
+    {
+      "id": 2, "key": "yuanshao", "name": { "zh": "袁绍", "en": "Yuan Shao" },
+      "color": 15121980, "rulerKey": "yuanshao", "capitalKey": "ye",
+      "personality": { "aggression": 0.6, "greed": 0.65, "honor": 0.6, "caution": 0.65, "ambition": 0.85 }
+    },
+    {
+      "id": 3, "key": "liubei", "name": { "zh": "刘备", "en": "Liu Bei" },
+      "color": 4241740, "rulerKey": "liubei", "capitalKey": "xiapi",
+      "personality": { "aggression": 0.45, "greed": 0.3, "honor": 0.95, "caution": 0.6, "ambition": 0.75 }
+    },
+    {
+      "id": 4, "key": "sunjian", "name": { "zh": "孙坚", "en": "Sun Jian" },
+      "color": 15105570, "rulerKey": "sunjian", "capitalKey": "jianye",
+      "personality": { "aggression": 0.7, "greed": 0.5, "honor": 0.75, "caution": 0.45, "ambition": 0.75 }
+    },
+    {
+      "id": 5, "key": "liubiao", "name": { "zh": "刘表", "en": "Liu Biao" },
+      "color": 9868950, "rulerKey": "liubiao", "capitalKey": "xiangyang",
+      "personality": { "aggression": 0.25, "greed": 0.4, "honor": 0.7, "caution": 0.85, "ambition": 0.35 }
+    }
+  ],
+  "cities": [
+    { "cityKey": "luoyang",   "ownerKey": "dongzhuo", "gold": 12000, "food": 36000, "troops": { "spear": 8000, "cav": 4000 }, "order": 58, "loyalty": 50 },
+    { "cityKey": "changan",   "ownerKey": "dongzhuo", "gold": 9000,  "food": 30000, "troops": { "spear": 6000, "cav": 3000 }, "order": 62, "loyalty": 54 },
+    { "cityKey": "xuchang",   "ownerKey": "caocao",   "gold": 8000,  "food": 24000, "troops": { "spear": 5000, "cav": 2000, "xbow": 1500 }, "order": 78, "loyalty": 76 },
+    { "cityKey": "wan",       "ownerKey": "dongzhuo", "gold": 4000,  "food": 15000, "troops": { "spear": 4000 }, "order": 60, "loyalty": 55 },
+    { "cityKey": "ye",        "ownerKey": "yuanshao", "gold": 10000, "food": 32000, "troops": { "spear": 7000, "cav": 2500 }, "order": 76, "loyalty": 74 },
+    { "cityKey": "nanpi",     "ownerKey": "yuanshao", "gold": 5500,  "food": 18000, "troops": { "spear": 4500 }, "order": 72, "loyalty": 70 },
+    { "cityKey": "ji",                                "gold": 4000,  "food": 14000, "troops": { "cav": 3500 }, "order": 70, "loyalty": 68 },
+    { "cityKey": "beiping",                           "gold": 3800,  "food": 13000, "troops": { "cav": 4000 }, "order": 72, "loyalty": 70 },
+    { "cityKey": "jinyang",                           "gold": 3500,  "food": 12000, "troops": { "spear": 3000 }, "order": 66, "loyalty": 65 },
+    { "cityKey": "puyang",    "ownerKey": "caocao",   "gold": 5000,  "food": 16000, "troops": { "spear": 4000, "xbow": 1000 }, "order": 74, "loyalty": 72 },
+    { "cityKey": "xiapi",     "ownerKey": "liubei",   "gold": 5200,  "food": 18000, "troops": { "spear": 4500, "cav": 1200 }, "order": 82, "loyalty": 84 },
+    { "cityKey": "shouchun",                          "gold": 5000,  "food": 17000, "troops": { "spear": 4500 }, "order": 65, "loyalty": 60 },
+    { "cityKey": "jianye",    "ownerKey": "sunjian",  "gold": 9500,  "food": 28000, "troops": { "spear": 6000, "xbow": 2000 }, "order": 80, "loyalty": 78 },
+    { "cityKey": "wu",        "ownerKey": "sunjian",  "gold": 6000,  "food": 20000, "troops": { "spear": 4000 }, "order": 78, "loyalty": 75 },
+    { "cityKey": "xiangyang", "ownerKey": "liubiao",  "gold": 7500,  "food": 25000, "troops": { "spear": 5500, "xbow": 1500 }, "order": 80, "loyalty": 78 },
+    { "cityKey": "jiangling", "ownerKey": "liubiao",  "gold": 5500,  "food": 19000, "troops": { "spear": 4500 }, "order": 76, "loyalty": 74 },
+    { "cityKey": "changsha",                          "gold": 4000,  "food": 15000, "troops": { "spear": 3500 }, "order": 70, "loyalty": 68 },
+    { "cityKey": "chengdu",                           "gold": 8500,  "food": 30000, "troops": { "spear": 5000, "xbow": 1500 }, "order": 76, "loyalty": 72 },
+    { "cityKey": "hanzhong",                          "gold": 4200,  "food": 14000, "troops": { "spear": 3500 }, "order": 70, "loyalty": 68 },
+    { "cityKey": "xiliang",                           "gold": 3600,  "food": 12000, "troops": { "cav": 5000 }, "order": 68, "loyalty": 70 }
+  ],
+  "generals": [
+    { "generalKey": "caocao",     "cityKey": "xuchang",   "factionKey": "caocao",   "loyalty": 100 },
+    { "generalKey": "xiahoudun",  "cityKey": "xuchang",   "factionKey": "caocao",   "loyalty": 96 },
+    { "generalKey": "xunyu",      "cityKey": "xuchang",   "factionKey": "caocao",   "loyalty": 94 },
+    { "generalKey": "guojia",     "cityKey": "puyang",    "factionKey": "caocao",   "loyalty": 90 },
+    { "generalKey": "dongzhuo",   "cityKey": "luoyang",   "factionKey": "dongzhuo", "loyalty": 100 },
+    { "generalKey": "lvbu",       "cityKey": "luoyang",   "factionKey": "dongzhuo", "loyalty": 58 },
+    { "generalKey": "zhangliao",  "cityKey": "changan",   "factionKey": "dongzhuo", "loyalty": 72 },
+    { "generalKey": "jiaxu",      "cityKey": "changan",   "factionKey": "dongzhuo", "loyalty": 68 },
+    { "generalKey": "yuanshao",   "cityKey": "ye",        "factionKey": "yuanshao", "loyalty": 100 },
+    { "generalKey": "liubei",     "cityKey": "xiapi",     "factionKey": "liubei",   "loyalty": 100 },
+    { "generalKey": "guanyu",     "cityKey": "xiapi",     "factionKey": "liubei",   "loyalty": 99 },
+    { "generalKey": "zhangfei",   "cityKey": "xiapi",     "factionKey": "liubei",   "loyalty": 98 },
+    { "generalKey": "sunjian",    "cityKey": "jianye",    "factionKey": "sunjian",  "loyalty": 100 },
+    { "generalKey": "sunce",      "cityKey": "jianye",    "factionKey": "sunjian",  "loyalty": 96 },
+    { "generalKey": "zhouyu",     "cityKey": "wu",        "factionKey": "sunjian",  "loyalty": 94 },
+    { "generalKey": "liubiao",    "cityKey": "xiangyang", "factionKey": "liubiao",  "loyalty": 100 },
+    { "generalKey": "huangzhong", "cityKey": "changsha",  "loyalty": 60 },
+    { "generalKey": "zhugeliang", "cityKey": "xiangyang", "loyalty": 50 },
+    { "generalKey": "zhaoyun",    "cityKey": "beiping",   "loyalty": 60 },
+    { "generalKey": "gongsunzan", "cityKey": "beiping",   "loyalty": 80 },
+    { "generalKey": "machao",     "cityKey": "xiliang",   "loyalty": 70 },
+    { "generalKey": "liuzhang",   "cityKey": "chengdu",   "loyalty": 70 },
+    { "generalKey": "yuanshu",    "cityKey": "shouchun",  "loyalty": 70 },
+    { "generalKey": "ganning",    "cityKey": "jiangling", "loyalty": 55 }
+  ]
+}

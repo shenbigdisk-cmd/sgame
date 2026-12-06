@@ -1,0 +1,17 @@
+{
+  "app.title": "Three Kingdoms Strategy",
+  "ui.endTurn": "End Turn",
+  "ui.pop": "Pop",
+  "ui.agriculture": "Agri",
+  "ui.commerce": "Comm",
+  "ui.defense": "Def",
+  "ui.order": "Order",
+  "ui.loyalty": "Loyalty",
+  "ui.gold": "Gold",
+  "ui.food": "Food",
+  "ui.troops": "Troops",
+  "ui.generals": "Generals",
+  "ui.neutral": "Neutral",
+  "ui.orders": "Orders",
+  "ui.hint": "Drag to pan · Scroll to zoom · Click a city to inspect"
+}
