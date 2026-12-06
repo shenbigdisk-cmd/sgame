@@ -1,6 +1,7 @@
 import { RULES, WEAPON_HIT, clamp } from '../rules';
 import { nextRandom, rngInt } from '../rng';
 import { factionCities, generalLevel, generalWar } from '../selectors';
+import { traitEffect } from '../traits';
 import type { CityId, DuelMove, DuelState, GameState, General, GeneralId } from '../types';
 import type { ItemDef } from '@content/schemas';
 
@@ -117,7 +118,7 @@ function damageRoll(
   const ewar = generalWar(d);
   const atk = itemOf(items, a.weaponId)?.atk ?? 0;
   const def = itemOf(items, d.armorId)?.def ?? 0;
-  const base = move === 'probe' ? 1 : move === 'reckless' ? 3.2 : 2;
+  const base = (move === 'probe' ? 1 : move === 'reckless' ? 3.2 : 2) * traitEffect(a).duel;
   const raw = (war * 0.24 + atk * 0.5) * base * (0.8 + nextRandom(s) * 0.4);
   const mitigated = raw * clamp(1 - def / 40 + (war - ewar) / 300, 0.25, 1.5);
   return Math.max(1, Math.round(mitigated));

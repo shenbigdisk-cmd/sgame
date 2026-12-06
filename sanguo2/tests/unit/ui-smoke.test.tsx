@@ -311,3 +311,18 @@ it('侦察过的敌城会显示情报', async () => {
   expect(intel!.textContent).toContain('兵');
   expect(intel!.textContent).toContain('将');
 });
+
+it('武将详情把称号翻译成数值加成', async () => {
+  startNewGame(0 as FactionId, 562);
+  const s = game.value;
+  const withTrait = s.generals.find((g) => g.traits.length > 0)!;
+  selectedDetailId.value = withTrait.id;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  await tick();
+  const note = host.querySelector('.trait-note');
+  expect(note).not.toBeNull();
+  expect(note!.textContent!.length).toBeGreaterThan(2);
+  selectedDetailId.value = null;
+});

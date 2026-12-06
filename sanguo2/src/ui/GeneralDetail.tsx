@@ -1,5 +1,6 @@
 import { generalLevel, generalWar } from '@core/selectors';
 import { RULES, nextLevelExp } from '@core/rules';
+import { TRAIT_EFFECTS } from '@core/traits';
 import { closeGeneralDetail, game, selectedDetailId, staticContent } from '@client/store';
 import { localName } from '@content/i18n';
 import { getPortraitUrl } from '@render/portraits';
@@ -17,6 +18,20 @@ const TERRAIN: Record<string, [string, string]> = {
   water: ['水', 'Water'],
   mountain: ['山', 'Mountain'],
 };
+
+/** 特性说明：把数值加成翻成人话 */
+function traitText(name: string, isZh: boolean): string {
+  const e = TRAIT_EFFECTS[name];
+  if (!e) return isZh ? '特殊称号（无额外加成）' : 'Title (no bonus)';
+  const bits: string[] = [];
+  if (e.atk) bits.push(`攻击 +${Math.round((e.atk - 1) * 100)}%`);
+  if (e.guard) bits.push(`受伤 -${Math.round((1 - e.guard) * 100)}%`);
+  if (e.move) bits.push(`机动 +${e.move}`);
+  if (e.tactic) bits.push(`战术值 +${e.tactic}`);
+  if (e.duel) bits.push(`单挑 +${Math.round((e.duel - 1) * 100)}%`);
+  if (e.charm) bits.push(`劝降 ${e.charm > 0 ? '+' : ''}${Math.round(e.charm * 100)}%`);
+  return bits.join('，') || (isZh ? '无额外加成' : 'no bonus');
+}
 
 /** 武将详情 [D]：把规则里已有、但界面上此前看不到的成长信息展示出来 */
 export function GeneralDetail() {
@@ -75,7 +90,9 @@ export function GeneralDetail() {
       <div class="modal" onClick={(e) => e.stopPropagation()}>
         <header>
           <h2>{localName(def.name)}</h2>
-          <button class="x" onClick={closeGeneralDetail}>×</button>
+          <button class="x" onClick={closeGeneralDetail}>
+            ×
+          </button>
         </header>
 
         <div class="detail-top">
@@ -84,7 +101,9 @@ export function GeneralDetail() {
             {bars.map(([label, val]) => (
               <div class="row">
                 <span class="lbl">{label}</span>
-                <div class="bar wide-bar"><div style={{ width: `${Math.min(100, val)}%` }} /></div>
+                <div class="bar wide-bar">
+                  <div style={{ width: `${Math.min(100, val)}%` }} />
+                </div>
                 <span class="stat-value">{val}</span>
               </div>
             ))}
@@ -102,14 +121,25 @@ export function GeneralDetail() {
 
         {def.traits.length > 0 && (
           <div class="chips traits">
-            {def.traits.map((t) => <span class="chip">{t}</span>)}
+            {def.traits.map((t) => (
+              <span class="chip" title={traitText(t, isZh)}>
+                {t}
+              </span>
+            ))}
           </div>
+        )}
+        {def.traits.length > 0 && (
+          <p class="muted trait-note">{def.traits.map((t) => traitText(t, isZh)).join(' · ')}</p>
         )}
 
         {g.wounded && (
-          <p class="warn">{isZh ? '受伤中：可在有医院的城池疗伤。' : 'Wounded — heal at a city with a hospital.'}</p>
+          <p class="warn">
+            {isZh ? '受伤中：可在有医院的城池疗伤。' : 'Wounded — heal at a city with a hospital.'}
+          </p>
         )}
-        <p class="muted">{isZh ? '点击武将列表中的其他人可切换。' : 'Click another officer to switch.'}</p>
+        <p class="muted">
+          {isZh ? '点击武将列表中的其他人可切换。' : 'Click another officer to switch.'}
+        </p>
       </div>
     </div>
   );

@@ -38,6 +38,11 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
   安抚民众、输送、离间、笼络、同盟、读书、疗伤、买武器、卖宝、买米/卖米、调派武将、任命太守、侦察、出征。
 - 武将 76 人、30 城、52 条道路、32 件道具；武将按年份在指定城池登场，可被搜索发现。
 
+### 武将特性
+
+- 76 名武将的称号（飞将 / 卧龙 / 神将 / 守城 …）在 `src/core/traits.ts` 里映射成克制的数值加成：
+  攻击、受伤减免、机动力、开局战术值、单挑伤害、劝降成功率；武将详情面板会把称号翻成具体百分比。
+
 ### 战斗
 
 - 独立战场地图（13×9 六边形格），每方最多 10 队，30 日未破城则退兵。
@@ -102,6 +107,7 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 | `tests/unit/skills.test.ts`      | 战术值随智力、战术消耗与拒绝、计策按地形/智力解锁、施计战果                                                     |
 | `tests/unit/aiattack.test.tsx`   | 困难难度 AI 主动来犯且玩家为守方；简单难度前 10 月不战                                                          |
 | `tests/unit/sfx.test.ts`         | 音效开关、无声环境降级、音名合法                                                                                |
+| `tests/unit/traits.test.ts`      | 特性中性值、飞将攻/单挑加成、智力称号加战术值、数值不越界                                                       |
 | `tests/unit/content.test.ts`     | 30 城 / 76 将 / 道路连通 / 七君主 / 登场年表 / JSON 往返                                                        |
 | `tests/unit/sim.test.ts`         | 40 年（480 月）长跑不变量、任意城池 ≤ 10 将                                                                     |
 | `tests/unit/battleflow.test.tsx` | 出征 → 战场 → 待机/结束本日 → 撤退/自动作战 → 回内政；单挑往返                                                  |

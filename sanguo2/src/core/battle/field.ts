@@ -1,4 +1,5 @@
 import { RULES, clamp, troopMix } from '../rules';
+import { traitEffect } from '../traits';
 import type { GameEvent } from '../events';
 import { hexDist, hexNeighbors, type Hex } from '../hex';
 import { nextRandom, rngInt } from '../rng';
@@ -143,7 +144,7 @@ export function createBattle(
       r: 0,
       formation: 'snake',
       mix: troopMix(generalLevel(g)),
-      tacticPoints: Math.floor((g.int + generalLevel(g) * 4) / 8),
+      tacticPoints: Math.floor((g.int + generalLevel(g) * 4) / 8) + traitEffect(g).tactic,
       moved: false,
       acted: false,
       stunned: 0,
@@ -172,7 +173,7 @@ export function createBattle(
         r: 0,
         formation: 'crane',
         mix: troopMix(generalLevel(g)),
-        tacticPoints: Math.floor((g.int + generalLevel(g) * 4) / 8),
+        tacticPoints: Math.floor((g.int + generalLevel(g) * 4) / 8) + traitEffect(g).tactic,
         moved: false,
         acted: false,
         stunned: 0,
@@ -261,7 +262,7 @@ function movementAllowance(b: FieldBattle, u: BattleUnit, s: GameState): number 
     (affinity === 'mountain' && (t === 'hill' || t === 'forest'))
       ? 1
       : 0;
-  return base + bonus;
+  return base + bonus + traitEffect(g).move;
 }
 
 /** 单步可达（不含「本日已移动」判定），供多步寻路复用 */
@@ -360,8 +361,11 @@ export function attackUnit(
   const protect = t.formation === 'snake' && t.mix.cav > 0 ? 0.92 : 1;
   const ranged = hexDist(u, t) > 1 ? 0.75 : 1;
   const bow = u.buff.strongBow > 0 ? 1.15 : 1;
+  const ueff = traitEffect(g);
+  const teff = traitEffect(tg);
   const atk =
     branchPower(u, s) *
+    ueff.atk *
     (u.formation === 'arrow' ? 1.15 : 1) *
     (1 + u.buff.moraleUp * 0.12) *
     (1 + (u.buff.fireArrow > 0 ? 0.3 : 0)) *
@@ -369,7 +373,7 @@ export function attackUnit(
     formationAtk *
     ranged *
     flank;
-  const def = branchPower(t, s, terrain) * defenseBonus * formationDef * protect;
+  const def = (branchPower(t, s, terrain) * defenseBonus * formationDef * protect) / teff.guard;
   const ratio = clamp(atk / (atk + def + 1), 0.08, 0.92);
   const dmg = Math.max(
     10,
