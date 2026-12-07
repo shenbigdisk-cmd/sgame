@@ -1,5 +1,49 @@
 const portraitCache = new Map<string, string>();
 
+/**
+ * FC 调色板（红白机 4 色一组）：头像只用这 16 色，避免现代渐变感。
+ * 取自 FC《霸王的大陆》常见配色：黑、深棕、肤色三档、红、金、绿、蓝、灰、白。
+ */
+export const FC_PALETTE = [
+  '#000000',
+  '#241a12',
+  '#5c3a24',
+  '#8a5a3a',
+  '#c98a5c',
+  '#f0c49a',
+  '#f7e0c0',
+  '#8c1f22',
+  '#c8382c',
+  '#d9a441',
+  '#f2d97a',
+  '#1f4d2a',
+  '#2f7a3a',
+  '#16355e',
+  '#2f5f9c',
+  '#e8e4d8',
+] as const;
+
+function hexToRgb(hex: string): [number, number, number] {
+  const h = hex.replace('#', '').slice(0, 6);
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+/** 把任意颜色吸附到 FC 调色板里最接近的一格（纯函数，便于测试） */
+export function nearestFcColor(hex: string): string {
+  const [r, g, b] = hexToRgb(hex);
+  let best = FC_PALETTE[0] as string;
+  let bestD = Infinity;
+  for (const c of FC_PALETTE) {
+    const [cr, cg, cb] = hexToRgb(c);
+    const d = (r - cr) ** 2 + (g - cg) ** 2 + (b - cb) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  return best;
+}
+
 interface PortraitStyle {
   bg: string;
   skin: string;
@@ -77,7 +121,15 @@ export function getPortraitUrl(generalKey: string): string {
   if (!ctx) return '';
   ctx.imageSmoothingEnabled = false;
 
-  const st = resolveStyle(generalKey);
+  const stRaw = resolveStyle(generalKey);
+  const st: PortraitStyle = {
+    ...stRaw,
+    bg: nearestFcColor(stRaw.bg),
+    skin: nearestFcColor(stRaw.skin),
+    robe: nearestFcColor(stRaw.robe),
+    trim: nearestFcColor(stRaw.trim),
+    hair: nearestFcColor(stRaw.hair),
+  };
 
   // Background + subtle diagonal pixel texture
   ctx.fillStyle = st.bg;
