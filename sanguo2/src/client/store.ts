@@ -58,6 +58,18 @@ export const activeBattle = signal<FieldBattle | null>(null);
 export const activeDuel = signal<{ state: DuelState; returnToBattle: boolean } | null>(null);
 export const selectedBattleUnitId = signal<number | null>(null);
 export const battleLog = signal<string[]>([]);
+/** 战场表现层特效：{kind, q, r, seq}，UI 消费后按 seq 去重播放 */
+export const battleFx = signal<{
+  kind: 'hit' | 'strat' | 'miss' | 'heal';
+  q: number;
+  r: number;
+  seq: number;
+} | null>(null);
+let fxSeq = 0;
+function pushBattleFx(kind: 'hit' | 'strat' | 'miss' | 'heal', q: number, r: number): void {
+  fxSeq += 1;
+  battleFx.value = { kind, q, r, seq: fxSeq };
+}
 export const showHelp = signal(true);
 export const showSaveModal = signal(false);
 export const showNewGame = signal(false);
@@ -346,6 +358,7 @@ export function battleClickHex(hex: Hex): void {
       !selected.acted
     ) {
       const res = attackUnit(next, s, selected.id, clicked.id);
+      pushBattleFx(res.damage > 0 ? 'hit' : 'miss', clicked.q, clicked.r);
       battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
       afterBattleAction(s, next);
     }
@@ -456,6 +469,7 @@ export function battleUseStratagem(strat: StratagemId): void {
   const target = next.units.find((u) => u.side !== sel.side && u.troops > 0);
   if (!target) return;
   const res = castStratagem(next, s, sel.id, strat, target.id);
+  pushBattleFx(res.ok ? 'strat' : 'miss', target.q, target.r);
   battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
   afterBattleAction(s, next);
 }

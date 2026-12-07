@@ -6,6 +6,7 @@ import {
   activeBattle,
   battleAdvanceSelected,
   battleAttackNearest,
+  battleFx,
   battleFallbackSelected,
   battleClickHex,
   battleAutoResolve,
@@ -96,6 +97,7 @@ export function BattleView() {
   const cityDef = staticContent.cities[b.cityId];
   const selGen = sel ? s.generals[sel.generalId] : undefined;
   const strats = sel ? usableStratagems(b, s, sel.id) : [];
+  const fx = battleFx.value;
 
   return (
     <div class="battle-overlay">
@@ -133,6 +135,13 @@ export function BattleView() {
                   }}
                   title={`${TERRAIN_LABEL[t] ?? t} (${q},${r})`}
                 >
+                  {fx && fx.q === q && fx.r === r && (
+                    <span
+                      key={fx.seq}
+                      class={`fx fx-${fx.kind}`}
+                      style="position:absolute;inset:0;pointer-events:none"
+                    />
+                  )}
                   {unit && (
                     <>
                       <span class="u-name">{gen ? shortName(gen.key) : '军'}</span>

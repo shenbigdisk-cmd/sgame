@@ -207,3 +207,27 @@ it('敌将挑战玩家时会进入单挑界面', async () => {
   expect(duel!.state.attackerId).toBe(foe.generalId);
   expect(duel!.state.defenderId).toBe(myUnit.generalId);
 });
+
+it('攻击后会播放命中特效', async () => {
+  const store = await import('@client/store');
+  beginSiege();
+  const side = store.playerBattleSide.value;
+  const b = store.activeBattle.value!;
+  const mine = b.units.find((u) => u.side === side && u.troops > 0)!;
+  const foe = b.units.find((u) => u.side !== side && u.troops > 0)!;
+  // 挪到选中部队旁边一个空格（不能与友军重叠，否则点击会被当成选人）
+  const occupied = new Set(b.units.map((u) => `${u.q},${u.r}`));
+  const spot = [
+    { q: mine.q + 1, r: mine.r },
+    { q: mine.q, r: mine.r + 1 },
+    { q: mine.q, r: mine.r - 1 },
+  ].find((h) => !occupied.has(`${h.q},${h.r}`))!;
+  foe.q = spot.q;
+  foe.r = spot.r;
+  store.selectedBattleUnitId.value = mine.id;
+  store.battleFx.value = null;
+  store.battleClickHex({ q: foe.q, r: foe.r });
+  expect(store.battleFx.value).not.toBeNull();
+  expect(['hit', 'miss']).toContain(store.battleFx.value!.kind);
+  expect(store.battleFx.value!.q).toBe(foe.q);
+});
