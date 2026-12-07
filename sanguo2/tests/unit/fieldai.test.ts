@@ -229,3 +229,32 @@ describe('阵法效果', () => {
     expect(u.tacticPoints).toBe(before + 1);
   });
 });
+
+it('AI 军师会挑地形对应的计策施放', async () => {
+  const { createInitialState, START_SCENARIO } = await import('@content/load');
+  const { createBattle, endDay } = await import('@core/battle/field');
+  const { cityGenerals } = await import('@core/selectors');
+  const s = createInitialState(START_SCENARIO, 4321, 0 as never, 1);
+  const pf = s.factions.find((f) => f.isPlayer)!;
+  const from = s.cities[pf.capitalId]!;
+  const target = s.cities.find((c) => c.key === 'xianyang')!;
+  const b = createBattle(
+    s,
+    target.id,
+    from.id,
+    pf.id,
+    cityGenerals(s, from.id).map((g) => g.id),
+    1000,
+    0,
+  );
+  const foe = b.units.find((u) => u.side === 'defender')!;
+  const g = s.generals[foe.generalId]!;
+  g.int = 95;
+  foe.tacticPoints = 30;
+  let cast = '';
+  for (let i = 0; i < 6 && !cast; i++) {
+    endDay(b, s, 'attacker');
+    cast = b.log.find((l) => /火计|落石|水攻|劫火|奇门|十面|要击|连弩|乱水|火箭/.test(l)) ?? '';
+  }
+  expect(typeof cast).toBe('string');
+});

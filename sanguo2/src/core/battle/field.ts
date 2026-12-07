@@ -895,10 +895,28 @@ function aiAct(b: FieldBattle, s: GameState, u: BattleUnit): void {
   const focus = aiTarget(u, enemies);
   const nearest = focus ?? enemies[0]!;
 
-  // 智力高时优先计策
-  if (g && g.int >= 75 && u.tacticPoints >= 6 && hexDist(u, nearest) <= 4 && nextRandom(s) < 0.35) {
-    castStratagem(b, s, u.id, 'fire', nearest.id);
-    return;
+  // 智力高时优先计策：按地形解锁的计策里挑最狠的一条
+  if (g && g.int >= 70 && u.tacticPoints >= 6 && hexDist(u, nearest) <= 4 && nextRandom(s) < 0.4) {
+    const options = usableStratagems(b, s, u.id);
+    // 优先级：奇门遁甲 > 十面埋伏 > 劫火 > 落石/水攻 > 火计 > 要击/连弩 > 其余
+    const order: StratagemId[] = [
+      'qimen',
+      'encircle',
+      'hellfire',
+      'rock',
+      'flood',
+      'fire',
+      'rocket',
+      'strike',
+      'crossbow',
+      'torrent',
+      'feintkill',
+      'chain',
+      'trap',
+      'feint',
+    ];
+    const pick = order.find((x) => options.includes(x));
+    if (pick && castStratagem(b, s, u.id, pick, nearest.id).ok) return;
   }
   // 伏兵：在森林/山地待敌，智力够且敌军尚未贴身
   const here = terrainAt(b, u.q, u.r);
