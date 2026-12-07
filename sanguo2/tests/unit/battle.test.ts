@@ -193,3 +193,49 @@ it('击败敌将额外加经验，等级可随之提升', async () => {
   applyBattleOutcome(s, b, ev);
   expect(s.generals[myUnit.generalId]!.exp).toBeGreaterThan(expBefore);
 });
+
+describe('天气', () => {
+  it('雨天不能放火计（不耗计略值）', async () => {
+    const { createInitialState, START_SCENARIO } = await import('@content/load');
+    const { createBattle, castStratagem } = await import('@core/battle/field');
+    const { cityGenerals } = await import('@core/selectors');
+    const s = createInitialState(START_SCENARIO, 3131, 0 as never, 1);
+    s.weather = 'rain';
+    const pf = s.factions.find((f) => f.isPlayer)!;
+    const from = s.cities[pf.capitalId]!;
+    const target = s.cities.find((c) => c.key === 'xianyang')!;
+    const b = createBattle(
+      s,
+      target.id,
+      from.id,
+      pf.id,
+      cityGenerals(s, from.id).map((g) => g.id),
+      1000,
+      0,
+    );
+    const u = b.units.find((x) => x.side === 'attacker')!;
+    const foe = b.units.find((x) => x.side !== 'attacker')!;
+    foe.q = u.q + 1;
+    foe.r = u.r;
+    s.generals[u.generalId]!.int = 90;
+    u.tacticPoints = 20;
+    const tp = u.tacticPoints;
+    const res = castStratagem(b, s, u.id, 'fire', foe.id);
+    expect(res.ok).toBe(false);
+    expect(res.text).toContain('火攻');
+    expect(u.tacticPoints).toBe(tp);
+  });
+
+  it('梅雨月份多为雨天', async () => {
+    const { createInitialState, START_SCENARIO } = await import('@content/load');
+    const { runWeather } = await import('@core/turn/economy');
+    let rainy = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const s = createInitialState(START_SCENARIO, seed, 0 as never, 1);
+      s.date.month = 5;
+      runWeather(s);
+      if (s.weather !== 'clear') rainy += 1;
+    }
+    expect(rainy).toBeGreaterThan(20);
+  });
+});

@@ -54,9 +54,30 @@ export function runUpkeep(s: GameState, ev: GameEvent[]): void {
       const lost = Math.floor(g.troops * desertFrac);
       g.troops = Math.max(0, g.troops - lost);
       if (lost > 0) {
-        ev.push({ type: 'taskDone', cityId: city.id, generalId: g.id, kind: 'desert', text: `-${lost}` });
+        ev.push({
+          type: 'taskDone',
+          cityId: city.id,
+          generalId: g.id,
+          kind: 'desert',
+          text: `-${lost}`,
+        });
       }
     }
+  }
+}
+
+/**
+ * 月度天气 [推定]：原版战场受天气影响（雨天火计难成）。
+ * 5、6 月梅雨多雨，其余月份晴朗为主，偶有暴雨。
+ */
+export function runWeather(s: GameState): void {
+  const month = s.date.month;
+  const wet = (RULES.floodMonths as readonly number[]).includes(month);
+  const roll = rngInt(s, 0, 99);
+  if (wet) {
+    s.weather = roll < 65 ? 'rain' : roll < 78 ? 'storm' : 'clear';
+  } else {
+    s.weather = roll < 18 ? 'rain' : roll < 24 ? 'storm' : 'clear';
   }
 }
 
@@ -85,20 +106,37 @@ export function runDisasters(s: GameState, ev: GameEvent[]): void {
       city.gold = Math.max(0, city.gold - goldLoss);
       city.rice = Math.max(0, city.rice - riceLoss);
       city.floodCtrl = Math.max(0, city.floodCtrl - rngInt(s, 10, 25));
-      ev.push({ type: 'disaster', cityId: city.id, kind: 'flood', landLoss, riceLoss, troopLoss: 0 });
+      ev.push({
+        type: 'disaster',
+        cityId: city.id,
+        kind: 'flood',
+        landLoss,
+        riceLoss,
+        troopLoss: 0,
+      });
     } else {
       const landLoss = Math.round(RULES.droughtLandLoss * (1 - shield));
       const riceLoss = Math.round(city.rice * RULES.droughtRiceLossFrac * (1 - shield));
       let troopLoss = 0;
       for (const g of cityGenerals(s, city.id)) {
-        const lost = Math.min(g.troops, Math.round(RULES.droughtTroopLossPerGeneral * (1 - shield)));
+        const lost = Math.min(
+          g.troops,
+          Math.round(RULES.droughtTroopLossPerGeneral * (1 - shield)),
+        );
         g.troops -= lost;
         troopLoss += lost;
       }
       city.land = Math.max(0, city.land - landLoss);
       city.rice = Math.max(0, city.rice - riceLoss);
       city.floodCtrl = Math.max(0, city.floodCtrl - rngInt(s, 5, 15));
-      ev.push({ type: 'disaster', cityId: city.id, kind: 'drought', landLoss, riceLoss, troopLoss });
+      ev.push({
+        type: 'disaster',
+        cityId: city.id,
+        kind: 'drought',
+        landLoss,
+        riceLoss,
+        troopLoss,
+      });
     }
   }
 }
@@ -122,7 +160,14 @@ export function runRevolt(s: GameState, ev: GameEvent[]): void {
       g.troops -= lost;
       troopLoss += lost;
     }
-    ev.push({ type: 'disaster', cityId: city.id, kind: 'revolt', landLoss: len * 2, riceLoss: len * 4, troopLoss });
+    ev.push({
+      type: 'disaster',
+      cityId: city.id,
+      kind: 'revolt',
+      landLoss: len * 2,
+      riceLoss: len * 4,
+      troopLoss,
+    });
   }
 }
 
@@ -130,7 +175,7 @@ export function runRevolt(s: GameState, ev: GameEvent[]): void {
 export function runPopulation(s: GameState): void {
   for (const city of s.cities) {
     if (city.ownerId === undefined) continue;
-    const growth = clamp((city.order - 50) / 50 * 0.004 + 0.001, -0.002, 0.006);
+    const growth = clamp(((city.order - 50) / 50) * 0.004 + 0.001, -0.002, 0.006);
     city.pop = clamp(Math.round(city.pop * (1 + growth)), 1000, RULES.maxPop);
   }
 }

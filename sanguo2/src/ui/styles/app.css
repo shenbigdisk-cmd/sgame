@@ -985,3 +985,13 @@ input[type='range'] {
   color: #ffd6d6;
   background: #4a2020;
 }
+
+/* 战场天气标记 */
+.battle-weather {
+  padding: 2px 8px;
+  border: 1px solid #2f4a6b;
+  border-radius: 10px;
+  font-size: 11px;
+  color: #cfe0f5;
+  background: #14233a;
+}

@@ -2,7 +2,14 @@ import { commandBooksFor } from '../rules';
 import type { GameEvent } from '../events';
 import { factionCities } from '../selectors';
 import type { FactionId, GameState } from '../types';
-import { runHarvest, runUpkeep, runDisasters, runRevolt, runPopulation } from './economy';
+import {
+  runDisasters,
+  runHarvest,
+  runPopulation,
+  runRevolt,
+  runUpkeep,
+  runWeather,
+} from './economy';
 import { runHarvestGoodwill, runLoyaltyPhase, runWoundRecovery } from './loyalty';
 import {
   enforceCityCapacity,
@@ -47,6 +54,7 @@ export function startMonth(s: GameState, ev: GameEvent[]): void {
   }
   runAppearances(s, ev);
   runDeaths(s, ev);
+  runWeather(s);
   ev.push({
     type: 'turnStarted',
     year: s.date.year,

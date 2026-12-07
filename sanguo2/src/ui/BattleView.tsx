@@ -105,6 +105,9 @@ export function BattleView() {
         <div class="battle-title">
           {cityDef ? localName(cityDef.name) : b.cityId} · 第 {b.day} / {b.maxDays} 日
         </div>
+        <div class="battle-weather">
+          {s.weather === 'rain' ? '雨' : s.weather === 'storm' ? '暴雨' : '晴'}
+        </div>
         <div class="battle-side">
           {isZh ? '我军' : 'Mine'} {myUnits.reduce((a, u) => a + u.troops, 0)} 兵 ·{' '}
           {isZh ? '敌军' : 'Foe'} {foe.reduce((a, u) => a + u.troops, 0)} 兵 · 粮 {b.attackerRice}

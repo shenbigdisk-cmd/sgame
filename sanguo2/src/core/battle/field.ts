@@ -367,6 +367,8 @@ export function attackUnit(
   const protect = t.formation === 'snake' && t.mix.cav > 0 ? 0.92 : 1;
   const ranged = hexDist(u, t) > 1 ? 0.75 : 1;
   const bow = u.buff.strongBow > 0 ? 1.15 : 1;
+  // 暴雨：远程火力受阻 [推定]
+  const weatherMod = s.weather === 'storm' && hexDist(u, t) > 1 ? 0.85 : 1;
   // 武器相克：剑克刀、刀克矛、矛克剑，克制方小幅加伤、被克方减伤 [V]
   const classEdge = weaponEdge(g, tg);
   const ueff = traitEffect(g);
@@ -378,6 +380,7 @@ export function attackUnit(
     (1 + u.buff.moraleUp * 0.12) *
     (1 + (u.buff.fireArrow > 0 ? 0.3 : 0)) *
     bow *
+    weatherMod *
     classEdge *
     formationAtk *
     ranged *
@@ -624,6 +627,10 @@ export function castStratagem(
   const g = s.generals[u.generalId];
   const tg = s.generals[t.generalId];
   if (!g) return { ok: false, text: '守军无将' };
+  // 雨天火攻难成 [推定]：火计/火箭/劫火直接失效，且不消耗计略值
+  if (s.weather === 'rain' && (strat === 'fire' || strat === 'rocket' || strat === 'hellfire')) {
+    return { ok: false, text: '大雨滂沱，火攻难成' };
+  }
   if (hexDist(u, t) > 4) return { ok: false, text: '计策距离太远' };
   if (u.tacticPoints < 3) return { ok: false, text: '计略值不足' };
   u.tacticPoints -= 3;
