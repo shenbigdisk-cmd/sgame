@@ -194,5 +194,6 @@ export interface GameState {
   flags: Record<string, number | boolean | string>;
   log: TurnLogEntry[];
   turnSerial: number;
+  /** 本月天气：每月月初由 runWeather 掷出（旧档可能缺失，按晴处理） */
   weather?: 'clear' | 'rain' | 'storm';
 }
