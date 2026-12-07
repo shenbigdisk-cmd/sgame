@@ -708,13 +708,17 @@ export function closeDuel(): void {
 
 export const newGameDifficulty = signal(1);
 
-export function startNewGame(factionId: FactionId, seed = Math.floor(Math.random() * 1e6)): void {
+export function startNewGame(
+  factionId: FactionId,
+  seed = Math.floor(Math.random() * 1e6),
+  scenarioId = START_SCENARIO,
+): void {
   undoStack.length = 0;
   undoDepth.value = 0;
   chronicle.value = [];
   activeBattle.value = null;
   activeDuel.value = null;
-  const next = createInitialState(START_SCENARIO, seed, factionId, newGameDifficulty.value);
+  const next = createInitialState(scenarioId, seed, factionId, newGameDifficulty.value);
   const pf = next.factions[factionId];
   selectCity(pf ? pf.capitalId : (0 as CityId));
   game.value = next;

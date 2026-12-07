@@ -6,6 +6,7 @@ import { getAdjacency } from '@core/graph';
 import type { City, CityId, Faction, FactionId, General, GeneralId } from '@core/types';
 import type { GameEvent } from '@core/events';
 import { localName } from '@content/i18n';
+import { START_SCENARIO, createInitialState, listScenarios } from '@content/load';
 import { getPortraitUrl } from '@render/portraits';
 import {
   activeBattle,
@@ -72,6 +73,8 @@ const paramA = signal(100);
 const paramB = signal(100);
 const marchPicks = signal<GeneralId[]>([]);
 const showSaves = signal<SaveSummary[]>([]);
+/** 新游戏面板里当前选中的剧本 */
+export const newGameScenario = signal<string>(START_SCENARIO);
 /** 页面载入时尝试读取自动存档，成功则继续上次进度 */
 export const autosaveLoaded = signal(false);
 let autosaveTried = false;
@@ -1376,17 +1379,39 @@ function SavePanel() {
 
 function NewGamePanel() {
   const s = game.value;
-  const scenario = staticContent.scenarios[s.scenarioId];
   const isZh = zh();
+  void s;
+  const scenarios = listScenarios();
+  const scenario = staticContent.scenarios[newGameScenario.value] ?? scenarios[0] ?? undefined;
+  // 用预览状态统计各势力规模，避免把「当前进度」的数字套到别的剧本上
+  const preview = scenario
+    ? createInitialState(scenario.id, 18901, undefined, newGameDifficulty.value)
+    : null;
   return (
     <div class="modal-backdrop" onClick={() => (showNewGame.value = false)}>
       <div class="modal" onClick={(e) => e.stopPropagation()}>
         <header>
-          <h2>{isZh ? '选择君主 · 189年' : 'Choose Lord · 189 AD'}</h2>
+          <h2>
+            {isZh ? '选择剧本与君主' : 'Scenario & Lord'} · {scenario?.year ?? ''}
+          </h2>
           <button class="x" onClick={() => (showNewGame.value = false)}>
             ×
           </button>
         </header>
+        <div class="row">
+          <label class="lbl">{isZh ? '剧本' : 'Scenario'}</label>
+          <div class="chips">
+            {scenarios.map((sc) => (
+              <button
+                data-testid={`scenario-${sc.id}`}
+                class={`chip ${newGameScenario.value === sc.id ? 'on' : ''}`}
+                onClick={() => (newGameScenario.value = sc.id)}
+              >
+                {localName(sc.name)}
+              </button>
+            ))}
+          </div>
+        </div>
         <div class="row">
           <label class="lbl">{isZh ? '难度' : 'Difficulty'}</label>
           <div class="chips">
@@ -1409,11 +1434,13 @@ function NewGamePanel() {
         <div class="lord-grid">
           {(scenario?.factions ?? []).map((f) => {
             const ruler = staticContent.generals.find((g) => g.key === f.rulerKey);
-            const gens = s.generals.filter((g) => g.status === 'active' && g.factionId === f.id);
+            const gens =
+              preview?.generals.filter((g) => g.status === 'active' && g.factionId === f.id) ?? [];
+            const cities = preview?.cities.filter((c) => c.ownerId === f.id).length ?? 0;
             return (
               <button
                 class="lord-card"
-                onClick={() => startNewGame(f.id as FactionId)}
+                onClick={() => startNewGame(f.id as FactionId, undefined, scenario?.id)}
                 style={{ borderColor: `#${f.color.toString(16).padStart(6, '0')}` }}
               >
                 <img src={getPortraitUrl(f.rulerKey)} alt="" />
@@ -1423,8 +1450,7 @@ function NewGamePanel() {
                     {ruler ? `德${ruler.virtue} 智${ruler.int} 武${ruler.war}` : ''}
                   </div>
                   <div class="muted">
-                    {isZh ? '城' : 'cities'} {s.cities.filter((c) => c.ownerId === f.id).length} ·{' '}
-                    {isZh ? '将' : 'officers'} {gens.length}
+                    {isZh ? '城' : 'cities'} {cities} · {isZh ? '将' : 'officers'} {gens.length}
                   </div>
                 </div>
               </button>
@@ -1447,7 +1473,8 @@ function GameOverPanel() {
   const troops = pf
     ? s.generals.filter((g) => g.factionId === pf.id).reduce((a, g) => a + g.troops, 0)
     : 0;
-  const months = (s.date.year - RULES.startYear) * 12 + s.date.month;
+  const scenarioYear = staticContent.scenarios[s.scenarioId]?.year ?? RULES.startYear;
+  const months = (s.date.year - scenarioYear) * 12 + s.date.month;
   const others = s.factions.filter((f) => f.alive && !f.isPlayer);
   return (
     <div class="modal-backdrop">

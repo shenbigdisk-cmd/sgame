@@ -48,7 +48,15 @@ describe('内容数据', () => {
     expect(s.cities.length - owned.length).toBe(11);
     expect(s.factions.filter((f) => f.alive)).toHaveLength(7);
     const keys = s.factions.map((f) => f.key).sort();
-    expect(keys).toEqual(['caocao', 'dongzhuo', 'liubei', 'liuzhang', 'mateng', 'sunce', 'yuanshao']);
+    expect(keys).toEqual([
+      'caocao',
+      'dongzhuo',
+      'liubei',
+      'liuzhang',
+      'mateng',
+      'sunce',
+      'yuanshao',
+    ]);
   });
 
   it('君主在都城出仕，其余武将按登场年在野', () => {
@@ -92,5 +100,24 @@ describe('内容数据', () => {
     const round = JSON.parse(JSON.stringify(s));
     expect(round).toEqual(s);
     expect(s.generals.every((g) => Number.isFinite(g.troops))).toBe(true);
+  });
+});
+
+describe('208 剧本', () => {
+  it('载入 208 年剧本：5 势力、年份 208、城市归属自洽', async () => {
+    const { listScenarios, createInitialState } = await import('@content/load');
+    const all = listScenarios();
+    expect(all.map((x) => x.year)).toEqual([189, 208]);
+    const s = createInitialState('208-redcliffs', 1234, 0 as never, 1);
+    expect(s.date.year).toBe(208);
+    expect(s.factions.filter((f) => f.alive).length).toBe(5);
+    // 曹操在 208 年已据有洛阳
+    const luoyang = s.cities.find((c) => c.key === 'luoyang')!;
+    const caocao = s.factions.find((f) => f.key === 'caocao')!;
+    expect(luoyang.ownerId).toBe(caocao.id);
+    // 诸葛亮此时应当在刘备麾下（登场年 194 ≤ 208）
+    const zhugeliang = s.generals.find((g) => g.key === 'zhugeliang')!;
+    expect(zhugeliang.status).toBe('active');
+    expect(zhugeliang.factionId).toBe(s.factions.find((f) => f.key === 'liubei')!.id);
   });
 });

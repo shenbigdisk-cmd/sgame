@@ -479,3 +479,19 @@ it('帮助面板列出设施与 16 条计策', () => {
   expect(text).toContain('奇门遁甲');
   showHelp.value = false;
 });
+
+it('新游戏面板可切换剧本并按该剧本统计势力规模', async () => {
+  const { newGameScenario } = await import('@ui/App');
+  newGameScenario.value = '208-redcliffs';
+  showNewGame.value = true;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const chip = host.querySelector('[data-testid="scenario-208-redcliffs"]');
+  expect(chip).not.toBeNull();
+  expect(host.textContent).toContain('208');
+  // 曹操在 208 剧本有 9 城
+  expect(host.textContent).toMatch(/城 9/);
+  showNewGame.value = false;
+  newGameScenario.value = '189-kingdoms';
+});

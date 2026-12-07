@@ -98,6 +98,8 @@ export const ScenarioDefSchema = z.object({
   factions: z.array(ScenarioFactionSchema),
   cities: z.array(ScenarioCityInitSchema),
   initialLoyalty: z.record(z.string(), z.number().min(0).max(100)).optional(),
+  /** 史实归属覆盖：武将 key → 势力 key（用于 208 年这类「出场城已易主」的剧本） */
+  generalFaction: z.record(z.string(), z.string()).optional(),
 });
 
 export type CityDef = z.infer<typeof CityDefSchema>;
