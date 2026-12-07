@@ -2,7 +2,12 @@ import { get, keys, set, del } from 'idb-keyval';
 import type { GameState } from '@core/types';
 import { factionCities } from '@core/selectors';
 
+/**
+ * 存档结构版本。3 → 4 只是新增字段/剧本，可直接迁移：
+ * 旧档缺的 `scenarioId`、`flags`、`intel`、`facilities` 等在此补齐默认值。
+ */
 export const SAVE_SCHEMA = 4;
+export const MIN_SUPPORTED_SCHEMA = 3;
 
 export interface SaveSummary {
   slot: string;
@@ -24,9 +29,33 @@ export function migrateSave(raw: unknown): GameState {
   if (!s || typeof s !== 'object' || typeof s.schema !== 'number') {
     throw new Error('存档无效');
   }
-  if (s.schema !== SAVE_SCHEMA) {
+  if (s.schema > SAVE_SCHEMA || s.schema < MIN_SUPPORTED_SCHEMA) {
     throw new Error('存档版本不兼容');
   }
+  return migrateLegacy(s);
+}
+
+/** 旧档迁移：只补结构，不动玩法数值 */
+function migrateLegacy(s: GameState): GameState {
+  if (!s.scenarioId) s.scenarioId = '189-kingdoms';
+  if (!s.flags) s.flags = {};
+  for (const c of s.cities) {
+    if (!c.intel) c.intel = {};
+    if (!c.facilities) {
+      c.facilities = {
+        shop: false,
+        school: false,
+        hospital: false,
+        weaponShop: false,
+        weaponTier: 0,
+      };
+    }
+  }
+  for (const f of s.factions) {
+    if (!f.alliances) f.alliances = {};
+    if (f.commandBooksLeft === undefined) f.commandBooksLeft = 3;
+  }
+  s.schema = SAVE_SCHEMA;
   return s;
 }
 

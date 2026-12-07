@@ -82,3 +82,31 @@ it('208 剧本的存档可往返（剧本 ID 与年份保留）', async () => {
   expect(back.date.year).toBe(208);
   expect(back.difficulty).toBe(2);
 });
+
+it('v3 旧档可迁移到 v4，并补齐缺省字段', async () => {
+  const { migrateSave, SAVE_SCHEMA } = await import('@client/save');
+  const { createInitialState } = await import('@content/load');
+  const s = createInitialState('189-kingdoms', 5, 0 as never, 1);
+  const legacy = structuredClone(s) as unknown as Record<string, unknown>;
+  legacy.schema = 3;
+  delete legacy.scenarioId;
+  delete legacy.flags;
+  for (const c of legacy.cities as Array<Record<string, unknown>>) {
+    delete c.intel;
+    delete c.facilities;
+  }
+  const back = migrateSave(legacy);
+  expect(back.schema).toBe(SAVE_SCHEMA);
+  expect(back.scenarioId).toBe('189-kingdoms');
+  expect(back.flags).toEqual({});
+  expect(back.cities[0]!.intel).toEqual({});
+  expect(back.cities[0]!.facilities).toBeDefined();
+});
+
+it('更老的 v2 存档会被拒绝', async () => {
+  const { migrateSave } = await import('@client/save');
+  const { createInitialState } = await import('@content/load');
+  const s = createInitialState('189-kingdoms', 6, 0 as never, 1);
+  const legacy = { ...structuredClone(s), schema: 2 } as unknown as Record<string, unknown>;
+  expect(() => migrateSave(legacy)).toThrow();
+});
