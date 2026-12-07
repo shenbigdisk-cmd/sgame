@@ -707,3 +707,20 @@ it('FC 选中项带闪烁光标，数值使用等宽数字', async () => {
     expect(css).toContain('tabular-nums');
   }
 });
+
+it('下达指令后逐行吐结果（narration 窗）', async () => {
+  startNewGame(0 as FactionId, 1256);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const city = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  selectedCityId.value = city.id;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const g = cityGenerals(game.value, city.id)[0]!;
+  issueCommand({ type: 'develop', cityId: city.id, generalId: g.id, kind: 'land' });
+  render(<App />, host);
+  await new Promise((r) => setTimeout(r, 200));
+  const box = host.querySelector('[data-testid="narration"]');
+  expect(box).not.toBeNull();
+  expect(box!.querySelectorAll('.msg-line').length).toBeGreaterThan(0);
+});

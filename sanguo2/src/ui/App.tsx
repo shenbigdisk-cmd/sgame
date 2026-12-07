@@ -1,10 +1,9 @@
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import { generalWar, cityGenerals, factionCities, generalLevel, governorOf } from '@core/selectors';
 import { RULES } from '@core/rules';
 import { monthlyRiceUpkeep } from '@core/turn/economy';
 import { getAdjacency } from '@core/graph';
 import type { City, CityId, Faction, FactionId, General, GeneralId } from '@core/types';
-import type { GameEvent } from '@core/events';
 import { localName } from '@content/i18n';
 import { START_SCENARIO, createInitialState, listScenarios } from '@content/load';
 import { getPortraitUrl } from '@render/portraits';
@@ -56,6 +55,7 @@ import {
 import { playSfx as playUiSfx } from '@client/sfx';
 import { zoomMap } from '@client/store';
 import { reasonText, zh } from './format';
+import { narratorLines, buildNarration } from './narrate';
 import { BattleView } from './BattleView';
 import { DuelView } from './DuelView';
 import { ChronicleView } from './ChronicleView';
@@ -68,6 +68,9 @@ const group = signal<'govern' | 'army' | 'store' | 'town'>('govern');
 const cmdStage = signal<'officer' | 'order'>('officer');
 /** 高级表单（下拉版）开关：默认用 FC 菜单，需要时再展开 */
 const cmdForm = signal(false);
+/** 原版式「逐行报结果」：最近一次指令的结果行 + 已显示的条数（打字机节奏） */
+const narration = signal<string[]>([]);
+const narrationShown = signal(0);
 const selectedTargetCity = signal<CityId | null>(null);
 const paramKind = signal<'land' | 'industry' | 'pop'>('land');
 const paramItem = signal(2);
@@ -104,6 +107,7 @@ const allianceTarget = signal<FactionId | null>(null);
 const captiveAction = signal<'recruit' | 'release' | 'execute'>('recruit');
 
 export function App() {
+  useNarration();
   const s = game.value;
   const city = selectedCity.value;
   const pf = playerFaction.value;
@@ -998,8 +1002,17 @@ export function App() {
       </main>
 
       <footer class="bottombar" data-testid="message-window">
+        {narration.value.length > 0 && (
+          <div class="narration" data-testid="narration">
+            {narration.value.slice(0, narrationShown.value).map((line, i) => (
+              <span class={`msg-line narr-${i === narration.value.length - 1 ? 'last' : 'old'}`}>
+                {line}
+              </span>
+            ))}
+          </div>
+        )}
         {(() => {
-          const lines = lastEvents.value.slice(-3).map(eventLine).filter(Boolean);
+          const lines = narratorLines(lastEvents.value);
           if (lines.length === 0)
             return (
               <span>
@@ -1303,30 +1316,37 @@ function nameFaction(id: number): string {
   return def ? localName(def.name) : (f?.key ?? '');
 }
 
-function eventLine(ev: GameEvent): string {
-  switch (ev.type) {
-    case 'turnStarted':
-      return `${ev.year}年 ${monthName(ev.month)} · 命令书 ${playerFaction.value?.commandBooksLeft ?? 0}`;
-    case 'taskDone':
-      return `${nameGen(ev.generalId)}：${ev.text}`;
-    case 'economy':
-      return `${nameCity(ev.cityId)} ${ev.kind === 'gold' ? '收金' : '收米'} ${ev.gold ?? ev.rice}`;
-    case 'disaster':
-      return `${nameCity(ev.cityId)} ${ev.kind === 'flood' ? '水灾' : ev.kind === 'drought' ? '旱灾' : '民变'}`;
-    case 'march':
-      return `${nameCity(ev.fromCityId)} → ${nameCity(ev.toCityId)} 出兵`;
-    case 'battleResolved':
-      return `${nameCity(ev.cityId)} 之战：${ev.attackerWon ? '攻方胜' : '守方胜'}`;
-    case 'cityCaptured':
-      return `${nameCity(ev.cityId)} 易主`;
-    case 'allianceEnded':
-      return `与 ${nameFaction(ev.b)} 的同盟到期`;
-    case 'search':
-      return ev.found === 'general' ? `发现 ${nameGen(ev.targetId ?? 0)}` : `搜索：${ev.found}`;
-    default:
-      return '';
-  }
+/** 订阅最近一批事件，按 90ms 的节奏逐行吐字（原版「报告结果」感） */
+function useNarration(): void {
+  if (narrateBound || typeof window === 'undefined') return;
+  narrateBound = true;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  effect(() => {
+    const lines = buildNarration(lastEvents.value);
+    if (timer) clearTimeout(timer);
+    if (lines.length === 0) {
+      narration.value = [];
+      narrationShown.value = 0;
+      return;
+    }
+    narration.value = lines;
+    narrationShown.value = 0;
+    const step = () => {
+      if (narrationShown.value < lines.length) {
+        narrationShown.value += 1;
+        timer = setTimeout(step, 90);
+      } else {
+        timer = setTimeout(() => {
+          narration.value = [];
+          narrationShown.value = 0;
+        }, 2600);
+      }
+    };
+    timer = setTimeout(step, 60);
+  });
 }
+
+let narrateBound = false;
 
 function Stat(props: { label: string; value: number; max: number; plain?: boolean }) {
   const pct = props.max > 0 ? Math.min(100, Math.round((props.value / props.max) * 100)) : 0;

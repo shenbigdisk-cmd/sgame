@@ -715,3 +715,37 @@ body,
   content: '';
   display: block;
 }
+
+/* 逐行报结果窗：叠在消息窗上方，最新一行金字 */
+.narration {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-bottom: 4px;
+  padding: 4px 6px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--fc-gold-dim);
+  animation: narr-in 120ms steps(2, end);
+}
+.narration .msg-line {
+  color: #8fa0b8;
+  font-size: 11px;
+}
+.narration .msg-line.narr-last {
+  color: var(--fc-gold);
+}
+.narration .msg-line.narr-last::after {
+  content: '▌';
+  animation: fc-blink 0.6s steps(2, start) infinite;
+  margin-left: 2px;
+}
+@keyframes narr-in {
+  from {
+    transform: translateY(3px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}

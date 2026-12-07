@@ -222,6 +222,17 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
   野战（无 city 格）不显示。
 - 新增 `tests/unit/battleart.test.ts` 5 条 + 1 条 UI 测试（攻城战必有立绘、野战没有）。
 
+### 逐行报结果（FC 化第十一批）
+
+- 新增 `src/ui/narrate.ts`（纯函数）：`narrateEvent` 把 18 类 `GameEvent` 翻成一句中文（含灾害损失、单挑处置、
+  探索所得宝物名），`narratorLines` 供底部消息窗取最后 3 行，`buildNarration` 供一次指令的结果窗
+  （最多 5 行，超出时末行写「…另有 N 条」）。
+- `App.tsx` 新增 `useNarration()`：订阅 `lastEvents`，以 **90ms 一行** 的节奏把结果逐行吐进
+  `.narration` 结果窗（叠在消息窗上方，最新一行金字 + 闪烁光标 `▌`），2.6s 后自动收起。
+- 底部原有的一行消息改为复用 `narrateEvent`，文案与结果窗一致。
+- 新增 `tests/unit/narrate.test.ts`（3 条：事件翻译、消息窗取末 3 行、上限与「另有 N 条」）
+  与 1 条 UI 测试（下指令后 `[data-testid=narration]` 有行）。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |
