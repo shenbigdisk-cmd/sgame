@@ -970,3 +970,11 @@ input[type='range'] {
     transform: translateX(6px);
   }
 }
+
+/* 结局面板的「战功簿」小标题 */
+.go-sub {
+  margin: 10px 0 4px;
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: #ffe9a3;
+}
