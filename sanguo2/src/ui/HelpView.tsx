@@ -51,6 +51,22 @@ export function HelpView() {
             </p>
           </section>
           <section>
+            <h3>{isZh ? '设施' : 'Facilities'}</h3>
+            <p>
+              {isZh
+                ? '商店（买米卖宝）、学校（读书加智）、医院（疗伤）、武库（买兵器，可升到 3 级）。初始部分城池已有，其余可用【建造设施】开工（需统治度 ≥40、耗金耗书）。赏赐宝物可一次大幅提忠。'
+                : 'Shop, school, hospital and armory. Build missing ones with the facility order (order ≥40, gold + a book).'}
+            </p>
+          </section>
+          <section>
+            <h3>{isZh ? '计策' : 'Schemes'}</h3>
+            <p>
+              {isZh
+                ? '原版 16 条计策全部可用：火计/陷阱/虚兵/要击/乱水/火箭/连弩/连环/落石/水攻/十面埋伏/伪击转杀/共杀/笼络/劫火/奇门遁甲。解锁看地形与智力（智 90 可用奇门遁甲）。'
+                : 'All 16 classic schemes are in: terrain and INT gate them, INT 90 unlocks Qimen Dunjia.'}
+            </p>
+          </section>
+          <section>
             <h3>{isZh ? '单挑处置' : 'Duel result'}</h3>
             <p>
               {isZh

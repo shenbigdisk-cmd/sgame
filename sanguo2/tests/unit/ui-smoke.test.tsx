@@ -468,3 +468,14 @@ it('军师提示负伤武将与空城机会', () => {
   expect(host.textContent).toContain('负伤武将');
   showAdvisor.value = false;
 });
+
+it('帮助面板列出设施与 16 条计策', () => {
+  showHelp.value = true;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const text = host.textContent ?? '';
+  expect(text).toContain('设施');
+  expect(text).toContain('奇门遁甲');
+  showHelp.value = false;
+});
