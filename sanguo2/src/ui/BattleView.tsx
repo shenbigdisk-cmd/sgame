@@ -217,9 +217,13 @@ export function BattleView() {
               <button class="btn" onClick={battleEndDay}>
                 {isZh ? '结束本日' : 'End day'}
               </button>
-              {side === 'attacker' && (
+              {side === 'attacker' ? (
                 <button class="btn" onClick={battleRetreat}>
                   {isZh ? '撤退' : 'Retreat'}
+                </button>
+              ) : (
+                <button class="btn danger" onClick={battleRetreat}>
+                  {isZh ? '弃城' : 'Abandon'}
                 </button>
               )}
             </div>

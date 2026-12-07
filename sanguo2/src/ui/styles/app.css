@@ -978,3 +978,10 @@ input[type='range'] {
   letter-spacing: 1px;
   color: #ffe9a3;
 }
+
+/* 危险操作按钮（弃城等） */
+.btn.danger {
+  border-color: #ff8f8f;
+  color: #ffd6d6;
+  background: #4a2020;
+}
