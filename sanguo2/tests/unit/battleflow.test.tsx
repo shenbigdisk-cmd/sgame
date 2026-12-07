@@ -522,6 +522,37 @@ it('已行动的部队格子压暗并打上「済」标记', async () => {
   if (activeBattle.value) battleAutoResolve();
 });
 
+it('顶栏兵力对比条按双方兵力比例铺开', async () => {
+  const store = await import('@client/store');
+  beginSiege(4318);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { BattleView } = await import('@ui/BattleView');
+  render(<BattleView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+
+  const side = store.playerBattleSide.value;
+  const b = store.activeBattle.value!;
+  const mineN = b.units
+    .filter((u) => u.side === side && u.troops > 0)
+    .reduce((a, u) => a + u.troops, 0);
+  const foeN = b.units
+    .filter((u) => u.side !== side && u.troops > 0)
+    .reduce((a, u) => a + u.troops, 0);
+  const expectShare = mineN + foeN === 0 ? 50 : Math.round((mineN / (mineN + foeN)) * 100);
+
+  const bar = host.querySelector('.troop-ratio')!;
+  expect(bar).not.toBeNull();
+  const mineBar = bar.querySelector('.tr-mine') as HTMLElement;
+  expect(mineBar.getAttribute('style')).toContain(`${expectShare}%`);
+  // 两段加起来正好 100%
+  const pct = (n: Element): number =>
+    Number(/width:\s*(\d+)%/.exec(n.getAttribute('style') ?? '')![1]);
+  expect(pct(mineBar) + pct(bar.querySelector('.tr-foe')!)).toBe(100);
+  if (activeBattle.value) battleAutoResolve();
+});
+
 it('攻城战在棋盘上方显示城郭立绘', async () => {
   beginSiege(4313);
   const host = document.createElement('div');

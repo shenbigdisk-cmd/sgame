@@ -114,6 +114,13 @@ export function BattleView() {
   const strats = sel ? usableStratagems(b, s, sel.id) : [];
   const stratGroups = groupStratagems(strats);
   const fx = battleFx.value;
+  // 兵力对比条：我方占比（0~100），双方都没兵时按 50 处理
+  const myShare = (() => {
+    const mineN = myUnits.reduce((a, u) => a + u.troops, 0);
+    const foeN = foe.reduce((a, u) => a + u.troops, 0);
+    const all = mineN + foeN;
+    return all === 0 ? 50 : Math.round((mineN / all) * 100);
+  })();
 
   const castle = castleShape(b.terrain, {
     moat: cityDef?.terrain === 'water',
@@ -135,6 +142,10 @@ export function BattleView() {
           {isZh ? '我军' : 'Mine'} {myUnits.reduce((a, u) => a + u.troops, 0)} 兵 ·{' '}
           {isZh ? '敌军' : 'Foe'} {foe.reduce((a, u) => a + u.troops, 0)} 兵 · 粮 {b.attackerRice}
         </div>
+        <span class="troop-ratio" title={isZh ? '我军 / 敌军 兵力对比' : 'Troop balance'}>
+          <span class="tr-mine" style={`width:${myShare}%`} />
+          <span class="tr-foe" style={`width:${100 - myShare}%`} />
+        </span>
         <button class="btn small" onClick={battleAutoResolve}>
           {isZh ? '自动作战' : 'Auto'}
         </button>
