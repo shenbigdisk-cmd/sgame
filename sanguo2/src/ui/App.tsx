@@ -486,6 +486,7 @@ export function App() {
                               class={`cmd-item ${g.usedThisMonth ? 'done' : ''} ${activeGen?.id === g.id ? 'on' : ''}`}
                               title={`${nameGen(g.id)} 智${g.int} 德${g.virtue} 兵${g.troops}`}
                               onClick={() => {
+                                playUiSfx('cursor');
                                 selectedGeneralId.value = g.id;
                                 cmdStage.value = 'order';
                               }}
@@ -508,6 +509,7 @@ export function App() {
                               class={`cmd-item ${action.value === key ? 'on' : ''}`}
                               data-order={key}
                               onClick={() => {
+                                playUiSfx('confirm');
                                 action.value = key;
                                 cmdForm.value = false;
                                 marchPicks.value = activeGen ? [activeGen.id] : [];
@@ -1355,6 +1357,7 @@ function useNarration(): void {
     const step = () => {
       if (narrationShown.value < lines.length) {
         narrationShown.value += 1;
+        playUiSfx('type');
         timer = setTimeout(step, 90);
       } else {
         timer = setTimeout(() => {

@@ -91,6 +91,23 @@ const SOUNDS = {
     tone({ freq: 1046, duration: 0.05, gain: 0.03 });
     setTimeout(() => tone({ freq: 1568, duration: 0.07, gain: 0.025 }), 50);
   },
+  /** 光标移动：一格短促的「哔」 */
+  cursor: () => tone({ freq: 1240, duration: 0.03, gain: 0.025 }),
+  /** 确认：两级菜单选完 / 下达指令 */
+  confirm: () => {
+    tone({ freq: 988, duration: 0.04, gain: 0.035 });
+    setTimeout(() => tone({ freq: 1245, duration: 0.05, gain: 0.03 }), 45);
+  },
+  /** 回退（Esc / 返回上一级） */
+  cancel: () => tone({ freq: 494, duration: 0.06, type: 'triangle', gain: 0.035, slideTo: 330 }),
+  /** 打字机逐行吐字的细碎声 */
+  type: () => tone({ freq: 1600, duration: 0.012, gain: 0.012 }),
+  /** 人物特写登场：上行琶音 */
+  spotlight: () => {
+    [523, 659, 784, 1046].forEach((f, i) =>
+      setTimeout(() => tone({ freq: f, duration: 0.09, gain: 0.035 }), i * 70),
+    );
+  },
 } as const;
 
 export type SfxName = keyof typeof SOUNDS;

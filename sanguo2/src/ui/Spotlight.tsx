@@ -4,6 +4,7 @@ import { staticContent } from '@client/store';
 import type { GeneralId } from '@core/types';
 import { getPortraitUrl } from '@render/portraits';
 import { zh } from './format';
+import { playSfx } from '@client/sfx';
 
 export type SpotlightKind = 'found' | 'join' | 'capture' | 'duel-win';
 
@@ -22,6 +23,7 @@ export const spotlight = signal<SpotlightState | null>(null);
 export function showSpotlight(kind: SpotlightKind, generalId: GeneralId, note: string): void {
   const seq = (spotlight.value?.seq ?? 0) + 1;
   spotlight.value = { kind, generalId, note, seq };
+  playSfx('spotlight');
   if (typeof window === 'undefined') return;
   const captured = seq;
   setTimeout(() => {

@@ -42,3 +42,15 @@ it('新增鼓声 / 锣声 / 钱声都合法且静默环境不抛错', async () =
   ];
   for (const n of names) expect(() => playSfx(n as never)).not.toThrow();
 });
+
+it('FC 手感音效：光标 / 确认 / 回退 / 打字 / 特写都能安全播放', async () => {
+  const { playSfx, isSfxEnabled, setSfxEnabled } = await import('@client/sfx');
+  setSfxEnabled(true);
+  expect(isSfxEnabled()).toBe(true);
+  for (const name of ['cursor', 'confirm', 'cancel', 'type', 'spotlight'] as const) {
+    expect(() => playSfx(name)).not.toThrow();
+  }
+  setSfxEnabled(false);
+  expect(() => playSfx('cursor')).not.toThrow();
+  setSfxEnabled(true);
+});
