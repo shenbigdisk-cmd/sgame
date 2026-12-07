@@ -89,6 +89,26 @@ tools/        headless dump, offline frame renderer, campaign simulator
   boot -> select -> stage flow, `sim.ts` replays a stage, `render.ts` dumps a
   PNG frame without a browser.
 
+## Art direction (matched to the 1992 arcade original)
+
+`docs/art-comparison-vs-arcade.png` puts the original CPS-1.5 character select
+screen next to this build. The rules came from studying it:
+
+* **Bare hands on foot.** The arcade heroes punch and kick while walking; the
+  polearms only come out when mounted. Guan Yu, Zhang Fei and Wei Yan therefore
+  use the `fist` move set (jab, cross, roundhouse, flying kick) instead of
+  swinging a weapon, and their sprites carry white knuckle streaks and a
+  starburst on impact, the way the original bakes slash FX into the frame.
+* **Short and wide.** Shoulders, hips and limbs are heavy relative to a big
+  head: a blocky silhouette, not a lanky one. Legs are deliberately stubby.
+* **One identity per hero.** Guan Yu blue + green cape + long beard, Zhang Fei
+  bare-chested gold with a lion mane, Zhao Yun ice white + plume + sword,
+  Huang Zhong gold + white beard and a bow, Wei Yan crimson + violet + ragged
+  plates. Palettes, `height`, `bulk`, headgear and posture all differ.
+* **Faces are built from big shapes.** At 40px a portrait only survives as a
+  brow slab, eye blocks, a nose wedge and a hard mouth; soft gradients turn
+  into mush. See `src/art/Portraits.ts`.
+
 ## Dev hooks (dev server only)
 
 `window.__game` exposes `devWarp(stageIndex, toBoss)`, `devClear()` and `peek()`

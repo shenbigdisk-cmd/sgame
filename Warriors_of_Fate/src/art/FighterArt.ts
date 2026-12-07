@@ -64,10 +64,12 @@ function makePose(H: number, o: {
   tilt?: number;
   hipX?: number;
 }): P {
-  const upperArm = H * 0.155;
+  // CPS1 fighters are short and wide: long enough limbs to pose clearly, but
+  // a big head and stubby legs. Stubby legs also stop them reading as lanky.
+  const upperArm = H * 0.152;
   const foreArm = H * 0.15;
-  const thigh = H * 0.21;
-  const shin = H * 0.2;
+  const thigh = H * 0.175;
+  const shin = H * 0.165;
   const hipY = o.hipY;
   const hipX = o.hipX ?? 0;
   const lean = o.lean ?? 0;
@@ -177,16 +179,17 @@ export function buildFighterSheet(chars: Chars, opts: { scale?: number } = {}): 
 
   const base = (o: Partial<Parameters<typeof makePose>[1]> = {}): P =>
     makePose(H, {
-      hipY: H * 0.5,
-      lean: 0.06,
-      armFront: 0.5,
-      elbowFront: 0.5,
-      armBack: 0.1,
-      elbowBack: 0.7,
-      legFront: 0.3,
-      kneeFront: 0.26,
-      legBack: -0.34,
-      kneeBack: 0.1,
+      hipY: H * 0.36,
+      lean: 0.08,
+      // bare-handed fighters carry a boxer's guard, not a weapon-carry stance
+      armFront: chars.weapon === 'fist' ? 0.95 : 0.5,
+      elbowFront: chars.weapon === 'fist' ? 1.5 : 0.5,
+      armBack: chars.weapon === 'fist' ? 0.55 : 0.1,
+      elbowBack: chars.weapon === 'fist' ? 1.6 : 0.7,
+      legFront: 0.52,
+      kneeFront: 0.58,
+      legBack: -0.55,
+      kneeBack: 0.5,
       wa: REST,
       wl: W,
       ...o,
@@ -260,6 +263,54 @@ export function buildFighterSheet(chars: Chars, opts: { scale?: number } = {}): 
     base({ hipY: H * 0.5, legFront: 0.35, kneeFront: 0.5, legBack: -0.3, kneeBack: 0.65, lean: 0.05, armFront: 0.9, armBack: 0.5, wa: REST - 0.3, action: 'air' }),
   ]);
 
+  // ================= unarmed (fist) move set =================
+  // Arcade heroes fight bare-handed on foot; only when mounted do they draw a
+  // polearm. These poses read as punches / kicks, not "swinging a stick".
+  const FIST = chars.weapon === 'fist';
+  if (FIST) {
+    // punch 1 - lead jab, rear fist chambered
+    push('attack1', [
+      base({ lean: -0.06, armFront: 1.9, elbowFront: 1.15, armBack: 0.9, elbowBack: 1.0, legFront: 0.3, legBack: -0.34, action: 'attack' }),
+      base({ lean: 0.16, armFront: 1.62, elbowFront: 0.2, armBack: 0.35, elbowBack: 1.25, hipX: H * 0.03, legFront: 0.42, legBack: -0.42, action: 'attack' }),
+      base({ lean: 0.24, armFront: 1.5, elbowFront: 0.02, armBack: 0.2, elbowBack: 1.35, hipX: H * 0.05, legFront: 0.5, legBack: -0.46, action: 'attack' }),
+      base({ lean: 0.18, armFront: 1.35, elbowFront: 0.3, armBack: 0.3, elbowBack: 1.2, hipX: H * 0.04, legFront: 0.45, legBack: -0.42, action: 'attack' }),
+    ]);
+    // punch 2 - rear cross, torso twisting through
+    push('attack2', [
+      base({ lean: 0.05, armFront: 0.7, elbowFront: 1.3, armBack: 1.85, elbowBack: 0.85, hipX: -H * 0.02, legFront: 0.28, legBack: -0.36, action: 'attack' }),
+      base({ lean: 0.26, armFront: 0.35, elbowFront: 1.25, armBack: 1.55, elbowBack: 0.2, hipX: H * 0.05, legFront: 0.46, legBack: -0.48, action: 'attack' }),
+      base({ lean: 0.38, armFront: 0.25, elbowFront: 1.2, armBack: 1.42, elbowBack: 0.02, hipX: H * 0.08, legFront: 0.56, legBack: -0.54, kneeBack: 0.35, action: 'attack' }),
+      base({ lean: 0.3, armFront: 0.3, elbowFront: 1.15, armBack: 1.3, elbowBack: 0.25, hipX: H * 0.06, legFront: 0.5, legBack: -0.5, action: 'attack' }),
+    ]);
+    // kick 3 - roundhouse. Arms stay tight in a guard: the extension is the leg.
+    push('attack3', [
+      base({ lean: -0.05, hipY: H * 0.53, armFront: 1.75, elbowFront: 1.15, armBack: 1.1, elbowBack: 1.25, legFront: 0.7, kneeFront: 1.2, legBack: -0.2, action: 'attack' }),
+      base({ lean: 0.12, hipY: H * 0.55, armFront: 1.55, elbowFront: 1.3, armBack: 0.9, elbowBack: 1.3, legFront: 1.55, kneeFront: 0.06, legBack: -0.12, action: 'attack' }),
+      base({ lean: 0.2, hipY: H * 0.56, armFront: 1.45, elbowFront: 1.35, armBack: 0.75, elbowBack: 1.35, legFront: 1.72, kneeFront: 0.02, legBack: -0.08, action: 'attack' }),
+      base({ lean: 0.1, hipY: H * 0.52, armFront: 1.7, elbowFront: 1.2, armBack: 1.0, elbowBack: 1.2, legFront: 0.9, kneeFront: 0.9, legBack: -0.25, action: 'attack' }),
+    ]);
+    // finisher - spinning backfist into a descending hammer blow
+    push('finisher', [
+      base({ lean: -0.2, armFront: 2.6, elbowFront: 1.1, armBack: 2.2, elbowBack: 0.9, hipY: H * 0.52, legFront: 0.3, legBack: -0.34, action: 'attack' }),
+      base({ lean: 0.1, armFront: 1.2, elbowFront: 1.4, armBack: 1.0, elbowBack: 1.2, hipY: H * 0.54, legFront: 0.45, legBack: -0.45, action: 'attack' }),
+      base({ lean: 0.45, armFront: 0.1, elbowFront: 0.05, armBack: 0.4, elbowBack: 0.4, hipX: H * 0.09, hipY: H * 0.47, legFront: 0.62, legBack: -0.6, kneeBack: 0.5, action: 'attack' }),
+      base({ lean: 0.4, armFront: 0.2, elbowFront: 0.12, armBack: 0.5, elbowBack: 0.5, hipX: H * 0.08, hipY: H * 0.48, legFront: 0.58, legBack: -0.56, action: 'attack' }),
+    ]);
+    // jump attack - flying side kick, the arcade signature
+    push('jumpattack', [
+      base({ hipY: H * 0.58, lean: 0.15, armFront: 1.4, elbowFront: 1.2, armBack: 0.8, elbowBack: 1.1, legFront: 0.8, kneeFront: 1.1, legBack: -0.3, action: 'air' }),
+      base({ hipY: H * 0.52, lean: 0.3, armFront: 1.2, elbowFront: 1.3, armBack: 0.6, elbowBack: 1.2, legFront: 1.35, kneeFront: 0.15, legBack: -0.2, action: 'air' }),
+      base({ hipY: H * 0.46, lean: 0.38, armFront: 1.0, elbowFront: 1.35, armBack: 0.5, elbowBack: 1.25, legFront: 1.55, kneeFront: 0.03, legBack: -0.1, action: 'air' }),
+    ]);
+    // special - spinning double kick
+    push('special', [
+      base({ hipY: H * 0.55, lean: 0, armFront: 2.4, elbowFront: 0.7, armBack: 2.2, elbowBack: 0.7, legFront: 1.5, kneeFront: 0.1, legBack: -0.9, action: 'attack' }),
+      base({ hipY: H * 0.58, lean: 0.1, armFront: 2.6, elbowFront: 0.6, armBack: 2.4, elbowBack: 0.6, legFront: 1.7, kneeFront: 0.02, legBack: -1.2, action: 'attack' }),
+      base({ hipY: H * 0.5, lean: 0.2, armFront: 2.0, elbowFront: 0.8, armBack: 1.8, elbowBack: 0.8, legFront: 0.9, kneeFront: 0.9, legBack: -0.5, action: 'attack' }),
+    ]);
+  }
+
+  if (!FIST) {
   // ---- attack1: horizontal slash ----
   push('attack1', [
     base({ lean: -0.12, armFront: 2.6, elbowFront: 0.5, wa: -2.3, legFront: 0.25, legBack: -0.3, action: 'attack' }),
@@ -267,7 +318,9 @@ export function buildFighterSheet(chars: Chars, opts: { scale?: number } = {}): 
     base({ lean: 0.34, armFront: 0.62, elbowFront: 0.05, wa: -0.16, hipX: H * 0.06, legFront: 0.55, legBack: -0.5, kneeBack: 0.4, action: 'attack' }),
     base({ lean: 0.3, armFront: 0.35, elbowFront: 0.2, wa: -0.4, hipX: H * 0.05, legFront: 0.5, legBack: -0.45, action: 'attack' }),
   ]);
+  }
 
+  if (!FIST) {
   // ---- attack2: overhead chop ----
   push('attack2', [
     base({ lean: -0.2, armFront: 3.0, elbowFront: 0.55, wa: -2.6, headY: -1, action: 'attack' }),
@@ -275,7 +328,9 @@ export function buildFighterSheet(chars: Chars, opts: { scale?: number } = {}): 
     base({ lean: 0.42, armFront: 0.95, elbowFront: 0.05, wa: -0.55, hipX: H * 0.04, legFront: 0.55, legBack: -0.55, kneeBack: 0.45, action: 'attack' }),
     base({ lean: 0.45, armFront: 0.7, elbowFront: 0.2, wa: -0.35, hipX: H * 0.04, legFront: 0.55, legBack: -0.5, action: 'attack' }),
   ]);
+  }
 
+  if (!FIST) {
   // ---- attack3: rising spinning cut ----
   push('attack3', [
     base({ lean: 0.2, armFront: -0.5, elbowFront: 0.4, wa: 1.4, legFront: 0.35, legBack: -0.35, action: 'attack' }),
@@ -283,7 +338,9 @@ export function buildFighterSheet(chars: Chars, opts: { scale?: number } = {}): 
     base({ lean: -0.3, armFront: 2.9, elbowFront: 0.35, wa: -2.35, hipY: H * 0.52, action: 'attack' }),
     base({ lean: -0.1, armFront: 2.4, elbowFront: 0.4, wa: -1.9, action: 'attack' }),
   ]);
+  }
 
+  if (!FIST) {
   // ---- finisher: big two-step smash ----
   push('finisher', [
     base({ lean: -0.3, armFront: 3.3, elbowFront: 0.5, wa: -2.9, headY: -1.5, action: 'attack' }),
@@ -291,13 +348,16 @@ export function buildFighterSheet(chars: Chars, opts: { scale?: number } = {}): 
     base({ lean: 0.55, armFront: 1.0, elbowFront: 0.02, wa: -0.5, hipX: H * 0.07, hipY: H * 0.47, legFront: 0.7, legBack: -0.62, kneeBack: 0.5, action: 'attack' }),
     base({ lean: 0.5, armFront: 0.8, elbowFront: 0.15, wa: -0.42, hipX: H * 0.06, hipY: H * 0.47, legFront: 0.65, legBack: -0.6, action: 'attack' }),
   ]);
+  }
 
+  if (!FIST) {
   // ---- jump attack: diving strike ----
   push('jumpattack', [
     base({ hipY: H * 0.56, lean: 0.4, armFront: 2.9, elbowFront: 0.4, wa: -2.5, legFront: 0.6, kneeFront: 0.8, legBack: -0.4, action: 'air' }),
     base({ hipY: H * 0.5, lean: 0.5, armFront: 2.0, elbowFront: 0.1, wa: -1.5, legFront: 0.8, kneeFront: 0.7, legBack: -0.3, action: 'air' }),
     base({ hipY: H * 0.46, lean: 0.55, armFront: 1.2, elbowFront: 0.05, wa: -0.85, legFront: 0.9, kneeFront: 0.6, legBack: -0.25, action: 'air' }),
   ]);
+  }
 
   // ---- dash attack: lunging thrust ----
   push('dashattack', [
