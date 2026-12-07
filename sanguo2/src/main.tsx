@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { effect } from '@preact/signals';
 import {
+  activeBattle,
   game,
   lastEvents,
   localeSignal,
@@ -9,6 +10,7 @@ import {
   showRoads,
   staticContent,
 } from '@client/store';
+import { setMusicTrack } from '@client/music';
 import { createPixiApp } from '@render/app';
 import { Camera } from '@render/camera';
 import { MapView } from '@render/map/MapView';
@@ -48,6 +50,9 @@ async function bootstrap(): Promise<void> {
   app.ticker.add((ticker) => mapView.updateFx(ticker.deltaMS));
 
   effect(() => mapView.setRoadsVisible(showRoads.value));
+
+  // 进战场切战斗曲，回到内政切回平曲 [推定]
+  effect(() => setMusicTrack(activeBattle.value ? 'battle' : 'peace'));
 
   effect(() => {
     void localeSignal.value;

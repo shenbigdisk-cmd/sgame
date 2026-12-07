@@ -31,3 +31,16 @@ describe('背景音乐', () => {
     }).not.toThrow();
   });
 });
+
+it('可在内政曲与战斗曲之间切换', async () => {
+  const { setMusicTrack, currentMusicTrack, toggleMusic } = await import('@client/music');
+  setMusicTrack('peace');
+  expect(currentMusicTrack()).toBe('peace');
+  setMusicTrack('battle');
+  expect(currentMusicTrack()).toBe('battle');
+  // 开启后再切换谱子不抛错
+  toggleMusic();
+  setMusicTrack('peace');
+  expect(currentMusicTrack()).toBe('peace');
+  toggleMusic();
+});
