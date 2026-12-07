@@ -112,3 +112,30 @@ it('AI 会在有学校的城里让低智武将读书', async () => {
   runAiTurn(s, ev);
   expect(s.generals[pupil.id]!.int).toBeGreaterThan(before);
 });
+
+it('弱小 AI 势力会向强邻求和结盟', async () => {
+  const { createInitialState, START_SCENARIO } = await import('@content/load');
+  const { runAiTurn } = await import('@core/ai/ai');
+  const { factionCities } = await import('@core/selectors');
+  const s = createInitialState(START_SCENARIO, 9091, 0 as never, 1);
+  for (const f of s.factions) f.isPlayer = false;
+  s.phase = 'orders';
+  // 造一个只剩 1 城的弱势力，旁边放一个强势力
+  const weak = s.factions.find((f) => f.alive && factionCities(s, f.id).length > 1)!;
+  const keep = factionCities(s, weak.id)[0]!;
+  for (const c of factionCities(s, weak.id)) {
+    if (c.id !== keep.id) c.ownerId = undefined;
+  }
+  const strong = s.factions.find((f) => f.alive && f.id !== weak.id)!;
+  for (const f of s.factions) f.commandBooksLeft = 5;
+  let allied = false;
+  for (let i = 0; i < 10 && !allied; i++) {
+    // 每次重新给命令书
+    for (const f of s.factions) f.commandBooksLeft = 5;
+    runAiTurn(s, []);
+    allied =
+      (s.factions[weak.id]!.alliances[strong.id]?.monthsLeft ?? 0) > 0 ||
+      Object.keys(s.factions[weak.id]!.alliances).length > 0;
+  }
+  expect(allied).toBe(true);
+});

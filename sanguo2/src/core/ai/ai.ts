@@ -2,7 +2,7 @@ import { RULES, clamp } from '../rules';
 import type { GameEvent } from '../events';
 import { getAdjacency } from '../graph';
 import { cityGenerals, factionCities, generalWar, governorOf } from '../selectors';
-import type { City, Faction, GameState, General } from '../types';
+import type { City, Faction, FactionId, GameState, General } from '../types';
 import { nextRandom } from '../rng';
 import { quickResolve } from '../battle/auto';
 import itemsRaw from '../../../content/base/items.json';
@@ -95,6 +95,10 @@ export function runAiFrom(s: GameState, ev: GameEvent[], startIndex: number): { 
         }
         const res = launchAiBattle(s, ev, order);
         if (res.battle) return { battle: true };
+        continue;
+      }
+      if (nextRandom(s) < 0.25 && runDiplomacy(s, faction)) {
+        faction.commandBooksLeft -= 1;
         continue;
       }
       const plan = bestPlan(s, faction);
@@ -228,6 +232,68 @@ function buildFacilities(s: GameState, faction: Faction): void {
       }
     }
   }
+}
+
+/**
+ * AI 外交 [推定]：原版 AI 也会结盟与离间。
+ * - 弱小势力（≤2 城）主动向接壤的强邻求和，双方各得 12 个月同盟；
+ * - 有余力时离间接壤敌城中忠诚最低的武将，削弱对手。
+ * 每势力每月最多一次，避免外交刷屏。
+ */
+function runDiplomacy(s: GameState, faction: Faction): boolean {
+  const mine = factionCities(s, faction.id);
+  const neighbors = new Map<FactionId, number>(); // factionId → 接壤城数
+  for (const city of mine) {
+    for (const e of getAdjacency()[city.id] ?? []) {
+      const n = s.cities[e.to];
+      if (!n || n.ownerId === undefined || n.ownerId === faction.id) continue;
+      if (!s.factions[n.ownerId]?.alive) continue;
+      neighbors.set(n.ownerId, (neighbors.get(n.ownerId) ?? 0) + 1);
+    }
+  }
+  if (neighbors.size === 0) return false;
+
+  // 结盟：自己弱小、对面强大，且还没有同盟
+  if (mine.length <= 2) {
+    const strong = [...neighbors.entries()]
+      .map(([fid, n]) => ({ fid, cities: factionCities(s, fid).length, n }))
+      .filter(
+        (x) =>
+          x.cities >= mine.length + 2 &&
+          (faction.alliances[x.fid]?.monthsLeft ?? 0) <= 0 &&
+          (s.factions[x.fid]!.alliances[faction.id]?.monthsLeft ?? 0) <= 0,
+      )
+      .sort((a, b) => b.cities - a.cities)[0];
+    if (strong && nextRandom(s) < 0.5) {
+      faction.alliances[strong.fid] = { monthsLeft: 12 };
+      s.factions[strong.fid]!.alliances[faction.id] = { monthsLeft: 12 };
+      return true;
+    }
+  }
+
+  // 离间：挑接壤敌城中忠诚 < 70 的武将
+  if (faction.commandBooksLeft > 1) {
+    for (const city of mine) {
+      if (nextRandom(s) > 0.35) continue;
+      for (const e of getAdjacency()[city.id] ?? []) {
+        const n = s.cities[e.to];
+        if (!n || n.ownerId === undefined || n.ownerId === faction.id) continue;
+        const target = cityGenerals(s, n.id)
+          .filter((g) => g.factionId === n.ownerId && g.loyalty < RULES.alienateLoyaltyLimit)
+          .sort((a, b) => a.loyalty - b.loyalty)[0];
+        if (!target) continue;
+        const actor = cityGenerals(s, city.id)
+          .filter((g) => g.factionId === faction.id && g.int >= 60)
+          .sort((a, b) => b.int - a.int)[0];
+        if (!actor) continue;
+        const odds = clamp(0.3 + (actor.int - 60) / 100, 0.15, 0.75);
+        if (nextRandom(s) >= odds) continue;
+        target.loyalty = clamp(target.loyalty - 8 - Math.floor(nextRandom(s) * 8), 0, 100);
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /** AI 的出征规划 */
