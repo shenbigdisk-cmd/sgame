@@ -290,8 +290,13 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
   用户一眼能看出浏览器里是不是旧版本。
 - `save.ts` 新增 `isPlausibleState()`：缺 `cities / factions / generals / date` 的存档直接判「存档结构损坏」，
   避免坏档读进来后中途崩成白屏。
+- `index.html` 追加**不依赖任何打包产物**的内联兜底：黑底 + 金框卡片（`#boot-fallback`），
+  捕获阶段监听 `script`/`link` 加载失败、`error`、`unhandledrejection`（同一套噪声白名单），
+  6 秒看门狗检查 `#app.childElementCount === 0`；卡片带「清缓存并重载（注销 SW + 清 Cache Storage）」
+  与「仅重载」两个按钮。看门狗是**软提示**：每秒复查一次，应用真画出内容后自动收起并解除锁定，
+  只有资源加载失败/启动异常才把卡片钉死，避免误报挡住正常画面。
 - 测试：`tests/unit/bootError.test.ts`（噪声过滤、提示分流、错误卡渲染与转义）3 条 +
-  `save.test.ts` 坏档自检 1 条 → 共 **219/219**。
+  `save.test.ts` 坏档自检 1 条 → 共 **219/219**；`dist/index.html` 内联脚本经 `new Function()` 语法校验通过。
 
 ## 六、测试
 

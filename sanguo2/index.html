@@ -2,12 +2,188 @@
 <html lang="zh-Hans">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <meta name="theme-color" content="#1b1410" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <meta name="theme-color" content="#05070a" />
     <title>三国策略</title>
+    <!--
+      内联兜底：不依赖任何 CSS/JS 打包产物。
+      万一模块脚本加载失败或停在旧缓存，至少是黑底 + 可读提示，而不是白屏。
+    -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #05070a;
+        color: #f6efdc;
+        font-family: 'Courier New', 'Noto Sans SC', monospace;
+      }
+      #boot-fallback {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #05070a;
+      }
+      #boot-fallback .box {
+        max-width: 560px;
+        width: 100%;
+        padding: 18px 20px;
+        background: #000;
+        box-shadow:
+          inset 0 0 0 2px #e8c15c,
+          inset 0 0 0 6px #000,
+          inset 0 0 0 8px #8a6f2a;
+      }
+      #boot-fallback h1 {
+        margin: 0 0 8px;
+        font-size: 16px;
+        color: #e8c15c;
+      }
+      #boot-fallback p {
+        margin: 0 0 10px;
+        font-size: 13px;
+        line-height: 1.7;
+        color: #c9d3e0;
+      }
+      #boot-fallback code {
+        color: #8fa0b8;
+        word-break: break-word;
+      }
+      #boot-fallback button {
+        cursor: pointer;
+        font: inherit;
+        font-weight: bold;
+        padding: 6px 14px;
+        margin-right: 8px;
+        background: #1b1405;
+        color: #e8c15c;
+        border: 2px solid #e8c15c;
+      }
+    </style>
   </head>
   <body>
     <div id="app"></div>
+
+    <div id="boot-fallback">
+      <div class="box">
+        <h1>画面没能启动</h1>
+        <p>
+          多半是浏览器里缓存了旧版本的文件（生成了新的分包但 index.html 还是旧的）。
+          点下面的按钮会清掉离线缓存并强制刷新。
+        </p>
+        <p id="boot-detail" style="color: #8fa0b8; font-size: 12px"></p>
+        <button id="boot-clear">清缓存并重载</button>
+        <button id="boot-reload">仅重载</button>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var shown = false;
+        var sticky = false;
+        function box() {
+          return document.getElementById('boot-fallback');
+        }
+        // 与 src/client/bootError.ts 的 isFatalBootMessage 保持同一套白名单
+        function fatal(msg) {
+          var m = String(msg || '');
+          if (!m) return false;
+          if (m.indexOf('ResizeObserver loop') >= 0) return false;
+          if (m === 'Script error.') return false;
+          if (m.indexOf('vite:') >= 0 || m.indexOf('HMR') >= 0) return false;
+          if (m.indexOf('is not yet implemented') >= 0) return false;
+          return true;
+        }
+        function show(detail, hard) {
+          if (shown && !hard) return;
+          shown = true;
+          if (hard) sticky = true;
+          var b = box();
+          if (!b) return;
+          b.style.display = 'flex';
+          var d = document.getElementById('boot-detail');
+          if (d && detail) d.textContent = String(detail).slice(0, 300);
+        }
+        // 应用真的画出来了就收起兜底卡（避免看门狗误报挡住正常画面）
+        function hideIfAlive() {
+          if (sticky) return;
+          var app = document.getElementById('app');
+          if (app && app.childElementCount > 0) {
+            var b = box();
+            if (b) b.style.display = 'none';
+            shown = false;
+          }
+        }
+        // 1) 模块脚本加载失败 / 解析失败
+        window.addEventListener(
+          'error',
+          function (e) {
+            var t = e.target;
+            if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) {
+              show('资源加载失败：' + (t.src || t.href || ''), true);
+            } else if (fatal(e.message)) {
+              show(e.message, true);
+            }
+          },
+          true,
+        );
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e.reason;
+          var msg = (r && (r.message || r)) || '启动异常';
+          if (fatal(msg)) show(msg, true);
+        });
+        // 2) 看门狗：6 秒后 #app 仍然空着，就认为没起来（软提示，画出来后自动收起）
+        setTimeout(function () {
+          var app = document.getElementById('app');
+          if (!app || app.childElementCount === 0)
+            show('主程序在 6 秒内没有渲染出任何内容。', false);
+          else hideIfAlive();
+        }, 6000);
+        setInterval(hideIfAlive, 1000);
+        // 3) 清缓存
+        document.getElementById('boot-reload').onclick = function () {
+          location.reload();
+        };
+        document.getElementById('boot-clear').onclick = function () {
+          var done = function () {
+            location.reload();
+          };
+          try {
+            if ('serviceWorker' in navigator) {
+              navigator.serviceWorker.getRegistrations().then(function (rs) {
+                Promise.all(
+                  rs.map(function (r) {
+                    return r.unregister();
+                  }),
+                ).then(function () {
+                  if (typeof caches === 'undefined') return done();
+                  caches.keys().then(function (ks) {
+                    Promise.all(
+                      ks.map(function (k) {
+                        return caches.delete(k);
+                      }),
+                    ).then(done, done);
+                  }, done);
+                }, done);
+                return;
+              }, done);
+              return;
+            }
+          } catch (err) {
+            /* 忽略 */
+          }
+          done();
+        };
+      })();
+    </script>
+
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
