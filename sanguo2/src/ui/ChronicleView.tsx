@@ -1,7 +1,31 @@
+import { signal } from '@preact/signals';
 import { localName } from '@content/i18n';
 import { chronicle, game, showChronicle, staticContent } from '@client/store';
 import type { GameEvent } from '@core/events';
 import { zh } from './format';
+
+type ChronFilter = 'all' | 'war' | 'domestic' | 'diplo';
+/** 战报分类过滤 */
+export const chronicleFilter = signal<ChronFilter>('all');
+
+const WAR = new Set([
+  'march',
+  'battleStarted',
+  'battleResolved',
+  'cityCaptured',
+  'cityLost',
+  'duel',
+  'factionEliminated',
+]);
+const DIPLO = new Set(['alliance', 'allianceEnded', 'defect', 'died']);
+const DOMESTIC = new Set(['taskDone', 'economy', 'disaster', 'search', 'recruit', 'appeared']);
+
+function matchFilter(ev: GameEvent, f: ChronFilter): boolean {
+  if (f === 'all') return true;
+  if (f === 'war') return WAR.has(ev.type);
+  if (f === 'diplo') return DIPLO.has(ev.type);
+  return DOMESTIC.has(ev.type);
+}
 
 export function ChronicleView() {
   const isZh = zh();
@@ -67,17 +91,36 @@ export function ChronicleView() {
             ×
           </button>
         </header>
-        {chronicle.value.length === 0 ? (
-          <p class="muted">{isZh ? '尚无记录。' : 'Nothing yet.'}</p>
-        ) : (
-          <ul class="chronicle">
-            {chronicle.value.map((ev, i) => (
-              <li key={i}>
-                <span>{line(ev)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <div class="chips" data-testid="chron-filters">
+          {(
+            [
+              ['all', isZh ? '全部' : 'All'],
+              ['war', isZh ? '战事' : 'War'],
+              ['domestic', isZh ? '内政' : 'Domestic'],
+              ['diplo', isZh ? '人事外交' : 'Diplomacy'],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              class={`chip ${chronicleFilter.value === k ? 'on' : ''}`}
+              onClick={() => (chronicleFilter.value = k)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {(() => {
+          const rows = chronicle.value.filter((ev) => matchFilter(ev, chronicleFilter.value));
+          if (rows.length === 0) return <p class="muted">{isZh ? '尚无记录。' : 'Nothing yet.'}</p>;
+          return (
+            <ul class="chronicle">
+              {rows.map((ev, i) => (
+                <li key={i}>
+                  <span>{line(ev)}</span>
+                </li>
+              ))}
+            </ul>
+          );
+        })()}
         <p class="muted">
           {s.date.year}年{s.date.month}月 · 第{s.turnSerial}回合
         </p>

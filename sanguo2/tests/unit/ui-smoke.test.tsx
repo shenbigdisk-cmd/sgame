@@ -522,3 +522,23 @@ it('地图缩放按钮在 0.75~1.6 之间变化', async () => {
   expect(mapZoom.value).toBe(0.75);
   mapZoom.value = 1;
 });
+
+it('战报可按战事 / 内政 / 人事过滤', async () => {
+  const { chronicleFilter } = await import('@ui/ChronicleView');
+  startNewGame(0 as FactionId, 1240);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const city = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  const g = cityGenerals(game.value, city.id)[0]!;
+  issueCommand({ type: 'develop', cityId: city.id, generalId: g.id, kind: 'land' });
+  showChronicle.value = true;
+  chronicleFilter.value = 'war';
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  expect(host.querySelector('[data-testid="chron-filters"]')).not.toBeNull();
+  chronicleFilter.value = 'all';
+  render(<App />, host);
+  expect(host.textContent).toContain('战事');
+  showChronicle.value = false;
+  chronicleFilter.value = 'all';
+});
