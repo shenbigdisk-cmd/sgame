@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { createInitialState, START_SCENARIO } from '@content/load';
 import { startMonth } from '@core/turn/pipeline';
 import {
+  FIELD_SIZE,
   attackUnit,
   bookBonus,
   canMoveTo,
   createBattle,
   encircleSpot,
   horseBonus,
+  isoBounds,
+  isoOffset,
   tacticPointsOf,
   endDay,
   moveUnit,
@@ -354,5 +357,49 @@ describe('包围落点', () => {
     const spot = encircleSpot(b, u, s);
     expect(spot).toBeDefined();
     expect(hexDist({ q: spot!.q, r: spot!.r }, foe)).toBe(1);
+  });
+});
+
+describe('等距（斜视）战场投影', () => {
+  it('isoOffset 行列各偏移半格，原点在左上角', () => {
+    expect(isoOffset(0, 0)).toEqual({ x: 0, y: 0 });
+    const right = isoOffset(1, 0);
+    const down = isoOffset(0, 1);
+    expect(right.x).toBeGreaterThan(0);
+    expect(down.x).toBeLessThan(0); // 行方向往左下
+    expect(right.y).toBe(down.y); // 两个方向的下沉量相同
+    expect(isoOffset(2, 2).y).toBeCloseTo(isoOffset(1, 1).y * 2);
+  });
+
+  it('所有格子坐标唯一，画布能装下整个战场', () => {
+    const seen = new Set<string>();
+    for (let q = 0; q < FIELD_SIZE.w; q++)
+      for (let r = 0; r < FIELD_SIZE.h; r++) {
+        const o = isoOffset(q, r, 40, 0.5);
+        seen.add(`${o.x},${o.y}`);
+      }
+    expect(seen.size).toBe(FIELD_SIZE.w * FIELD_SIZE.h);
+    const b = isoBounds(FIELD_SIZE.w, FIELD_SIZE.h, 40, 0.5);
+    let minX = 0;
+    let maxX = 0;
+    let maxY = 0;
+    for (let q = 0; q < FIELD_SIZE.w; q++)
+      for (let r = 0; r < FIELD_SIZE.h; r++) {
+        const o = isoOffset(q, r, 40, 0.5);
+        minX = Math.min(minX, o.x);
+        maxX = Math.max(maxX, o.x);
+        maxY = Math.max(maxY, o.y);
+      }
+    expect(b.w).toBeGreaterThan(maxX - minX);
+    expect(b.h).toBeGreaterThan(maxY);
+  });
+
+  it('相邻格在屏幕上仍相邻（不会互相重叠）', () => {
+    const a = isoOffset(3, 3);
+    const b = isoOffset(3, 4);
+    const dx = Math.abs(a.x - b.x);
+    const dy = Math.abs(a.y - b.y);
+    expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(44 * 0.7);
+    expect(Math.hypot(dx, dy)).toBeLessThan(44 * 1.5);
   });
 });

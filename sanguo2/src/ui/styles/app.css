@@ -1030,3 +1030,36 @@ input[type='range'] {
 .cell .u-name {
   line-height: 1;
 }
+
+/* 战场等距（斜视）布局：格子绝对定位，容器按 isoBounds 撑开 */
+.battle-grid.iso {
+  display: block;
+  position: relative;
+  flex: 0 0 auto;
+  margin: 0 auto;
+  transform: scale(0.92);
+  transform-origin: top center;
+}
+.cell.iso {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+}
+.cell.iso::before {
+  /* 斜视地面：底边压出一条暗线，做出「俯视斜角」的错觉 */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+.cell.iso.sel::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border: 2px solid #ffe9a3;
+  pointer-events: none;
+}

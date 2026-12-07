@@ -1,9 +1,12 @@
 import {
+  FIELD_SIZE,
   FORMATION_INFO,
   STRATAGEM_GROUP_LABEL,
   STRATAGEMS,
   TACTICS,
   groupStratagems,
+  isoBounds,
+  isoOffset,
   usableStratagems,
 } from '@core/battle/field';
 import { generalWar } from '@core/selectors';
@@ -129,8 +132,9 @@ export function BattleView() {
 
       <div class="battle-grid-wrap">
         <div
-          class="battle-grid"
-          style={`grid-template-columns:repeat(${b.terrain[0]?.length ?? 13},1fr)`}
+          class="battle-grid iso"
+          data-testid="battle-grid"
+          style={`width:${isoBounds(FIELD_SIZE.w, FIELD_SIZE.h).w}px;height:${isoBounds(FIELD_SIZE.w, FIELD_SIZE.h).h}px`}
         >
           {b.terrain.map((row, r) =>
             row.map((t, q) => {
@@ -140,7 +144,13 @@ export function BattleView() {
               const gen = unit ? s.generals[unit.generalId] : undefined;
               return (
                 <div
-                  class={`cell t-${t} ${isSel ? 'sel' : ''} ${isFoe ? 'foe' : ''} ${unit && !isFoe ? 'mine' : ''}`}
+                  class={`cell iso t-${t} ${isSel ? 'sel' : ''} ${isFoe ? 'foe' : ''} ${unit && !isFoe ? 'mine' : ''}`}
+                  data-q={q}
+                  data-r={r}
+                  style={(() => {
+                    const o = isoOffset(q, r);
+                    return `left:${o.x}px;top:${o.y}px`;
+                  })()}
                   onClick={() => {
                     // 点谁打谁：距离与「本日已行动」由 store 里的 battleClickHex 校验
                     if (unit && unit.side === side) selectedBattleUnitId.value = unit.id;

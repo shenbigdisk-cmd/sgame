@@ -204,6 +204,15 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - 顶栏数值、城池数值、兵力、单位卡统一 `font-variant-numeric: tabular-nums` 与 1px 字距，
   数字滚动时不再抖宽。
 
+### 战场斜视（FC 化第九批）
+
+- 战场从正视方格改成**等距（斜视）投影**：新增纯函数 `isoOffset(q, r, cell, lift)` 与 `isoBounds(w, h)`，
+  格子按 `left/top` 绝对定位（列往右上、行往左下各偏移半格），容器尺寸由 `isoBounds` 撑开，
+  整块再做 `scale(0.92)` 收进视野。
+- 每格底边加一条 22% 黑压线（`.cell.iso::before`）做出俯视斜角的厚度感；选中格叠金色内框。
+- 新增 3 条纯函数测试（原点/方向/间距、坐标唯一且画布装得下、相邻格屏幕距离合理）
+  与 1 条 UI 测试（`.battle-grid.iso` 存在、格子数 = 行×列、定位互不重复）。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |

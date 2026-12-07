@@ -23,6 +23,22 @@ const ITEMS = itemsRaw as ItemDef[];
 const W = RULES.fieldWidth;
 const H = RULES.fieldHeight;
 
+/** 战场格数与斜视布局参数（供 UI 计算等距投影）*/
+export const FIELD_SIZE = { w: W, h: H } as const;
+
+/**
+ * 等距（斜视）投影 [推定]：原版战场是俯视斜角，行列各偏移半格。
+ * 返回相对网格左上角的像素偏移，UI 直接当作 absolute 定位用。
+ */
+export function isoOffset(q: number, r: number, cell = 44, lift = 0.5): { x: number; y: number } {
+  return { x: (q - r) * (cell / 2), y: (q + r) * (cell * lift) };
+}
+
+/** 斜视战场的整体画布尺寸（用于容器撑开）*/
+export function isoBounds(w = W, h = H, cell = 44, lift = 0.5): { w: number; h: number } {
+  return { w: (w + h) * (cell / 2) + cell, h: (w + h) * (cell * lift) + cell };
+}
+
 /* ------------------------------------------------------------------ 地形 */
 
 /** 战场地形由城池的地理决定；静态内容在创建战斗前注入 */

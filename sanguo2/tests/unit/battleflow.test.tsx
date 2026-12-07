@@ -341,3 +341,22 @@ it('单挑界面有结果窗与带编号的指令窗', async () => {
   closeDuel();
   if (activeBattle.value) battleAutoResolve();
 });
+
+it('战场采用等距（斜视）布局：格子绝对定位且不重叠', async () => {
+  beginSiege(4312);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { BattleView } = await import('@ui/BattleView');
+  render(<BattleView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+  const grid = host.querySelector('[data-testid="battle-grid"]')!;
+  expect(grid.classList.contains('iso')).toBe(true);
+  const cells = [...grid.querySelectorAll('.cell.iso')];
+  const b = activeBattle.value!;
+  expect(cells.length).toBe(b.terrain.length * b.terrain[0]!.length);
+  const pos = cells.map((c) => `${(c as HTMLElement).style.left},${(c as HTMLElement).style.top}`);
+  expect(new Set(pos).size).toBe(cells.length);
+  expect((grid as HTMLElement).style.width).toContain('px');
+  if (activeBattle.value) battleAutoResolve();
+});
