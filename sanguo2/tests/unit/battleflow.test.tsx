@@ -553,6 +553,39 @@ it('顶栏兵力对比条按双方兵力比例铺开', async () => {
   if (activeBattle.value) battleAutoResolve();
 });
 
+it('每个部队格底部有体力条，残血变红', async () => {
+  const store = await import('@client/store');
+  beginSiege(4319);
+  const b0 = store.activeBattle.value!;
+  const side = store.playerBattleSide.value;
+  const mine = b0.units.find((u) => u.side === side && u.troops > 0)!;
+  // 造一个残血部队
+  store.activeBattle.value = {
+    ...b0,
+    units: b0.units.map((u) => (u.id === mine.id ? { ...u, hp: 20 } : u)),
+  };
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { BattleView } = await import('@ui/BattleView');
+  render(<BattleView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+
+  const bars = [...host.querySelectorAll('.u-hp')];
+  const b = store.activeBattle.value!;
+  expect(bars.length).toBe(b.units.filter((u) => u.troops > 0).length);
+  const low = bars.filter((n) => n.classList.contains('low'));
+  expect(low.length).toBe(b.units.filter((u) => u.troops > 0 && u.hp <= 30).length);
+  expect(low.length).toBeGreaterThan(0);
+  // 宽度取体力百分比
+  const first = [...bars].find((n) => !n.classList.contains('low'))!;
+  const w = /width:\s*(\d+)%/.exec(
+    first.firstChild ? ((first.firstChild as HTMLElement).getAttribute('style') ?? '') : '',
+  );
+  expect(w).not.toBeNull();
+  if (activeBattle.value) battleAutoResolve();
+});
+
 it('攻城战在棋盘上方显示城郭立绘', async () => {
   beginSiege(4313);
   const host = document.createElement('div');

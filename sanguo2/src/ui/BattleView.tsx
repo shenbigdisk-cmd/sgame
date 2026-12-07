@@ -210,6 +210,9 @@ export function BattleView() {
                   )}
                   {unit && (
                     <>
+                      <span class={`u-hp ${unit.hp <= 30 ? 'low' : ''}`} title={`体力 ${unit.hp}`}>
+                        <span style={`width:${Math.max(0, Math.min(100, unit.hp))}%`} />
+                      </span>
                       <img
                         class="u-sprite"
                         src={getUnitSpriteUrl(

@@ -1186,3 +1186,34 @@ body,
   background: linear-gradient(#ff9a9a, #7a2020);
   height: 100%;
 }
+
+/* 部队体力条（第二十四批）：棋子底部一条细血条，低血变红闪烁 */
+.cell .u-hp {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 1px;
+  height: 3px;
+  background: #1a1f26;
+  box-shadow: inset 0 0 0 1px #000;
+  pointer-events: none;
+  z-index: 2;
+}
+.cell .u-hp > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #9ff0b0, #3f8a52);
+}
+.cell .u-hp.low > span {
+  background: linear-gradient(90deg, #ffb08a, #a83232);
+  animation: fc-hp-blink 900ms steps(2, end) infinite;
+}
+@keyframes fc-hp-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
