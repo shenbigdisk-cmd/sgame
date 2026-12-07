@@ -256,3 +256,20 @@ it('玩家守城时撤退＝弃城，攻方接管', async () => {
   expect(store.activeBattle.value).toBeNull();
   expect(store.game.value.phase).toBe('orders');
 });
+
+it('换阵会重新排布本方部队位置', async () => {
+  const store = await import('@client/store');
+  beginSiege();
+  const side = store.playerBattleSide.value;
+  const before = store.activeBattle
+    .value!.units.filter((u) => u.side === side)
+    .map((u) => `${u.q},${u.r}`)
+    .sort();
+  store.battleSetFormation('arrow');
+  const after = store.activeBattle
+    .value!.units.filter((u) => u.side === side)
+    .map((u) => `${u.q},${u.r}`)
+    .sort();
+  expect(after.length).toBe(before.length);
+  expect(after.join('|')).not.toBe(before.join('|'));
+});
