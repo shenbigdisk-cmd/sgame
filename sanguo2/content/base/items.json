@@ -1,0 +1,517 @@
+[
+  {
+    "id": 0,
+    "key": "duanjian",
+    "name": {
+      "zh": "短剑",
+      "en": "Short Sword"
+    },
+    "kind": "weapon",
+    "class": "sword",
+    "atk": 3,
+    "weight": 4,
+    "price": 50
+  },
+  {
+    "id": 1,
+    "key": "feijian",
+    "name": {
+      "zh": "飞剑",
+      "en": "Flying Sword"
+    },
+    "kind": "weapon",
+    "class": "sword",
+    "atk": 4,
+    "weight": 3,
+    "price": 70
+  },
+  {
+    "id": 2,
+    "key": "changjian",
+    "name": {
+      "zh": "长剑",
+      "en": "Long Sword"
+    },
+    "kind": "weapon",
+    "class": "sword",
+    "atk": 7,
+    "weight": 5,
+    "price": 120
+  },
+  {
+    "id": 3,
+    "key": "pozhangjian",
+    "name": {
+      "zh": "破斩剑",
+      "en": "Cleaving Sword"
+    },
+    "kind": "weapon",
+    "class": "sword",
+    "atk": 9,
+    "weight": 8,
+    "price": 180
+  },
+  {
+    "id": 4,
+    "key": "dajian",
+    "name": {
+      "zh": "大剑",
+      "en": "Great Sword"
+    },
+    "kind": "weapon",
+    "class": "sword",
+    "atk": 13,
+    "weight": 9,
+    "price": 250
+  },
+  {
+    "id": 5,
+    "key": "qinggang",
+    "name": {
+      "zh": "青釭剑",
+      "en": "Qinggang Sword"
+    },
+    "kind": "weapon",
+    "class": "sword",
+    "atk": 15,
+    "weight": 6,
+    "price": 999
+  },
+  {
+    "id": 6,
+    "key": "yitian",
+    "name": {
+      "zh": "倚天剑",
+      "en": "Yitian Sword"
+    },
+    "kind": "weapon",
+    "class": "sword",
+    "atk": 16,
+    "weight": 7,
+    "price": 999
+  },
+  {
+    "id": 7,
+    "key": "qixing",
+    "name": {
+      "zh": "七星宝剑",
+      "en": "Seven Star Sword"
+    },
+    "kind": "weapon",
+    "class": "sword",
+    "atk": 17,
+    "weight": 4,
+    "price": 999
+  },
+  {
+    "id": 8,
+    "key": "xiedao",
+    "name": {
+      "zh": "薤刀",
+      "en": "Garlic Blade"
+    },
+    "kind": "weapon",
+    "class": "blade",
+    "atk": 4,
+    "weight": 4,
+    "price": 60
+  },
+  {
+    "id": 9,
+    "key": "meijiandao",
+    "name": {
+      "zh": "眉尖刀",
+      "en": "Brow-tip Blade"
+    },
+    "kind": "weapon",
+    "class": "blade",
+    "atk": 5,
+    "weight": 6,
+    "price": 100
+  },
+  {
+    "id": 10,
+    "key": "sanjian",
+    "name": {
+      "zh": "三尖刀",
+      "en": "Three-tip Blade"
+    },
+    "kind": "weapon",
+    "class": "blade",
+    "atk": 8,
+    "weight": 7,
+    "price": 150
+  },
+  {
+    "id": 11,
+    "key": "goulian",
+    "name": {
+      "zh": "钩镰刀",
+      "en": "Hook Sickle"
+    },
+    "kind": "weapon",
+    "class": "blade",
+    "atk": 10,
+    "weight": 8,
+    "price": 200
+  },
+  {
+    "id": 12,
+    "key": "yanyue",
+    "name": {
+      "zh": "偃月刀",
+      "en": "Crescent Blade"
+    },
+    "kind": "weapon",
+    "class": "blade",
+    "atk": 12,
+    "weight": 7,
+    "price": 240
+  },
+  {
+    "id": 13,
+    "key": "fengzui",
+    "name": {
+      "zh": "凤嘴刀",
+      "en": "Phoenix Beak"
+    },
+    "kind": "weapon",
+    "class": "blade",
+    "atk": 11,
+    "weight": 6,
+    "price": 260
+  },
+  {
+    "id": 14,
+    "key": "longya",
+    "name": {
+      "zh": "龙牙刀",
+      "en": "Dragon Fang"
+    },
+    "kind": "weapon",
+    "class": "blade",
+    "atk": 17,
+    "weight": 8,
+    "price": 999
+  },
+  {
+    "id": 15,
+    "key": "guanwang",
+    "name": {
+      "zh": "关王刀",
+      "en": "Guanwang Blade"
+    },
+    "kind": "weapon",
+    "class": "blade",
+    "atk": 19,
+    "weight": 10,
+    "price": 400
+  },
+  {
+    "id": 16,
+    "key": "mao",
+    "name": {
+      "zh": "矛",
+      "en": "Spear"
+    },
+    "kind": "weapon",
+    "class": "spear",
+    "atk": 5,
+    "weight": 4,
+    "price": 60
+  },
+  {
+    "id": 17,
+    "key": "shuangji",
+    "name": {
+      "zh": "双戟",
+      "en": "Twin Halberds"
+    },
+    "kind": "weapon",
+    "class": "spear",
+    "atk": 6,
+    "weight": 5,
+    "price": 100
+  },
+  {
+    "id": 18,
+    "key": "dangou",
+    "name": {
+      "zh": "单钩枪",
+      "en": "Single Hook"
+    },
+    "kind": "weapon",
+    "class": "spear",
+    "atk": 7,
+    "weight": 6,
+    "price": 120
+  },
+  {
+    "id": 19,
+    "key": "zhanfu",
+    "name": {
+      "zh": "战斧",
+      "en": "Battle Axe"
+    },
+    "kind": "weapon",
+    "class": "spear",
+    "atk": 10,
+    "weight": 8,
+    "price": 200
+  },
+  {
+    "id": 20,
+    "key": "shuanggou",
+    "name": {
+      "zh": "双钩枪",
+      "en": "Twin Hooks"
+    },
+    "kind": "weapon",
+    "class": "spear",
+    "atk": 11,
+    "weight": 7,
+    "price": 250
+  },
+  {
+    "id": 21,
+    "key": "fangtian",
+    "name": {
+      "zh": "方天画戟",
+      "en": "Sky Piercer"
+    },
+    "kind": "weapon",
+    "class": "spear",
+    "atk": 16,
+    "weight": 8,
+    "price": 300
+  },
+  {
+    "id": 22,
+    "key": "langya",
+    "name": {
+      "zh": "狼牙枪",
+      "en": "Wolf Fang Spear"
+    },
+    "kind": "weapon",
+    "class": "spear",
+    "atk": 18,
+    "weight": 6,
+    "price": 350
+  },
+  {
+    "id": 23,
+    "key": "shemao",
+    "name": {
+      "zh": "蛇矛",
+      "en": "Serpent Spear"
+    },
+    "kind": "weapon",
+    "class": "spear",
+    "atk": 20,
+    "weight": 10,
+    "price": 400
+  },
+  {
+    "id": 24,
+    "key": "lunjin",
+    "name": {
+      "zh": "纶巾",
+      "en": "Silk Headwrap"
+    },
+    "kind": "armor",
+    "class": "none",
+    "def": 2,
+    "weight": 1,
+    "price": 50,
+    "armorClass": "light"
+  },
+  {
+    "id": 25,
+    "key": "longshou",
+    "name": {
+      "zh": "护手",
+      "en": "Bracers"
+    },
+    "kind": "armor",
+    "class": "none",
+    "def": 3,
+    "weight": 2,
+    "price": 80,
+    "armorClass": "light"
+  },
+  {
+    "id": 26,
+    "key": "dou",
+    "name": {
+      "zh": "兜",
+      "en": "Helmet"
+    },
+    "kind": "armor",
+    "class": "none",
+    "def": 5,
+    "weight": 4,
+    "price": 100,
+    "armorClass": "light"
+  },
+  {
+    "id": 27,
+    "key": "yingpi",
+    "name": {
+      "zh": "硬皮",
+      "en": "Hard Leather"
+    },
+    "kind": "armor",
+    "class": "none",
+    "def": 7,
+    "weight": 6,
+    "price": 150,
+    "armorClass": "heavy"
+  },
+  {
+    "id": 28,
+    "key": "hechang",
+    "name": {
+      "zh": "鹤氅",
+      "en": "Crane Cloak"
+    },
+    "kind": "armor",
+    "class": "none",
+    "def": 8,
+    "weight": 5,
+    "price": 200,
+    "armorClass": "light"
+  },
+  {
+    "id": 29,
+    "key": "jiazou",
+    "name": {
+      "zh": "甲胄",
+      "en": "Armor"
+    },
+    "kind": "armor",
+    "class": "none",
+    "def": 10,
+    "weight": 10,
+    "price": 250,
+    "armorClass": "heavy"
+  },
+  {
+    "id": 30,
+    "key": "shengzhe",
+    "name": {
+      "zh": "圣者之衣",
+      "en": "Sage's Robe"
+    },
+    "kind": "armor",
+    "class": "none",
+    "def": 11,
+    "weight": 3,
+    "price": 350,
+    "armorClass": "light"
+  },
+  {
+    "id": 31,
+    "key": "longlin",
+    "name": {
+      "zh": "龙鳞之铠",
+      "en": "Dragon Scale"
+    },
+    "kind": "armor",
+    "class": "none",
+    "def": 12,
+    "weight": 7,
+    "price": 999,
+    "armorClass": "heavy"
+  },
+  {
+    "id": 32,
+    "key": "chitu",
+    "name": {
+      "zh": "赤兔",
+      "en": "Red Hare"
+    },
+    "kind": "horse",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "move": 1
+  },
+  {
+    "id": 33,
+    "key": "dilu",
+    "name": {
+      "zh": "的卢",
+      "en": "Dilu"
+    },
+    "kind": "horse",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "move": 1
+  },
+  {
+    "id": 34,
+    "key": "jueying",
+    "name": {
+      "zh": "绝影",
+      "en": "Jueying"
+    },
+    "kind": "horse",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "move": 1
+  },
+  {
+    "id": 35,
+    "key": "zhuahuang",
+    "name": {
+      "zh": "爪黄飞电",
+      "en": "Clawed Yellow"
+    },
+    "kind": "horse",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "move": 1
+  },
+  {
+    "id": 36,
+    "key": "sunzi",
+    "name": {
+      "zh": "孙子兵法",
+      "en": "Art of War"
+    },
+    "kind": "book",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "tactics": 3
+  },
+  {
+    "id": 37,
+    "key": "mengde",
+    "name": {
+      "zh": "孟德新书",
+      "en": "Mengde Manual"
+    },
+    "kind": "book",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "tactics": 2
+  },
+  {
+    "id": 38,
+    "key": "taiping",
+    "name": {
+      "zh": "太平要术",
+      "en": "Way of Peace"
+    },
+    "kind": "book",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "tactics": 2
+  }
+]

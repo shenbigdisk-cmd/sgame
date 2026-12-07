@@ -1,0 +1,1254 @@
+/*
+ * FC（红白机）界面皮肤：黑底 + 金线双框窗口 + 点阵字。
+ * 只改变现，不动任何布局类名；app.css 的结构类全部保留。
+ */
+
+:root {
+  --fc-ink: #000000;
+  --fc-void: #05070a;
+  --fc-navy: #101a2c;
+  --fc-navy-2: #16233a;
+  --fc-line: #3a4a63;
+  --fc-gold: #e8c15c;
+  --fc-gold-dim: #8a6f2a;
+  --fc-cream: #f6efdc;
+  --fc-green: #3f8f4e;
+  --fc-red: #b8323a;
+  --fc-cyan: #7fd1ff;
+}
+
+html,
+body,
+#app {
+  background: var(--fc-void);
+  color: var(--fc-cream);
+  font-family: 'Zpix', 'Fusion Pixel', 'Courier New', 'Noto Sans SC', 'Microsoft YaHei', monospace;
+  letter-spacing: 0.4px;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+}
+
+.btn,
+.pill,
+.lord-chip,
+.chip,
+.stat,
+.cell,
+.portrait,
+.modal,
+.duel,
+.strat-group,
+.lord-card,
+.tab {
+  border-radius: 0 !important;
+}
+
+/* 窗口：黑底 + 双线金框 */
+.topbar,
+.side-panel,
+.modal,
+.duel,
+.unit-card,
+.bottombar {
+  background: var(--fc-ink);
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink),
+    inset 0 0 0 5px var(--fc-gold-dim);
+}
+.topbar {
+  border-bottom: 0;
+  padding: 7px 12px;
+}
+.side-panel {
+  border-right: 0;
+  padding: 10px 12px 16px;
+  background: linear-gradient(180deg, #000 0%, #05070a 100%);
+}
+.modal,
+.duel {
+  padding: 16px 18px;
+}
+.bottombar {
+  border-top: 0;
+  color: var(--fc-gold);
+  background: var(--fc-ink);
+  font-size: 12px;
+  padding: 6px 14px;
+}
+
+/* 顶栏 */
+.pill,
+.lord-chip {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-gold-dim);
+  color: var(--fc-cream);
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.pill b,
+.pill.date,
+.pill.books {
+  color: var(--fc-gold);
+}
+.pill.date {
+  border-color: var(--fc-gold);
+}
+.pill.books {
+  border-color: var(--fc-gold);
+  background: #1b1405;
+}
+
+/* 按钮 */
+.btn {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-line);
+  color: var(--fc-cream);
+  padding: 5px 10px;
+  font-weight: bold;
+  text-shadow: 1px 1px 0 #000;
+}
+.btn:hover:not(:disabled) {
+  background: var(--fc-navy);
+  border-color: var(--fc-gold);
+  color: #fff;
+}
+.btn.primary {
+  background: #14301c;
+  border-color: var(--fc-green);
+  color: #eaffee;
+}
+.btn.primary:hover:not(:disabled) {
+  background: #1d4a2a;
+  border-color: #7de08f;
+}
+.btn.danger {
+  border-color: var(--fc-red);
+  color: #ffd7d7;
+}
+.btn:disabled {
+  opacity: 0.4;
+  color: #8a8f99;
+  border-color: #2a3242;
+}
+
+.chip {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-line);
+  color: var(--fc-cream);
+  padding: 3px 8px;
+}
+.chip.on {
+  background: #221a06;
+  border-color: var(--fc-gold);
+  color: var(--fc-gold);
+  font-weight: bold;
+}
+.chip:disabled {
+  opacity: 0.4;
+}
+.chip.facility.on {
+  background: #101f13;
+  border-color: var(--fc-green);
+  color: #b9f0c4;
+}
+.tab {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-line);
+  color: #b9c6d8;
+}
+.tab.active {
+  background: #221a06;
+  border-color: var(--fc-gold);
+  color: var(--fc-gold);
+}
+.select {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-line);
+  color: var(--fc-cream);
+}
+
+/* 城池面板 */
+.city-head {
+  border-bottom: 2px solid var(--fc-gold-dim);
+}
+.city-head h2 {
+  color: var(--fc-gold);
+  text-shadow: 2px 2px 0 #000;
+}
+.stat {
+  background: #04070b;
+  border: 1px solid var(--fc-line);
+}
+.stat-label {
+  color: #9aa9bd;
+}
+.stat-value {
+  color: var(--fc-gold);
+}
+.bar {
+  height: 4px;
+  background: #10161f;
+  border: 1px solid #2a3242;
+}
+.bar > div {
+  background: repeating-linear-gradient(90deg, var(--fc-green) 0 4px, #000 4px 5px);
+}
+.commands {
+  border-top: 2px solid var(--fc-gold-dim);
+}
+.forecast {
+  background: #05090f;
+  border: 1px dashed var(--fc-line);
+}
+.fc-summary {
+  color: var(--fc-gold);
+}
+
+/* 武将一览 */
+.officers h3 {
+  color: var(--fc-gold);
+}
+.officers li {
+  background: #04070b;
+  border: 1px solid #1b2433;
+  border-left: 3px solid #2a3242;
+}
+.officers li.mine {
+  border-left-color: var(--fc-green);
+}
+.officers li.free {
+  border-left-color: var(--fc-cyan);
+}
+.officers li.cap {
+  border-left-color: var(--fc-red);
+}
+.gname {
+  color: var(--fc-cream);
+}
+.gloy,
+.glv {
+  color: #9aa9bd;
+}
+.gtroop {
+  color: var(--fc-gold);
+}
+.officers li.clickable:hover {
+  background: #0d1420;
+  border-color: var(--fc-gold);
+}
+.portrait {
+  border: 2px solid #2a3242;
+  background: #000;
+}
+
+/* 弹窗 / 列表 */
+.modal h2 {
+  color: var(--fc-gold);
+  text-shadow: 2px 2px 0 #000;
+}
+.modal header {
+  border-bottom: 2px solid var(--fc-gold-dim);
+  padding-bottom: 6px;
+}
+.x {
+  color: var(--fc-gold);
+}
+.help-grid section {
+  background: #05090f;
+  border: 1px solid var(--fc-line);
+}
+.help-grid h3 {
+  color: var(--fc-gold);
+}
+.help-grid p {
+  color: #cdd8e6;
+}
+.tips li {
+  background: #05090f;
+  border-left: 3px solid var(--fc-gold);
+}
+.saves li,
+.chronicle li {
+  background: #05090f;
+  border-left: 2px solid var(--fc-gold-dim);
+}
+.rank-table th {
+  color: var(--fc-gold-dim);
+  border-bottom: 2px solid var(--fc-gold-dim);
+}
+.rank-table td {
+  border-bottom: 1px solid #1b2433;
+}
+.rank-table tr.me td {
+  color: var(--fc-gold);
+  background: #121a10;
+}
+.swatch {
+  border: 1px solid var(--fc-cream);
+}
+.lord-card {
+  background: #05090f;
+  border: 2px solid var(--fc-line);
+}
+.lord-card:hover {
+  border-color: var(--fc-gold);
+  background: #12100a;
+}
+.intel {
+  background: #05090f;
+  border: 1px dashed var(--fc-line);
+}
+.toast {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-gold);
+  color: var(--fc-gold);
+  text-shadow: 1px 1px 0 #000;
+}
+.toast.error {
+  border-color: var(--fc-red);
+  color: #ffc9c9;
+}
+
+/* 战场 */
+.battle-overlay {
+  background: var(--fc-void);
+  padding: 10px 14px;
+}
+.battle-head {
+  background: var(--fc-ink);
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink);
+  padding: 6px 10px;
+}
+.battle-title {
+  color: var(--fc-gold);
+  text-shadow: 2px 2px 0 #000;
+}
+.battle-side {
+  color: #cdd8e6;
+}
+.battle-weather {
+  border: 2px solid var(--fc-line);
+  color: var(--fc-cyan);
+  padding: 2px 6px;
+}
+.battle-grid {
+  gap: 1px;
+  background: #000;
+  padding: 3px;
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink);
+}
+.cell {
+  border: 1px solid #000;
+  color: #fff;
+  font-size: 9px;
+}
+.cell.t-plain {
+  background: #4c7a3e;
+}
+.cell.t-forest {
+  background: #24512c;
+}
+.cell.t-hill {
+  background: #6b5a3c;
+}
+.cell.t-water {
+  background: #1f4a78;
+}
+.cell.t-city {
+  background: #5c4634;
+}
+.cell.t-road {
+  background: #8a7a52;
+}
+.cell.t-desert {
+  background: #a8905c;
+}
+.cell.mine {
+  background: #2a6f36;
+  border-color: #9ff0b0;
+}
+.cell.foe {
+  background: #7a2020;
+  border-color: #ff9a9a;
+}
+.cell.sel {
+  outline: 2px solid var(--fc-gold);
+  outline-offset: -2px;
+}
+.u-name {
+  text-shadow: 1px 1px 0 #000;
+}
+.u-troop {
+  color: #ffe9a3;
+  text-shadow: 1px 1px 0 #000;
+}
+.unit-card {
+  border: 0;
+  padding: 8px 10px;
+}
+.unit-card b {
+  color: var(--fc-gold);
+}
+.battle-log li {
+  color: #b9c6d8;
+}
+.strat-group {
+  border: 1px solid var(--fc-gold-dim);
+}
+.strat-group-label {
+  color: var(--fc-gold);
+}
+
+/* 单挑 */
+.duelist img,
+.portrait.big {
+  border: 2px solid var(--fc-gold);
+  background: #000;
+}
+.hpbar {
+  background: #10161f;
+  border: 1px solid #2a3242;
+}
+.hpbar > div {
+  background: repeating-linear-gradient(90deg, #d8b03c 0 5px, #000 5px 6px);
+}
+.hpbar > div.foe {
+  background: repeating-linear-gradient(90deg, #c8443c 0 5px, #000 5px 6px);
+}
+.vs-word {
+  color: var(--fc-gold);
+}
+
+/* 结局 */
+.game-over {
+  background: var(--fc-ink);
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 6px var(--fc-ink),
+    inset 0 0 0 8px var(--fc-gold-dim);
+}
+.go-sub {
+  color: var(--fc-gold);
+}
+
+/* 战场：指令与战报合并成一个 FC 指令窗 */
+.battle-log {
+  background: #000;
+  border: 0;
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink);
+  padding: 6px 10px;
+  margin: 0;
+  min-height: 66px;
+  max-height: 84px;
+  overflow: hidden;
+}
+.battle-log li::before {
+  content: '▶ ';
+  color: var(--fc-gold-dim);
+}
+.battle-log li:first-child {
+  color: var(--fc-gold);
+}
+.battle-log li:first-child::before {
+  content: '▶ ';
+  color: var(--fc-gold);
+}
+
+/* 城池面板：君主头像 + 指令窗 */
+.city-head {
+  gap: 8px;
+  align-items: center;
+}
+.city-head .portrait.lord {
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--fc-gold-dim);
+  flex: 0 0 auto;
+}
+.city-head-main {
+  flex: 1;
+}
+.cmd-window {
+  background: #000;
+  padding: 6px 8px;
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink);
+}
+.cmd-window-title {
+  display: block;
+  color: var(--fc-gold);
+  font-size: 11px;
+  margin-bottom: 4px;
+  letter-spacing: 2px;
+}
+/* 底部消息窗：逐行显示最近 3 条 */
+.bottombar {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 52px;
+  justify-content: center;
+}
+.bottombar .msg-line:first-child {
+  color: var(--fc-cream);
+}
+.bottombar .msg-line {
+  color: #8fa0b8;
+  font-size: 11px;
+}
+.bottombar .msg-line:first-child::before {
+  content: '▶ ';
+  color: var(--fc-gold);
+}
+
+/* 单挑：立绘对峙 + 结果窗 + 指令窗 */
+.duel {
+  width: min(640px, 96vw);
+}
+.duelist img {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+.duelist .name {
+  color: var(--fc-gold);
+  font-weight: bold;
+  text-shadow: 1px 1px 0 #000;
+}
+.duel-log {
+  background: #000;
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink);
+  padding: 6px 10px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: #8fa0b8;
+  min-height: 60px;
+}
+.duel-log li:first-child {
+  color: var(--fc-cream);
+}
+.duel-log li:first-child::before {
+  content: '▶ ';
+  color: var(--fc-gold);
+}
+.duel-cmd {
+  margin-top: 8px;
+}
+.duel-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.duel-move .key-no {
+  display: inline-block;
+  min-width: 14px;
+  text-align: center;
+  background: #1b1405;
+  border: 1px solid var(--fc-gold-dim);
+  color: var(--fc-gold);
+  font-size: 10px;
+  padding: 0 2px;
+}
+
+/* FC 两级指令菜单：武将 → 指令 */
+.cmd-stage-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.cmd-stage-tab {
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  background: #000;
+  color: #9aa9bd;
+  border: 1px solid var(--fc-line);
+  padding: 2px 8px;
+}
+.cmd-stage-tab.on {
+  color: #000;
+  background: var(--fc-gold);
+  border-color: var(--fc-gold);
+  font-weight: bold;
+}
+.cmd-stage-picked {
+  margin-left: auto;
+  color: var(--fc-gold);
+  font-size: 11px;
+}
+.cmd-menu {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  max-height: 176px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.cmd-item {
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  background: #000;
+  color: var(--fc-cream);
+  border: 1px solid #1b2433;
+  border-left: 3px solid transparent;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.cmd-item:hover {
+  border-color: var(--fc-gold);
+  background: #0d1420;
+}
+.cmd-item.on {
+  border-left-color: var(--fc-gold);
+  background: #1b1405;
+  color: var(--fc-gold);
+}
+.cmd-item.done {
+  color: #6f7c8d;
+}
+.cmd-item-name {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: bold;
+}
+.cmd-item-meta {
+  font-size: 10px;
+  color: #8fa0b8;
+}
+.cmd-item-done {
+  font-size: 10px;
+  color: var(--fc-red);
+  border: 1px solid var(--fc-red);
+  padding: 0 3px;
+}
+.cmd-item .key-no {
+  display: inline-block;
+  min-width: 14px;
+  text-align: center;
+  background: #1b1405;
+  border: 1px solid var(--fc-gold-dim);
+  color: var(--fc-gold);
+  font-size: 10px;
+  padding: 0 2px;
+}
+/* 精细表单默认收起，展开时仍是 FC 窗口内的普通行 */
+.cmd-form {
+  display: none;
+}
+.cmd-form.open {
+  display: block;
+}
+.cmd-form-toggle {
+  margin: 2px 0 0;
+}
+
+/* 整屏 FC 金框：包住地图与侧栏，像原版画面四边的装饰框 */
+#pixi-host {
+  image-rendering: pixelated;
+}
+.hud::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 3px var(--fc-gold),
+    inset 0 0 0 5px #000,
+    inset 0 0 0 6px var(--fc-gold-dim);
+}
+
+/* 八位机手感：选中项前的闪烁光标 + 等宽字距 */
+.cmd-item.on::before,
+.chip.on::before,
+.tab.active::before,
+.cmd-stage-tab.on::before {
+  content: '▶';
+  margin-right: 4px;
+  animation: fc-blink 0.9s steps(2, start) infinite;
+}
+.cmd-item.on .key-no ~ * {
+  letter-spacing: 1px;
+}
+@keyframes fc-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+/* 顶栏数值用等宽数字排布，避免字宽跳动 */
+.pill,
+.stat-value,
+.gtroop,
+.u-troop,
+.unit-card {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+}
+/* FC 的分隔横线：金点阵 */
+.city-head::after {
+  content: '';
+  display: block;
+}
+
+/* 逐行报结果窗：叠在消息窗上方，最新一行金字 */
+.narration {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-bottom: 4px;
+  padding: 4px 6px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--fc-gold-dim);
+  animation: narr-in 120ms steps(2, end);
+}
+.narration .msg-line {
+  color: #8fa0b8;
+  font-size: 11px;
+}
+.narration .msg-line.narr-last {
+  color: var(--fc-gold);
+}
+.narration .msg-line.narr-last::after {
+  content: '▌';
+  animation: fc-blink 0.6s steps(2, start) infinite;
+  margin-left: 2px;
+}
+@keyframes narr-in {
+  from {
+    transform: translateY(3px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* 人物特写：探索得才 / 归顺 / 生擒 时从右侧滑入 */
+.spotlight {
+  position: fixed;
+  right: 18px;
+  top: 96px;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #000;
+  cursor: pointer;
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink),
+    inset 0 0 0 5px var(--fc-gold-dim);
+  animation: spot-in 260ms steps(4, end);
+}
+.spotlight img {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+  border: 2px solid var(--fc-gold);
+  background: #000;
+}
+.spot-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.spot-kind {
+  color: var(--fc-gold);
+  font-size: 11px;
+  letter-spacing: 3px;
+}
+.spot-name {
+  color: var(--fc-cream);
+  font-size: 20px;
+  font-weight: bold;
+  text-shadow: 2px 2px 0 #000;
+}
+.spot-note {
+  color: #8fa0b8;
+  font-size: 11px;
+}
+.spot-capture .spot-kind {
+  color: var(--fc-red);
+}
+@keyframes spot-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* 君主席：一屏七格，FC 选择画面的排布 */
+.lord-grid {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 6px;
+}
+.lord-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+.lord-card img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  border: 2px solid var(--fc-gold-dim);
+  background: #000;
+}
+.lord-card b {
+  color: var(--fc-gold);
+  font-size: 15px;
+  text-shadow: 1px 1px 0 #000;
+}
+.lord-card-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.lord-card-bar {
+  height: 4px;
+  margin-top: 2px;
+  background: #10161f;
+  border: 1px solid #2a3242;
+}
+.lord-card-bar > div {
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--fc-gold) 0 4px, #000 4px 5px);
+}
+
+/* 月初军师进言：底部指令窗式的确认条 */
+.advisor-invite {
+  position: fixed;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #000;
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink);
+  animation: narr-in 140ms steps(2, end);
+}
+.ai-icon {
+  color: #000;
+  background: var(--fc-gold);
+  font-size: 11px;
+  font-weight: bold;
+  padding: 1px 5px;
+}
+.ai-text {
+  color: var(--fc-cream);
+  font-size: 12px;
+}
+
+/* 键盘光标：与鼠标 hover 区分开的实心金色反白条 */
+.cmd-item.cursor:not(.on) {
+  background: #1b1405;
+  border-color: var(--fc-gold);
+  color: var(--fc-cream);
+}
+.cmd-item.cursor::before {
+  content: '▶';
+  color: var(--fc-gold);
+  margin-right: 2px;
+  animation: fc-blink 0.9s steps(2, start) infinite;
+}
+
+/* 页脚版本号：排查旧缓存用 */
+.build-tag {
+  position: absolute;
+  right: 10px;
+  bottom: 2px;
+  font-size: 10px;
+  color: #5c6a7d;
+  letter-spacing: 1px;
+}
+.bottombar {
+  position: relative;
+}
+
+/* 地形底纹（第十八批）：格子底色之上叠程序化纹理，图例同款 */
+.cell.iso {
+  /* 底纹半透明，压在底色上；multiply 让纹理在深色调上也不发灰 */
+  background-blend-mode: multiply;
+  background-clip: padding-box;
+}
+.terrain-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 3px 8px;
+  border-top: 2px solid var(--fc-line);
+  border-bottom: 2px solid var(--fc-line);
+  background: #05070a;
+  font-size: 10px;
+  color: #b9c6d8;
+}
+.terrain-legend .legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.terrain-legend .legend-swatch {
+  width: 12px;
+  height: 12px;
+  display: inline-block;
+  border: 1px solid #000;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.terrain-legend .legend-item.t-plain .legend-swatch {
+  background-color: #4c7a3e;
+}
+.terrain-legend .legend-item.t-forest .legend-swatch {
+  background-color: #24512c;
+}
+.terrain-legend .legend-item.t-hill .legend-swatch {
+  background-color: #6b5a3c;
+}
+.terrain-legend .legend-item.t-water .legend-swatch {
+  background-color: #1f4a78;
+}
+.terrain-legend .legend-item.t-city .legend-swatch {
+  background-color: #5c4634;
+}
+.terrain-legend .legend-item.t-road .legend-swatch {
+  background-color: #8a7a52;
+}
+.terrain-legend .legend-item.t-desert .legend-swatch {
+  background-color: #a8905c;
+}
+
+/* 打击飘字（第十九批）：受击格上冒出伤害数字，向上飘并淡出 */
+.fx-num {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, 0);
+  z-index: 3;
+  font-size: 13px;
+  font-weight: bold;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  pointer-events: none;
+  text-shadow:
+    1px 1px 0 #000,
+    -1px 1px 0 #000,
+    1px -1px 0 #000;
+  animation: fc-num-float 720ms ease-out forwards;
+}
+.fx-num-hit {
+  color: #ffe9a3;
+}
+.fx-num-strat {
+  color: #9fe4ff;
+}
+.fx-num-heal {
+  color: #9ff0b0;
+}
+.fx-num-miss {
+  color: #c9d3e0;
+}
+@keyframes fc-num-float {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -16px) scale(1);
+  }
+}
+
+/* 单挑表现（第二十批）：被击中一方抖动 + 体力条红闪 + 立绘上飘伤害数字 */
+.duelist {
+  position: relative;
+}
+.duelist.hurt {
+  animation: fc-duel-shake 320ms ease-out;
+}
+.duelist.hurt .hpbar > div {
+  animation: fc-duel-hpflash 320ms ease-out;
+}
+.duel-dmg {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  transform: translateX(-50%);
+  z-index: 3;
+  font-size: 15px;
+  font-weight: bold;
+  color: #ff8f7a;
+  text-shadow:
+    1px 1px 0 #000,
+    -1px 1px 0 #000,
+    1px -1px 0 #000;
+  pointer-events: none;
+  animation: fc-duel-dmg 620ms ease-out forwards;
+}
+@keyframes fc-duel-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+}
+@keyframes fc-duel-hpflash {
+  0% {
+    filter: brightness(2.4) saturate(2);
+  }
+  100% {
+    filter: none;
+  }
+}
+@keyframes fc-duel-dmg {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.8);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(1);
+  }
+}
+
+/* 月末结算单（第二十一批）：黑底金框，左右两栏「收 / 支」 */
+.ledger-backdrop {
+  z-index: 60;
+}
+.ledger {
+  width: min(420px, 92vw);
+  background: #000;
+  color: var(--fc-cream);
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 5px #000,
+    inset 0 0 0 7px var(--fc-gold-dim);
+  padding: 12px 14px 10px;
+}
+.ledger-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-bottom: 2px solid var(--fc-line);
+  padding-bottom: 5px;
+  margin-bottom: 8px;
+}
+.ledger-title {
+  color: var(--fc-gold);
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+.ledger-date {
+  font-size: 11px;
+  color: #8fa0b8;
+}
+.ledger-rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+}
+.ledger-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  border-bottom: 1px dotted #2a333f;
+  padding-bottom: 2px;
+}
+.ledger-row.wide {
+  grid-column: 1 / -1;
+}
+.ledger-k {
+  color: #9aa9bd;
+}
+.ledger-v {
+  font-weight: bold;
+  color: var(--fc-cream);
+}
+.ledger-v.good,
+.ledger-row.good .ledger-v {
+  color: #9ff0b0;
+}
+.ledger-v.bad,
+.ledger-row.bad .ledger-v {
+  color: #ff9a9a;
+}
+.ledger-notes {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  background: #05070a;
+  box-shadow: inset 0 0 0 1px var(--fc-line);
+  font-size: 11px;
+  color: #b9c6d8;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ledger-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+/* 已行动部队（第二十二批）：棋子压暗 + 「済」角标，一眼看出今天还能动谁 */
+.cell.iso.mine.spent .u-sprite {
+  filter: grayscale(0.75) brightness(0.62);
+}
+.cell.iso.mine.spent .u-name,
+.cell.iso.mine.spent .u-troop {
+  opacity: 0.55;
+}
+.cell.iso.mine.spent::after {
+  content: '済';
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  font-size: 9px;
+  line-height: 1;
+  color: #0b0b0b;
+  background: var(--fc-gold-dim, #b39447);
+  padding: 0 2px;
+  pointer-events: none;
+}
+
+/* 兵力对比条（第二十三批）：顶栏一条，左绿右红 */
+.troop-ratio {
+  display: inline-flex;
+  width: 92px;
+  height: 8px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--fc-line);
+  overflow: hidden;
+}
+.troop-ratio .tr-mine {
+  background: linear-gradient(#7fd1a0, #2f6b3a);
+  height: 100%;
+}
+.troop-ratio .tr-foe {
+  background: linear-gradient(#ff9a9a, #7a2020);
+  height: 100%;
+}
+
+/* 部队体力条（第二十四批）：棋子底部一条细血条，低血变红闪烁 */
+.cell .u-hp {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 1px;
+  height: 3px;
+  background: #1a1f26;
+  box-shadow: inset 0 0 0 1px #000;
+  pointer-events: none;
+  z-index: 2;
+}
+.cell .u-hp > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #9ff0b0, #3f8a52);
+}
+.cell .u-hp.low > span {
+  background: linear-gradient(90deg, #ffb08a, #a83232);
+  animation: fc-hp-blink 900ms steps(2, end) infinite;
+}
+@keyframes fc-hp-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* 命令书小方块（第二十七批）：顶栏剩余命令书用金格铺出，比纯数字更像原版 */
+.pill.books {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pill.books .book-dots {
+  display: inline-flex;
+  gap: 2px;
+}
+.pill.books .book-dots > i {
+  width: 6px;
+  height: 6px;
+  display: inline-block;
+  background: #3a3218;
+  box-shadow: inset 0 0 0 1px #000;
+}
+.pill.books .book-dots > i.on {
+  background: var(--fc-gold);
+}
+
+/* 作战天数进度条（第二十九批）：顶栏细条，越满越危险（30 日不下即退兵） */
+.day-gauge {
+  display: inline-flex;
+  width: 68px;
+  height: 6px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--fc-line);
+  overflow: hidden;
+}
+.day-gauge > span {
+  height: 100%;
+  background: linear-gradient(90deg, #e8c15c, #a83232);
+}

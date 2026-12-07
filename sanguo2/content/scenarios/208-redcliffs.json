@@ -1,0 +1,87 @@
+{
+  "id": "208-redcliffs",
+  "name": { "zh": "208年 赤壁前夜", "en": "208 AD: Eve of Red Cliffs" },
+  "year": 208,
+  "month": 1,
+  "factions": [
+    {
+      "id": 0, "key": "liubei", "name": { "zh": "刘备", "en": "Liu Bei" },
+      "color": 4259584, "rulerKey": "liubei", "capitalKey": "xinye", "isPlayer": true,
+      "personality": { "aggression": 0.6, "greed": 0.3, "honor": 0.95, "caution": 0.7 }
+    },
+    {
+      "id": 1, "key": "caocao", "name": { "zh": "曹操", "en": "Cao Cao" },
+      "color": 24575, "rulerKey": "caocao", "capitalKey": "luoyang",
+      "personality": { "aggression": 0.9, "greed": 0.7, "honor": 0.5, "caution": 0.5 }
+    },
+    {
+      "id": 2, "key": "sunquan", "name": { "zh": "孙权", "en": "Sun Quan" },
+      "color": 14570255, "rulerKey": "sunquan", "capitalKey": "jianye",
+      "personality": { "aggression": 0.55, "greed": 0.5, "honor": 0.75, "caution": 0.75 }
+    },
+    {
+      "id": 3, "key": "liuzhang", "name": { "zh": "刘璋", "en": "Liu Zhang" },
+      "color": 9759744, "rulerKey": "liuzhang", "capitalKey": "chengdu",
+      "personality": { "aggression": 0.2, "greed": 0.4, "honor": 0.7, "caution": 0.85 }
+    },
+    {
+      "id": 4, "key": "mateng", "name": { "zh": "马腾", "en": "Ma Teng" },
+      "color": 11206655, "rulerKey": "mateng", "capitalKey": "liangzhou",
+      "personality": { "aggression": 0.55, "greed": 0.4, "honor": 0.8, "caution": 0.5 }
+    }
+  ],
+  "cities": [
+    { "cityKey": "xinye", "ownerKey": "liubei" },
+    { "cityKey": "jiangxia", "ownerKey": "liubei" },
+    { "cityKey": "luoyang", "ownerKey": "caocao" },
+    { "cityKey": "changan", "ownerKey": "caocao" },
+    { "cityKey": "yanzhou", "ownerKey": "caocao" },
+    { "cityKey": "yuzhou", "ownerKey": "caocao" },
+    { "cityKey": "xuzhou", "ownerKey": "caocao" },
+    { "cityKey": "jizhou", "ownerKey": "caocao" },
+    { "cityKey": "qingzhou", "ownerKey": "caocao" },
+    { "cityKey": "youzhou", "ownerKey": "caocao" },
+    { "cityKey": "bingzhou", "ownerKey": "caocao" },
+    { "cityKey": "jianye", "ownerKey": "sunquan" },
+    { "cityKey": "yangzhou", "ownerKey": "sunquan" },
+    { "cityKey": "jianan", "ownerKey": "sunquan" },
+    { "cityKey": "jiaozhou", "ownerKey": "sunquan" },
+    { "cityKey": "yulin", "ownerKey": "sunquan" },
+    { "cityKey": "jingzhou", "ownerKey": "sunquan" },
+    { "cityKey": "chengdu", "ownerKey": "liuzhang" },
+    { "cityKey": "hanzhong", "ownerKey": "liuzhang" },
+    { "cityKey": "fuling", "ownerKey": "liuzhang" },
+    { "cityKey": "yunnan", "ownerKey": "liuzhang" },
+    { "cityKey": "liangzhou", "ownerKey": "mateng" },
+    { "cityKey": "anding", "ownerKey": "mateng" },
+    { "cityKey": "xiping", "ownerKey": "mateng" },
+    { "cityKey": "yongchang", "ownerKey": "mateng" }
+  ],
+  "initialLoyalty": { "zhugeliang": 95, "guanyu": 100, "zhangfei": 100, "zhaoyun": 96 },
+  "generalFaction": {
+    "guanyu": "liubei",
+    "zhangfei": "liubei",
+    "zhaoyun": "liubei",
+    "zhugeliang": "liubei",
+    "pangtong": "liubei",
+    "weiyan": "liubei",
+    "huangzhong": "liubei",
+    "xushu": "liubei",
+    "maliang": "liubei",
+    "zhouyu": "sunquan",
+    "lvmeng": "sunquan",
+    "ganning": "sunquan",
+    "taishici": "sunquan",
+    "simayi": "caocao",
+    "zhangliao": "caocao",
+    "xuchu": "caocao",
+    "dianwei": "caocao",
+    "guojia": "caocao",
+    "xuhuang": "caocao",
+    "machao": "mateng",
+    "madai": "mateng",
+    "pangde": "mateng",
+    "maxiu": "mateng",
+    "fazheng": "liuzhang"
+  }
+}
