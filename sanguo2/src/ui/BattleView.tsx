@@ -188,7 +188,9 @@ export function BattleView() {
                     if (unit && unit.side === side) selectedBattleUnitId.value = unit.id;
                     else battleClickHex({ q, r });
                   }}
-                  title={`${TERRAIN_LABEL[t] ?? t} (${q},${r})`}
+                  title={`${TERRAIN_LABEL[t] ?? t} (${q},${r})${
+                    unit ? `｜${gen ? shortName(gen.key) : '军'} ${unit.troops}兵 体${unit.hp}` : ''
+                  }${unit && unit.side === side && unit.acted ? '｜本日已行动' : ''}`}
                 >
                   {fx && fx.q === q && fx.r === r && (
                     <>

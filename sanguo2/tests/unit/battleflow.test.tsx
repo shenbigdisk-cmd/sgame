@@ -619,6 +619,34 @@ it('每个部队格底部有体力条，残血变红', async () => {
   if (activeBattle.value) battleAutoResolve();
 });
 
+it('格子悬停提示带地形、武将、兵力与本日行动状态', async () => {
+  const store = await import('@client/store');
+  beginSiege(4321);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { BattleView } = await import('@ui/BattleView');
+  render(<BattleView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+
+  const b = store.activeBattle.value!;
+  const side = store.playerBattleSide.value;
+  const unitCells = [...host.querySelectorAll('.cell.iso')].filter((c) =>
+    c.querySelector('.u-troop'),
+  );
+  expect(unitCells.length).toBe(b.units.filter((u) => u.troops > 0).length);
+  const first = unitCells[0]!;
+  const title = first.getAttribute('title') ?? '';
+  expect(title).toMatch(/兵 体\d+/);
+  // 地形名一定是七种之一
+  expect(title).toMatch(/^(平地|森林|山地|水|城|道路|沙地)/);
+  // 已行动的我方格子写明「本日已行动」
+  const acted = [...host.querySelectorAll('.cell.iso.spent')];
+  for (const c of acted) expect(c.getAttribute('title')).toContain('本日已行动');
+  void side;
+  if (activeBattle.value) battleAutoResolve();
+});
+
 it('攻城战在棋盘上方显示城郭立绘', async () => {
   beginSiege(4313);
   const host = document.createElement('div');
