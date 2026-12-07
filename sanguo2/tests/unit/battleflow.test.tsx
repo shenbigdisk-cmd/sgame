@@ -231,3 +231,28 @@ it('攻击后会播放命中特效', async () => {
   expect(['hit', 'miss']).toContain(store.battleFx.value!.kind);
   expect(store.battleFx.value!.q).toBe(foe.q);
 });
+
+it('玩家守城时撤退＝弃城，攻方接管', async () => {
+  const store = await import('@client/store');
+  beginSiege();
+  const b = store.activeBattle.value!;
+  const defenderUnit = b.units.find((u) => u.side === 'defender')!;
+  const defenderFaction = store.game.value.generals[defenderUnit.generalId]!.factionId!;
+  const attackerFaction = store.game.value.factions.find(
+    (f) => f.alive && f.id !== defenderFaction,
+  )!;
+  // 把这场仗改成「AI 攻、玩家守」
+  const next = structuredClone(b);
+  next.attackerFactionId = attackerFaction.id;
+  next.defenderFactionId = defenderFaction;
+  for (const u of next.units) u.side = u.side === 'attacker' ? 'defender' : 'attacker';
+  const g = structuredClone(store.game.value);
+  for (const f of g.factions) f.isPlayer = f.id === defenderFaction;
+  store.game.value = g;
+  store.activeBattle.value = next;
+  expect(store.playerBattleSide.value).toBe('defender');
+  store.battleRetreat();
+  // 守方弃城后战斗以攻方获胜告终，玩家回到内政
+  expect(store.activeBattle.value).toBeNull();
+  expect(store.game.value.phase).toBe('orders');
+});

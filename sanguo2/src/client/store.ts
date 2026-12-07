@@ -525,11 +525,21 @@ export function battleRetreat(): void {
   if (!b || b.outcome) return;
   const s = structuredClone(game.value);
   const next = structuredClone(b);
-  for (const u of next.units) {
-    if (u.side === 'attacker') u.troops = 0;
+  // 玩家攻方 → 攻方撤；玩家守方 → 守方弃城，攻方接管 [推定]
+  const side = playerBattleSide.value;
+  if (side === 'attacker') {
+    for (const u of next.units) {
+      if (u.side === 'attacker') u.troops = 0;
+    }
+    next.log.unshift('攻方鸣金收兵，撤离战场');
+    next.outcome = 'defender';
+  } else {
+    for (const u of next.units) {
+      if (u.side === 'defender') u.troops = 0;
+    }
+    next.log.unshift('守军弃城突围，城门失守');
+    next.outcome = 'attacker';
   }
-  next.log.unshift('攻方鸣金收兵，撤离战场');
-  next.outcome = 'defender';
   battleLog.value = next.log.slice(0, 8);
   afterBattleAction(s, next);
 }
