@@ -1063,3 +1063,17 @@ input[type='range'] {
   border: 2px solid #ffe9a3;
   pointer-events: none;
 }
+
+/* 战场城郭立绘：斜视棋盘右侧的城墙，压在格子之上 */
+.battle-grid-wrap {
+  position: relative;
+}
+.castle-art {
+  position: absolute;
+  right: 12px;
+  top: 4px;
+  image-rendering: pixelated;
+  filter: drop-shadow(3px 4px 0 #0009);
+  z-index: 2;
+  pointer-events: none;
+}

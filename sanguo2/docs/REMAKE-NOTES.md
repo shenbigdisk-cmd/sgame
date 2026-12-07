@@ -213,6 +213,15 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - 新增 3 条纯函数测试（原点/方向/间距、坐标唯一且画布装得下、相邻格屏幕距离合理）
   与 1 条 UI 测试（`.battle-grid.iso` 存在、格子数 = 行×列、定位互不重复）。
 
+### 战场城郭立绘（FC 化第十批）
+
+- 新增 `src/render/battleArt.ts`：由战场地形推出 `castleShape`（城墙列数 / 城门行 / 城楼数 / 是否带护城河），
+  `castleSpriteLayout` 在 32×40 画布上画砖墙、垛口、圆拱城门、双城楼、势力旗，临水城再补护城河与浪花。
+- 城门行取战场中线，城楼随城墙宽度 1~2 座；`getCastleArtUrl` 按外形缓存 data URL。
+- 战场右上角叠一张 1.6 倍放大的城郭立绘（`.castle-art`，`image-rendering: pixelated` + 3px 硬投影），
+  野战（无 city 格）不显示。
+- 新增 `tests/unit/battleart.test.ts` 5 条 + 1 条 UI 测试（攻城战必有立绘、野战没有）。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |

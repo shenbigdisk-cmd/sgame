@@ -36,6 +36,7 @@ import {
 } from '@client/store';
 import { zh } from './format';
 import { dominantBranch, getUnitSpriteUrl } from '@render/units';
+import { castleShape, getCastleArtUrl } from '@render/battleArt';
 
 let keysBound = false;
 
@@ -112,6 +113,13 @@ export function BattleView() {
   const stratGroups = groupStratagems(strats);
   const fx = battleFx.value;
 
+  const castle = castleShape(b.terrain, {
+    moat: cityDef?.terrain === 'water',
+  });
+  const defenderFactionId = b.defenderFactionId;
+  const castleColor =
+    defenderFactionId !== undefined ? (s.factions[defenderFactionId]?.color ?? 0x8d8779) : 0x8d8779;
+
   return (
     <div class="battle-overlay">
       <header class="battle-head">
@@ -131,6 +139,15 @@ export function BattleView() {
       </header>
 
       <div class="battle-grid-wrap">
+        {castle && (
+          <img
+            class="castle-art"
+            data-testid="castle-art"
+            src={getCastleArtUrl(castleColor, castle)}
+            alt=""
+            style={`height:${40 * 1.6}px`}
+          />
+        )}
         <div
           class="battle-grid iso"
           data-testid="battle-grid"

@@ -360,3 +360,18 @@ it('战场采用等距（斜视）布局：格子绝对定位且不重叠', asyn
   expect((grid as HTMLElement).style.width).toContain('px');
   if (activeBattle.value) battleAutoResolve();
 });
+
+it('攻城战在棋盘上方显示城郭立绘', async () => {
+  beginSiege(4313);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { BattleView } = await import('@ui/BattleView');
+  render(<BattleView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+  const art = host.querySelector('[data-testid="castle-art"]');
+  // 攻城战地形末两列是 city，必然有城郭；野战则没有
+  const hasCity = activeBattle.value!.terrain.some((row) => row.includes('city'));
+  expect(art !== null).toBe(hasCity);
+  if (activeBattle.value) battleAutoResolve();
+});
