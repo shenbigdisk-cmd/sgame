@@ -273,3 +273,32 @@ it('换阵会重新排布本方部队位置', async () => {
   expect(after.length).toBe(before.length);
   expect(after.join('|')).not.toBe(before.join('|'));
 });
+
+it('计策面板按组渲染（有可用计策时出现分组标签）', async () => {
+  beginSiege(4307);
+  const store = await import('@client/store');
+  const { usableStratagems, groupStratagems } = await import('@core/battle/field');
+  const battle = store.activeBattle.value!;
+  const side = store.playerBattleSide.value;
+  // 挑一支真的能用计策的部队（智力 ≥60 才可用计策）
+  const unit = battle.units.find(
+    (u) =>
+      u.side === side &&
+      u.troops > 0 &&
+      usableStratagems(battle, store.game.value, u.id).length > 0,
+  );
+  expect(unit).toBeDefined();
+  store.selectedBattleUnitId.value = unit!.id;
+  const expected = groupStratagems(usableStratagems(battle, store.game.value, unit!.id));
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { BattleView } = await import('@ui/BattleView');
+  render(<BattleView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+  const wrap = document.querySelector('[data-testid="battle-stratagems"]')!;
+  expect(wrap).not.toBeNull();
+  const groups = [...wrap.querySelectorAll('.strat-group')];
+  expect(groups.map((g) => g.getAttribute('data-group'))).toEqual(expected.map((g) => g.group));
+  for (const g of groups) expect(g.querySelectorAll('.strat-group-label').length).toBe(1);
+});

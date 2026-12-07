@@ -587,6 +587,48 @@ export const STRATAGEMS: Record<StratagemId, { name: string; desc: string }> = {
   qimen: { name: '奇门遁甲', desc: '智力 90 以上方可施展，敌军全体重创' },
 };
 
+/** 计策归类：面板按类分组展示，免得 16 条平铺 */
+export type StratagemGroup = 'terrain' | 'force' | 'mind';
+
+export const STRATAGEM_GROUP_LABEL: Record<StratagemGroup, { zh: string; en: string }> = {
+  terrain: { zh: '地形', en: 'Terrain' },
+  force: { zh: '兵势', en: 'Force' },
+  mind: { zh: '智谋', en: 'Mind' },
+};
+
+const STRATAGEM_GROUP: Record<StratagemId, StratagemGroup> = {
+  fire: 'terrain',
+  trap: 'terrain',
+  feint: 'terrain',
+  strike: 'terrain',
+  torrent: 'terrain',
+  rock: 'terrain',
+  flood: 'terrain',
+  chain: 'terrain',
+  rocket: 'force',
+  crossbow: 'force',
+  encircle: 'force',
+  feintkill: 'force',
+  massacre: 'force',
+  entice: 'mind',
+  hellfire: 'mind',
+  qimen: 'mind',
+};
+
+export function stratagemGroup(id: StratagemId): StratagemGroup {
+  return STRATAGEM_GROUP[id];
+}
+
+/** 把可用计策按 地形→兵势→智谋 分组，空组略去 */
+export function groupStratagems(
+  ids: StratagemId[],
+): { group: StratagemGroup; ids: StratagemId[] }[] {
+  const order: StratagemGroup[] = ['terrain', 'force', 'mind'];
+  return order
+    .map((group) => ({ group, ids: ids.filter((id) => STRATAGEM_GROUP[id] === group) }))
+    .filter((g) => g.ids.length > 0);
+}
+
 export function usableStratagems(b: FieldBattle, s: GameState, unitId: number): StratagemId[] {
   const u = b.units.find((x) => x.id === unitId);
   if (!u) return [];

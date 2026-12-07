@@ -1,4 +1,11 @@
-import { FORMATION_INFO, STRATAGEMS, TACTICS, usableStratagems } from '@core/battle/field';
+import {
+  FORMATION_INFO,
+  STRATAGEM_GROUP_LABEL,
+  STRATAGEMS,
+  TACTICS,
+  groupStratagems,
+  usableStratagems,
+} from '@core/battle/field';
 import { generalWar } from '@core/selectors';
 import type { Formation } from '@core/types';
 import { localName } from '@content/i18n';
@@ -97,6 +104,7 @@ export function BattleView() {
   const cityDef = staticContent.cities[b.cityId];
   const selGen = sel ? s.generals[sel.generalId] : undefined;
   const strats = sel ? usableStratagems(b, s, sel.id) : [];
+  const stratGroups = groupStratagems(strats);
   const fx = battleFx.value;
 
   return (
@@ -258,17 +266,24 @@ export function BattleView() {
                 </button>
               ))}
             </div>
-            {strats.length > 0 && (
-              <div class="btn-row wrap">
+            {stratGroups.length > 0 && (
+              <div class="btn-row wrap" data-testid="battle-stratagems">
                 <span class="mini-label">{isZh ? '计策' : 'Schemes'}:</span>
-                {strats.map((id) => (
-                  <button
-                    class="chip"
-                    title={STRATAGEMS[id].desc}
-                    onClick={() => battleUseStratagem(id)}
-                  >
-                    {STRATAGEMS[id].name}
-                  </button>
+                {stratGroups.map(({ group, ids }) => (
+                  <span class="strat-group" data-group={group}>
+                    <span class="strat-group-label">
+                      {isZh ? STRATAGEM_GROUP_LABEL[group].zh : STRATAGEM_GROUP_LABEL[group].en}
+                    </span>
+                    {ids.map((id) => (
+                      <button
+                        class="chip"
+                        title={STRATAGEMS[id].desc}
+                        onClick={() => battleUseStratagem(id)}
+                      >
+                        {STRATAGEMS[id].name}
+                      </button>
+                    ))}
+                  </span>
                 ))}
               </div>
             )}

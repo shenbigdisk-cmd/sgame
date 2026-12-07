@@ -995,3 +995,18 @@ input[type='range'] {
   color: #cfe0f5;
   background: #14233a;
 }
+
+/* 战场计策分组 */
+.strat-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid rgba(200, 191, 168, 0.28);
+  border-radius: 6px;
+}
+.strat-group-label {
+  font-size: 11px;
+  opacity: 0.7;
+  margin-right: 2px;
+}

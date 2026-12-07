@@ -9,6 +9,9 @@ import {
   setFormation,
   useTactic,
   TACTICS,
+  STRATAGEMS,
+  type StratagemId,
+  groupStratagems,
   usableStratagems,
 } from '@core/battle/field';
 import { autoResolveFieldBattle } from '@core/battle/auto';
@@ -237,5 +240,23 @@ describe('天气', () => {
       if (s.weather !== 'clear') rainy += 1;
     }
     expect(rainy).toBeGreaterThan(20);
+  });
+});
+
+describe('计策分组', () => {
+  it('16 条计策全部有归类，且按 地形→兵势→智谋 排序', () => {
+    const all = Object.keys(STRATAGEMS) as StratagemId[];
+    const groups = groupStratagems([...all].reverse());
+    expect(groups.map((g) => g.group)).toEqual(['terrain', 'force', 'mind']);
+    expect(groups.flatMap((g) => g.ids).sort()).toEqual([...all].sort());
+    expect(groups[0]!.ids).toContain('fire');
+    expect(groups[2]!.ids).toContain('qimen');
+  });
+
+  it('没有可用计策时分组为空，单类计策只留一组', () => {
+    expect(groupStratagems([])).toEqual([]);
+    const only = groupStratagems(['rocket', 'crossbow']);
+    expect(only).toHaveLength(1);
+    expect(only[0]!.group).toBe('force');
   });
 });
