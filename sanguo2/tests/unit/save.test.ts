@@ -72,3 +72,13 @@ it('自动存档可被读取并继续进度（日期一致）', async () => {
   expect(back!.date.year).toBe(195);
   expect(back!.date.month).toBe(7);
 });
+
+it('208 剧本的存档可往返（剧本 ID 与年份保留）', async () => {
+  const { createInitialState } = await import('@content/load');
+  const { exportSaveString, importSaveString } = await import('@client/save');
+  const s = createInitialState('208-redcliffs', 777, 0 as never, 2);
+  const back = importSaveString(exportSaveString(s));
+  expect(back.scenarioId).toBe('208-redcliffs');
+  expect(back.date.year).toBe(208);
+  expect(back.difficulty).toBe(2);
+});

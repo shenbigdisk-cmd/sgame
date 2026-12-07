@@ -246,7 +246,8 @@ it('所有弹窗都能无异常渲染', async () => {
   render(<App />, host);
   expect(host.textContent).toContain('天下统一');
   expect(host.textContent).toContain('总兵力');
-  expect(host.querySelectorAll('.go-stats li').length).toBe(4);
+  // 4 条summary + 3 条战功簿
+  expect(host.querySelectorAll('.go-stats li').length).toBe(7);
   game.value = { ...game.value, flags: { ...game.value.flags, gameOver: false } };
 });
 
@@ -494,4 +495,18 @@ it('新游戏面板可切换剧本并按该剧本统计势力规模', async () =
   expect(host.textContent).toMatch(/城 9/);
   showNewGame.value = false;
   newGameScenario.value = '189-kingdoms';
+});
+
+it('结局面板有战功簿', () => {
+  startNewGame(0 as FactionId, 1239);
+  game.value.flags.gameOver = true;
+  game.value.flags.playerWon = false;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const box = host.querySelector('[data-testid="go-honours"]');
+  expect(box).not.toBeNull();
+  expect(box!.textContent).toContain('最大势力');
+  delete game.value.flags.gameOver;
+  delete game.value.flags.playerWon;
 });

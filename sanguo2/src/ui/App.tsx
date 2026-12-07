@@ -1480,6 +1480,24 @@ function GameOverPanel() {
   const scenarioYear = staticContent.scenarios[s.scenarioId]?.year ?? RULES.startYear;
   const months = (s.date.year - scenarioYear) * 12 + s.date.month;
   const others = s.factions.filter((f) => f.alive && !f.isPlayer);
+  // 战功簿：城最多 / 兵最多 / 歼敌最多（按经验近似）/ 最长寿的势力
+  const mostCities = s.factions
+    .filter((f) => f.alive)
+    .slice()
+    .sort((a, b) => factionCities(s, b.id).length - factionCities(s, a.id).length)[0];
+  const mostTroops = s.factions
+    .filter((f) => f.alive)
+    .map((f) => ({
+      f,
+      troops: s.generals
+        .filter((g) => g.factionId === f.id && g.status === 'active')
+        .reduce((a, g) => a + g.troops, 0),
+    }))
+    .sort((a, b) => b.troops - a.troops)[0];
+  const veteran = s.generals
+    .filter((g) => g.status === 'active')
+    .slice()
+    .sort((a, b) => b.exp - a.exp)[0];
   return (
     <div class="modal-backdrop">
       <div class="modal game-over">
@@ -1508,6 +1526,25 @@ function GameOverPanel() {
           </li>
           <li>
             {isZh ? '残余势力' : 'Rivals'} <b>{others.length}</b>
+          </li>
+        </ul>
+        <h3 class="go-sub">{isZh ? '战功簿' : 'Honours'}</h3>
+        <ul class="go-stats" data-testid="go-honours">
+          <li>
+            {isZh ? '最大势力' : 'Biggest'}{' '}
+            <b>
+              {mostCities
+                ? `${nameFaction(mostCities.id)}（${factionCities(s, mostCities.id).length} 城）`
+                : '—'}
+            </b>
+          </li>
+          <li>
+            {isZh ? '最强兵力' : 'Strongest'}{' '}
+            <b>{mostTroops ? `${nameFaction(mostTroops.f.id)}（${mostTroops.troops} 兵）` : '—'}</b>
+          </li>
+          <li>
+            {isZh ? '百战之将' : 'Veteran'}{' '}
+            <b>{veteran ? `${nameGen(veteran.id)}（经 ${veteran.exp}）` : '—'}</b>
           </li>
         </ul>
         {!s.flags.playerWon && others.length > 0 && (
