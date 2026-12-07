@@ -34,6 +34,16 @@ export class MapView {
     maxLife: number;
     isRing?: boolean;
   }> = [];
+  /** 行军动画：小旗从出兵城沿直线走向目标城 */
+  private marches: Array<{
+    sprite: Sprite;
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    t: number;
+    speed: number;
+  }> = [];
 
   constructor(
     private cityDefs: CityDef[],
@@ -229,6 +239,44 @@ export class MapView {
     void this.armyLayer;
   }
 
+  /** 出兵动画：旗帜沿道路方向移动，抵达后淡出 [推定]（原版地图上有行军演出） */
+  spawnMarch(fromCityId: CityId, toCityId: CityId, color: number): void {
+    const a = this.cityDefs[fromCityId];
+    const b = this.cityDefs[toCityId];
+    if (!a || !b) return;
+    const sprite = new Sprite(this.getArmyTexture(color));
+    sprite.anchor.set(0.5);
+    sprite.position.set(a.pos.x, a.pos.y - 6);
+    this.armyLayer.addChild(sprite);
+    this.marches.push({
+      sprite,
+      x1: a.pos.x,
+      y1: a.pos.y - 6,
+      x2: b.pos.x,
+      y2: b.pos.y - 6,
+      t: 0,
+      speed: 1 / 1100, // 约 1.1 秒走完全程
+    });
+  }
+
+  private updateMarches(deltaMS: number): void {
+    this.marches = this.marches.filter((m) => {
+      m.t += deltaMS * m.speed;
+      const t = Math.min(1, m.t);
+      m.sprite.position.set(
+        m.x1 + (m.x2 - m.x1) * t,
+        m.y1 + (m.y2 - m.y1) * t - Math.sin(t * Math.PI) * 10,
+      );
+      m.sprite.alpha = t > 0.85 ? 1 - (t - 0.85) / 0.15 : 1;
+      if (m.t >= 1) {
+        this.armyLayer.removeChild(m.sprite);
+        m.sprite.destroy();
+        return false;
+      }
+      return true;
+    });
+  }
+
   spawnCityFx(cityId: CityId, labelText: string, color = 0x7ee8fa): void {
     const def = this.cityDefs[cityId];
     if (!def) return;
@@ -258,6 +306,7 @@ export class MapView {
   }
 
   updateFx(deltaMS: number): void {
+    this.updateMarches(deltaMS);
     const next: typeof this.activeFx = [];
     for (const fx of this.activeFx) {
       fx.life += deltaMS;

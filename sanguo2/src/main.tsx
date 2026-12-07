@@ -81,6 +81,8 @@ async function bootstrap(): Promise<void> {
         mapView.spawnCityFx(ev.cityId, '得贤才!', 0x80ed99);
       } else if (ev.type === 'march') {
         mapView.spawnCityFx(ev.fromCityId, '出征!', 0xffd166);
+        const faction = game.value.factions[ev.factionId];
+        mapView.spawnMarch(ev.fromCityId, ev.toCityId, faction?.color ?? 0xffd166);
       }
     }
   });
