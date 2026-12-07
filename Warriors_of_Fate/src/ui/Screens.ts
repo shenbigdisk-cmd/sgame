@@ -55,23 +55,24 @@ export class TitleScreen {
 
     const press = text('PRESS  ENTER  /  J  /  COIN', 10, '#ffe066', 'center');
     press.x = VIEW_WIDTH / 2;
-    press.y = 146;
+    press.y = 122;
     this.press = press;
     this.container.addChild(press);
 
     const stageHint = text('TAB / F1 : STAGE SELECT', 6, '#8f9fb3', 'center');
     stageHint.x = VIEW_WIDTH / 2;
-    stageHint.y = 162;
+    stageHint.y = 137;
     this.container.addChild(stageHint);
 
-    const insert = text('WASD / ARROWS MOVE   J ATTACK   K JUMP   L MUSOU-SPECIAL   J+K DESPERATION', 6, '#cfd8e3', 'center');
+    // sit the control legend just under the horizon, above the battlefield
+    const insert = text('WASD MOVE   J ATTACK   K JUMP   L MUSOU   J+K DESPERATION', 6, '#e2e8f2', 'center');
     insert.x = VIEW_WIDTH / 2;
-    insert.y = 176;
+    insert.y = 152;
     this.container.addChild(insert);
 
-    const credit = text('CREDIT 99    A CAPCOM-STYLE TRIBUTE TO WARRIORS OF FATE', 6, '#8f9fb3', 'center');
+    const credit = text('CREDIT 99   ·   A CAPCOM-STYLE TRIBUTE', 6, '#9aa6b8', 'center');
     credit.x = VIEW_WIDTH / 2;
-    credit.y = 196;
+    credit.y = 164;
     this.container.addChild(credit);
 
     this.cnTitle = cnText('三国吞食天地 II · 赤壁之战', 15, '#ffffff');
@@ -469,14 +470,51 @@ function buildTitleBackdrop(): Painter {
     const y = 192 + ((i * 53) % (VIEW_HEIGHT - 192));
     p.px(x, y, i % 3 === 0 ? 0x2a1a18 : 0x1a1012);
   }
-  // marching army silhouettes along the horizon
-  for (let i = 0; i < 22; i++) {
-    const x = 6 + i * 18 + (i % 3) * 3;
-    const h = 15 + (i % 4);
-    p.rect(x, 204 - h, 3, h, 0x0e0708);
-    p.rect(x - 1, 204 - h - 3, 5, 4, 0x0e0708);
-    p.line(x + 1, 204 - h, x + 5, 204 - h - 12, 0x0e0708);
-    p.rect(x + 4, 204 - h - 14, 3, 3, 0x0e0708);
+  // A battlefield, not a row of stick men: solid soldier silhouettes with
+  // banner ranks behind them, so the lower frame has depth instead of noise.
+  {
+    const bands: [number, number, number, number][] = [
+      [198, 0x22111a, 8, 0],    // far rank
+      [206, 0x170a10, 11, 1],   // mid rank
+      [216, 0x0b0608, 15, 2],   // near rank
+    ];
+    for (const [base, col, hgt, k] of bands) {
+      const stride = 46 + k * 14;
+      for (let x = 10 + k * 22; x < VIEW_WIDTH + stride; x += stride) {
+        const bodyH = hgt * (0.75 + k * 0.1);
+        // torso + head as one filled mass, wide enough to read as a figure
+        p.poly(
+          [
+            [x - 4.5, base],
+            [x - 4, base - bodyH * 0.7],
+            [x - 2.5, base - bodyH],
+            [x + 2.5, base - bodyH],
+            [x + 4, base - bodyH * 0.7],
+            [x + 4.5, base],
+          ],
+          col
+        );
+        p.ellipse(x, base - bodyH - 2.6, 3.2, 3.0, col);
+        // arms holding a raised polearm
+        p.rect(x - 5, base - bodyH * 0.62, 3, 2, col);
+        p.stroke(x + 3, base - bodyH * 0.55, x + 7, base - bodyH - 14 - k * 3, 1.6, col);
+        // polearm blade
+        p.poly([[x + 6, base - bodyH - 16 - k * 3], [x + 8.5, base - bodyH - 22 - k * 3], [x + 9, base - bodyH - 14 - k * 3]], col);
+      }
+      // tall banner poles between the ranks
+      for (let x = 34 + k * 30; x < VIEW_WIDTH; x += 120 - k * 16) {
+        const top = base - hgt - 34;
+        p.rect(x, top, 2, hgt + 34, col);
+        p.poly([[x + 2, top + 1], [x + 17, top + 5], [x + 15, top + 24], [x + 2, top + 20]], col);
+        p.poly([[x + 2, top + 1], [x + 17, top + 5], [x + 16, top + 9], [x + 2, top + 5]], 0x8f4a2a);
+      }
+    }
+    // torch line breaks up the mass and adds warm accents
+    for (let x = 40; x < VIEW_WIDTH; x += 118) {
+      p.ellipse(x, 203, 2.2, 3.2, 0x8a3418, 170);
+      p.ellipse(x, 202, 1.4, 2.2, 0xe0642a, 190);
+      p.ellipse(x, 201, 0.8, 1.2, 0xffd07a, 220);
+    }
   }
   // embers
   for (let i = 0; i < 44; i++) {

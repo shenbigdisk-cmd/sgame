@@ -42,10 +42,16 @@ function bar(p: Painter, x: number, y: number, w: number, h: number, ratio: numb
   p.rect(x, y + h - 1, w, 1, 0x0c0a0a);
   const fw = Math.max(0, Math.round((w - 2) * Math.max(0, Math.min(1, ratio))));
   p.rect(x + 1, y + 1, fw, h - 2, fill);
-  // top highlight + darker underside for that CPS1 plastic look
   if (fw > 1) {
-    p.rect(x + 1, y + 1, fw, 1, mix(fill, 0xffffff, 0.42));
-    p.rect(x + 1, y + h - 2, fw, 1, dark(fill, 0.32));
+    // three-step bevel: hot top rim, mid body glow, deep base — reads as a tube
+    p.rect(x + 1, y + 1, fw, 1, mix(fill, 0xffffff, 0.62));
+    p.rect(x + 1, y + 2, fw, Math.max(1, Math.floor(h * 0.34)), mix(fill, 0xffffff, 0.24));
+    p.rect(x + 1, y + h - 3, fw, 1, dark(fill, 0.3));
+    p.rect(x + 1, y + h - 2, fw, 1, dark(fill, 0.5));
+    // segment ticks
+    for (let sx = x + 1 + 12; sx < x + 1 + fw; sx += 12) {
+      p.rect(sx, y + 2, 1, h - 4, dark(fill, 0.34));
+    }
   }
 }
 

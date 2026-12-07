@@ -161,7 +161,9 @@ export class Game {
     }
     this.acc += dt;
     let steps = 0;
-    while (this.acc >= FIXED_DT && steps < 5) {
+    // Cap catch-up work: on a slow/software renderer a long frame must not
+    // snowball into a spiral of simulation steps.
+    while (this.acc >= FIXED_DT && steps < 3) {
       this.fixedUpdate();
       this.acc -= FIXED_DT;
       steps++;

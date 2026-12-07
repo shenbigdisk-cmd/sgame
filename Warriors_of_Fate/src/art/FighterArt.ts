@@ -183,8 +183,10 @@ export function buildFighterSheet(chars: Chars, opts: { scale?: number } = {}): 
       elbowFront: 0.5,
       armBack: 0.1,
       elbowBack: 0.7,
-      legFront: 0.14,
-      legBack: -0.16,
+      legFront: 0.3,
+      kneeFront: 0.26,
+      legBack: -0.34,
+      kneeBack: 0.1,
       wa: REST,
       wl: W,
       ...o,
@@ -505,7 +507,7 @@ export function buildRiderSheet(chars: Chars): RiderSprites {
     // ink the horse separately, then composite the rider on top
     drawHorse(p, centerX - 4, groundY, legPhase, bodyBob, chars.palette.armorDark, false);
     p.blit(rider, 0, RIDE_RISE - 22);
-    p.outline(0x0a0a10);
+    p.outline(0x0b0810);
     return p;
   };
 

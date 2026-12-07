@@ -160,6 +160,32 @@ export class Painter {
     }
   }
 
+  /**
+   * Tapered limb segment: thickness interpolates from `t0` at (x0,y0) to `t1`
+   * at (x1,y1). Flat `stroke()` reads as a stick, this reads as an arm.
+   */
+  public taper(
+    x0: number, y0: number, x1: number, y1: number,
+    t0: number, t1: number, c: Color, alpha = 255
+  ): void {
+    if (![x0, y0, x1, y1, t0, t1].every(Number.isFinite)) return;
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.min(600, Math.max(1, Math.ceil(len)));
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const cx = x0 + (x1 - x0) * t;
+      const cy = y0 + (y1 - y0) * t;
+      const rr = Math.max(0.5, (t0 + (t1 - t0) * t) / 2);
+      for (let yy = Math.floor(cy - rr); yy <= Math.ceil(cy + rr); yy++) {
+        for (let xx = Math.floor(cx - rr); xx <= Math.ceil(cx + rr); xx++) {
+          const ddx = xx + 0.5 - cx;
+          const ddy = yy + 0.5 - cy;
+          if (ddx * ddx + ddy * ddy <= rr * rr) this.px(xx, yy, c, alpha);
+        }
+      }
+    }
+  }
+
   public ellipse(cx: number, cy: number, rx: number, ry: number, c: Color, alpha = 255): void {
     if (![cx, cy, rx, ry].every(Number.isFinite)) return;
     if (rx <= 0 || ry <= 0) return;
@@ -225,20 +251,36 @@ export class Painter {
     }
   }
 
-  /** Add a 1px dark outline around every opaque cluster (classic arcade look). */
-  public outline(c: Color = 0x0a0a10, alpha = 255): void {
+  /**
+   * Add a dark outline around every opaque cluster (classic arcade look).
+   * `thickness` of 2 matches the chunky CPS1 silhouette better than a hairline.
+   */
+  public outline(c: Color = 0x0a0a10, alpha = 255, thickness = 1): void {
     const src = this.data.slice();
     const isSolid = (x: number, y: number): boolean => {
       if (x < 0 || y < 0 || x >= this.w || y >= this.h) return false;
       return src[(y * this.w + x) * 4 + 3] > 40;
     };
-    for (let y = 0; y < this.h; y++) {
-      for (let x = 0; x < this.w; x++) {
-        if (isSolid(x, y)) continue;
-        if (isSolid(x - 1, y) || isSolid(x + 1, y) || isSolid(x, y - 1) || isSolid(x, y + 1)) {
-          this.px(x, y, c, alpha);
+    for (let pass = 0; pass < thickness; pass++) {
+      const before = this.data.slice();
+      const solidAt = (x: number, y: number): boolean => {
+        if (x < 0 || y < 0 || x >= this.w || y >= this.h) return false;
+        return before[(y * this.w + x) * 4 + 3] > 40;
+      };
+      for (let y = 0; y < this.h; y++) {
+        for (let x = 0; x < this.w; x++) {
+          if (solidAt(x, y)) continue;
+          if (
+            solidAt(x - 1, y) || solidAt(x + 1, y) ||
+            solidAt(x, y - 1) || solidAt(x, y + 1) ||
+            solidAt(x - 1, y - 1) || solidAt(x + 1, y - 1) ||
+            solidAt(x - 1, y + 1) || solidAt(x + 1, y + 1)
+          ) {
+            this.px(x, y, c, alpha);
+          }
         }
       }
+      void isSolid;
     }
   }
 

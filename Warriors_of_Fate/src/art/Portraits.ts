@@ -86,22 +86,29 @@ export function drawPortrait(id: string, size = 40): Painter {
   // beard
   if (c.beardStyle !== 'none' && pal.beard) {
     if (c.beardStyle === 'long') {
+      // a jaw-hugging beard that leaves the mouth and cheeks visible, then
+      // flows down over the chest — the old version covered the whole face
+      p.ellipse(cx, hy + headR * 0.72, headR * 0.88, headR * 0.5, pal.beard);
       p.poly(
         [
-          [cx - headR * 0.95, hy + headR * 0.25],
-          [cx + headR * 0.95, hy + headR * 0.25],
-          [cx + headR * 0.85, hy + headR * 1.3],
-          [cx, size],
-          [cx - headR * 0.85, hy + headR * 1.3],
+          [cx - headR * 0.72, hy + headR * 0.6],
+          [cx + headR * 0.72, hy + headR * 0.6],
+          [cx + headR * 0.6, hy + headR * 1.35],
+          [cx, size * 0.99],
+          [cx - headR * 0.6, hy + headR * 1.35],
         ],
         pal.beard
       );
+      // lit strand highlights so it reads as hair, not a black bib
+      p.stroke(cx - headR * 0.35, hy + headR * 0.8, cx - headR * 0.2, size * 0.94, 1.2, bright(pal.beard, 0.22));
+      p.stroke(cx + headR * 0.3, hy + headR * 0.8, cx + headR * 0.16, size * 0.92, 1, bright(pal.beard, 0.14));
+      // moustache sweeping out from under the nose
       p.poly(
         [
-          [cx - headR * 0.9, hy + headR * 0.42],
-          [cx + headR * 0.9, hy + headR * 0.42],
-          [cx + headR * 0.5, hy + headR * 0.62],
-          [cx - headR * 0.5, hy + headR * 0.62],
+          [cx - headR * 0.62, hy + headR * 0.45],
+          [cx, hy + headR * 0.4],
+          [cx + headR * 0.62, hy + headR * 0.45],
+          [cx, hy + headR * 0.62],
         ],
         pal.beard
       );

@@ -69,17 +69,17 @@ export const Chars = {
         Object.assign(p, {
           hair: 0x101015,
           beard: 0x14141c,
-          armor: 0x2f7d4f,
-          armorDark: 0x1a4d2f,
-          armorLight: 0x5cbf85,
-          cloth: 0x2f7d4f,
-          clothDark: 0x194b30,
-          clothLight: 0x67c98d,
+          armor: 0x3c9b63,
+          armorDark: 0x175034,
+          armorLight: 0x8ce3ab,
+          cloth: 0x3c9b63,
+          clothDark: 0x155030,
+          clothLight: 0x9bebba,
           trim: 0xf2c544,
           trimDark: 0xa8801a,
           cape: 0x1f5d3a,
-          pants: 0x33483a,
-          boots: 0x1b1d22,
+          pants: 0x3d5747,
+          boots: 0x23262e,
           weaponMetal: 0xcfe3ef,
           weaponDark: 0x7f99a8,
           weaponAccent: 0x8b5a2b,
@@ -415,15 +415,27 @@ export function drawWarrior(
   const backLeg = limb(pose.backLeg);
   const frontLeg = limb(pose.frontLeg);
 
-  /* ---------------- back arm (behind everything) ---------------- */
-  p.stroke(backArm.a[0], backArm.a[1], backArm.b[0], backArm.b[1], armR * 2, deep(pal.cloth));
-  p.stroke(backArm.b[0], backArm.b[1], backArm.c[0], backArm.c[1], armR * 1.7, deep(pal.skin));
-  p.ellipse(backArm.c[0], backArm.c[1], armR, armR, deep(pal.skin));
+  /* ---------------- back arm (shaded, behind everything) ---------------- */
+  {
+    const aw = armR;
+    // sleeve tapers into the forearm, the elbow gets a real joint
+    p.taper(backArm.a[0], backArm.a[1], backArm.b[0], backArm.b[1], aw * 2.3, aw * 1.7, deep(pal.cloth));
+    p.ellipse(backArm.b[0], backArm.b[1], aw * 1.05, aw * 1.0, deep(pal.cloth));
+    // bracer cuff catches the rim light even on the shaded arm
+    p.taper(backArm.b[0], backArm.b[1], backArm.c[0], backArm.c[1], aw * 1.75, aw * 1.35, deep(pal.skin));
+    p.ellipse(backArm.c[0], backArm.c[1], aw * 1.15, aw * 1.05, deep(pal.skin));
+  }
 
   /* ---------------- back leg ---------------- */
-  p.stroke(backLeg.a[0], backLeg.a[1], backLeg.b[0], backLeg.b[1], legR * 2, deep(pal.pants));
-  p.stroke(backLeg.b[0], backLeg.b[1], backLeg.c[0], backLeg.c[1], legR * 1.8, deep(pal.pants));
-  p.stroke(backLeg.c[0] - 1, backLeg.c[1], backLeg.c[0] + H * 0.06, backLeg.c[1], legR * 1.6, deep(pal.boots));
+  {
+    // thigh swells, knee narrows, boot flares out at the ankle
+    p.taper(backLeg.a[0], backLeg.a[1], backLeg.b[0], backLeg.b[1], legR * 2.2, legR * 1.55, deep(pal.pants));
+    p.ellipse(backLeg.b[0], backLeg.b[1], legR * 1.0, legR * 0.9, deep(pal.pants));
+    p.taper(backLeg.b[0], backLeg.b[1], backLeg.c[0], backLeg.c[1], legR * 1.5, legR * 1.75, deep(pal.pants));
+    // boot: ankle + sole
+    p.ellipse(backLeg.c[0] - 1, backLeg.c[1] - 1, legR * 1.5, legR * 1.0, deep(pal.boots));
+    p.rect(backLeg.c[0] - legR * 1.2, backLeg.c[1], H * 0.075, 2, dark(deep(pal.boots), 0.3));
+  }
 
   /* ---------------- cape ---------------- */
   if (chars.cape && pal.cape && opts.action !== 'down') {
@@ -465,6 +477,9 @@ export function drawWarrior(
     // harness cross strap
     p.stroke(NP[0] - 1, NP[1] + 2, HP[0] + 1, HP[1] - 2, 2.4, base(pal.trim));
     p.stroke(NP[0] - 1, NP[1] + 2, HP[0] + 1, HP[1] - 2, 1, base(pal.trimDark));
+    // rim light down the back edge and a specular on the chest plate
+    p.stroke(t[0][0] + 1, t[0][1] + 2, t[3][0] + 1, t[3][1] - 2, 1.4, lite(pal.armor));
+    p.ellipse(NP[0] - shoulderW * 0.35, NP[1] + (HP[1] - NP[1]) * 0.3, hipW * 0.5, hipW * 0.42, bright(lite(pal.armor), 0.2));
     // collar
     p.poly(
       [
@@ -475,9 +490,13 @@ export function drawWarrior(
       ],
       deep(pal.armorDark)
     );
-    // belt
-    p.rect(HP[0] - hipW * 1.15, HP[1] - 2, hipW * 2.3, 4, base(pal.trim));
-    p.rect(HP[0] - hipW * 1.15, HP[1] + 1, hipW * 2.3, 1, base(pal.trimDark));
+    // belt: gold sash with a dark under-edge so the torso reads separately
+    p.rect(HP[0] - hipW * 1.3, HP[1] - 3, hipW * 2.6, 5, base(pal.trim));
+    p.rect(HP[0] - hipW * 1.3, HP[1] - 3, hipW * 2.6, 1, bright(base(pal.trim), 0.35));
+    p.rect(HP[0] - hipW * 1.3, HP[1] + 1, hipW * 2.6, 2, dark(base(pal.trimDark), 0.35));
+    // belt buckle
+    p.rect(HP[0] - 2, HP[1] - 3, 5, 5, base(pal.trimDark));
+    p.rect(HP[0] - 1, HP[1] - 2, 3, 3, bright(base(pal.trim), 0.2));
     // hanging skirt plates
     const skirtH = H * 0.105;
     const sway = Math.sin(phase) * 1.4;
@@ -497,9 +516,25 @@ export function drawWarrior(
     }
   }
 
+  /* ---------------- pauldrons (over the torso, under the head) ---------------- */
+  {
+    const pr = H * 0.062 * chars.pauldron * (0.9 + bulk * 0.12);
+    const p0 = W(shoulder[0] - sd[0] * shoulderW * 0.55, shoulder[1] + H * 0.012);
+    const p1 = W(shoulder[0] + sd[0] * shoulderW * 0.35, shoulder[1] + H * 0.03);
+    // back plate (shaded)
+    p.ellipse(p1[0], p1[1], pr * 0.95, pr * 0.8, darken(pal.armor));
+    p.ellipse(p1[0], p1[1] - 1, pr * 0.8, pr * 0.6, base(pal.armorDark));
+    // front plate (lit) with two lamellar bands and a gold rim
+    p.ellipse(p0[0], p0[1], pr, pr * 0.86, base(pal.armor));
+    p.ellipse(p0[0] - 1, p0[1] - 2, pr * 0.78, pr * 0.6, lite(pal.armor));
+    p.ring(p0[0], p0[1], pr, pr * 0.86, base(pal.armorDark), 1.2);
+    p.stroke(p0[0] - pr * 0.85, p0[1] + pr * 0.2, p0[0] + pr * 0.85, p0[1] + pr * 0.15, 1, base(pal.trim));
+    p.stroke(p0[0] - pr * 0.8, p0[1] + pr * 0.5, p0[0] + pr * 0.8, p0[1] + pr * 0.45, 1, darken(pal.armorDark));
+  }
+
   /* ---------------- head ---------------- */
   {
-    const hr = H * 0.098 * (bulk > 1.2 ? 1.03 : 1);
+    const hr = H * 0.108 * (bulk > 1.2 ? 1.03 : 1);
     const hx = NP[0] + Math.sin(lean) * H * 0.03 + pose.headX;
     const hy = NP[1] - hr * 0.85 + pose.headY;
     // neck
@@ -520,9 +555,12 @@ export function drawWarrior(
     p.ellipse(hx - hr * 0.15, hy + hr * 0.42, hr * 0.66, hr * 0.5, base(pal.skin));
     // ear
     p.ellipse(hx + hr * 0.62, hy + hr * 0.05, hr * 0.2, hr * 0.28, base(pal.skinDark));
-    // eye (left facing)
-    p.rect(hx - hr * 0.72, hy - hr * 0.15, 3, 2, base(0x1a1420));
-    p.rect(hx - hr * 0.72, hy - hr * 0.15, 1, 1, base(0xffffff));
+    // cheekbone highlight keeps the face from reading as a flat blob
+    p.ellipse(hx - hr * 0.55, hy + hr * 0.1, hr * 0.5, hr * 0.42, bright(base(pal.skin), 0.16));
+    // eye (left facing): white, iris, heavy upper lid
+    p.rect(hx - hr * 0.82, hy - hr * 0.24, 4, 3, base(0xf6f2ee));
+    p.rect(hx - hr * 0.66, hy - hr * 0.24, 2, 2, base(0x201820));
+    p.rect(hx - hr * 0.82, hy - hr * 0.38, 4, 1, deep(pal.skinDark));
     // fierce brow
     p.poly(
       [
@@ -545,16 +583,17 @@ export function drawWarrior(
       if (chars.beardStyle === 'long') {
         // moustache under the nose
         p.stroke(hx - hr * 0.95, hy + hr * 0.3, hx + hr * 0.55, hy + hr * 0.24, 2.4, bc);
-        // flowing beard from the jaw down over the chest
+        // flowing beard: starts at the chin line so the face stays readable
+        p.ellipse(hx - hr * 0.2, hy + hr * 0.55, hr * 0.85, hr * 0.42, bc);
         p.poly(
           [
-            [hx - hr * 0.9, hy + hr * 0.35],
-            [hx + hr * 0.6, hy + hr * 0.3],
-            [hx + hr * 0.75, hy + hr * 1.35],
-            [hx + hr * 0.25, hy + hr * 2.5],
-            [hx - hr * 0.15, hy + hr * 2.9],
-            [hx - hr * 0.55, hy + hr * 2.1],
-            [hx - hr * 0.8, hy + hr * 1.1],
+            [hx - hr * 0.85, hy + hr * 0.62],
+            [hx + hr * 0.55, hy + hr * 0.58],
+            [hx + hr * 0.75, hy + hr * 1.45],
+            [hx + hr * 0.25, hy + hr * 2.45],
+            [hx - hr * 0.15, hy + hr * 2.85],
+            [hx - hr * 0.6, hy + hr * 2.0],
+            [hx - hr * 0.78, hy + hr * 1.15],
           ],
           bc
         );
@@ -720,22 +759,39 @@ export function drawWarrior(
     }
   }
 
-  /* ---------------- front leg ---------------- */
-  p.stroke(frontLeg.a[0], frontLeg.a[1], frontLeg.b[0], frontLeg.b[1], legR * 2.1, base(pal.pants));
-  p.stroke(frontLeg.b[0], frontLeg.b[1], frontLeg.c[0], frontLeg.c[1], legR * 1.9, base(pal.pants));
-  // greave highlight
+  /* ---------------- front leg (lit side) ---------------- */
+  {
+    // thigh reads lighter than the shaded back leg, knee gets a plate
+    p.taper(frontLeg.a[0], frontLeg.a[1], frontLeg.b[0], frontLeg.b[1], legR * 2.25, legR * 1.7, base(pal.pants));
+    p.ellipse(frontLeg.b[0], frontLeg.b[1], legR * 1.05, legR * 0.95, base(pal.pants));
+    p.taper(frontLeg.b[0], frontLeg.b[1], frontLeg.c[0], frontLeg.c[1], legR * 1.65, legR * 1.45, base(pal.pants));
+    // front-edge rim light along the thigh and shin
+    p.stroke(frontLeg.a[0] - legR * 0.7, frontLeg.a[1] + 1, frontLeg.b[0] - legR * 0.6, frontLeg.b[1], 1, bright(base(pal.pants), 0.22));
+    p.stroke(frontLeg.b[0] - legR * 0.5, frontLeg.b[1] + 1, frontLeg.c[0] - legR * 0.45, frontLeg.c[1] - 1, 1, bright(base(pal.pants), 0.16));
+    // knee cop
+    p.ellipse(frontLeg.b[0] - 1, frontLeg.b[1], legR * 0.95, legR * 0.7, base(pal.armorDark));
+    p.ellipse(frontLeg.b[0] - 1.5, frontLeg.b[1] - 1, legR * 0.6, legR * 0.4, bright(base(pal.armorDark), 0.25));
+    // boot with a defined ankle and sole
+    p.ellipse(frontLeg.c[0], frontLeg.c[1] - 1, legR * 1.35, legR * 0.95, base(pal.boots));
+    p.ellipse(frontLeg.c[0] + legR * 0.5, frontLeg.c[1], legR * 1.5, legR * 0.72, base(pal.boots));
+    p.rect(frontLeg.c[0] - legR * 0.6, frontLeg.c[1] + 1, H * 0.085, 2, dark(base(pal.boots), 0.45));
+    p.rect(frontLeg.c[0] - 2, frontLeg.c[1] - 4, 2, 3, base(pal.trimDark));
+  }
 
-  // boot
-  p.stroke(frontLeg.c[0] - 1, frontLeg.c[1], frontLeg.c[0] + H * 0.065, frontLeg.c[1] - 0.5, legR * 1.9, base(pal.boots));
-  p.rect(frontLeg.c[0] - 2, frontLeg.c[1] - 3, 2, 3, base(pal.trimDark));
-
-  /* ---------------- front arm ---------------- */
-  p.stroke(frontArm.a[0], frontArm.a[1], frontArm.b[0], frontArm.b[1], armR * 2.1, base(pal.cloth));
-
-  p.stroke(frontArm.b[0], frontArm.b[1], frontArm.c[0], frontArm.c[1], armR * 1.8, base(pal.skin));
-  p.ellipse(frontArm.c[0], frontArm.c[1], armR * 1.05, armR * 1.05, base(pal.skin));
-  // bracer
-  p.stroke(frontArm.b[0], frontArm.b[1], (frontArm.b[0] + frontArm.c[0]) / 2, (frontArm.b[1] + frontArm.c[1]) / 2, armR * 1.9, base(pal.trimDark));
+  /* ---------------- front arm (lit side) ---------------- */
+  {
+    p.taper(frontArm.a[0], frontArm.a[1], frontArm.b[0], frontArm.b[1], armR * 2.35, armR * 1.8, base(pal.cloth));
+    p.ellipse(frontArm.b[0], frontArm.b[1], armR * 1.1, armR * 1.0, base(pal.cloth));
+    // sleeve trim at the elbow
+    p.stroke(frontArm.b[0] - armR * 0.9, frontArm.b[1] + armR * 0.2, frontArm.b[0] + armR * 0.9, frontArm.b[1] + armR * 0.1, 1.2, base(pal.trim));
+    p.taper(frontArm.b[0], frontArm.b[1], frontArm.c[0], frontArm.c[1], armR * 1.8, armR * 1.5, base(pal.skin));
+    // rim light down the top of the forearm
+    p.stroke(frontArm.b[0] - armR * 0.5, frontArm.b[1] - armR * 0.6, frontArm.c[0] - armR * 0.4, frontArm.c[1] - armR * 0.5, 1, bright(base(pal.skin), 0.25));
+    // bracer plates
+    p.taper(frontArm.b[0] + (frontArm.c[0] - frontArm.b[0]) * 0.45, frontArm.b[1] + (frontArm.c[1] - frontArm.b[1]) * 0.45, frontArm.c[0], frontArm.c[1], armR * 1.85, armR * 1.65, base(pal.trimDark));
+    p.ellipse(frontArm.c[0], frontArm.c[1], armR * 1.15, armR * 1.05, base(pal.skin));
+    p.ellipse(frontArm.c[0] - 1, frontArm.c[1] - 1, armR * 0.7, armR * 0.55, bright(base(pal.skin), 0.18));
+  }
 
   // pauldrons
   const pauldronR = H * 0.05 * chars.pauldron;
@@ -753,9 +809,8 @@ export function drawWarrior(
 
   drawWeapon(p, chars, frontArm.c, pose, opts, base, darken, lite);
 
-  p.outline(0x0a0a10);
-  // @ts-ignore debug
-  if (Math.random() < 2) {}
+  // chunky near-black silhouette, like the CPS1 originals
+  p.outline(0x0b0810, 255, 2);
   return p;
 }
 
@@ -804,14 +859,24 @@ function drawWeapon(
       ],
       col
     );
-    p.stroke(from[0] - nx * w0 * 0.15, from[1] - ny * w0 * 0.15, to[0] - nx * w1 * 0.15, to[1] - ny * w1 * 0.15, 1.4, shade);
+    // dark back edge and a bright specular running the length of the blade
+    p.stroke(from[0] - nx * w0 * 0.15, from[1] - ny * w0 * 0.15, to[0] - nx * w1 * 0.15, to[1] - ny * w1 * 0.15, 1.6, shade);
     if (shine) {
-      p.line(
-        from[0] + nx * w0 * 0.75,
-        from[1] + ny * w0 * 0.75,
-        to[0] + nx * w1 * 0.6,
-        to[1] + ny * w1 * 0.6,
+      p.stroke(
+        from[0] + nx * w0 * 0.7,
+        from[1] + ny * w0 * 0.7,
+        to[0] + nx * w1 * 0.55,
+        to[1] + ny * w1 * 0.55,
+        1.2,
         lite(pal.weaponMetal)
+      );
+      p.stroke(
+        from[0] + nx * w0 * 0.25,
+        from[1] + ny * w0 * 0.25,
+        to[0] + nx * w1 * 0.2,
+        to[1] + ny * w1 * 0.2,
+        1,
+        bright(metal, 0.28)
       );
     }
   };
@@ -835,9 +900,13 @@ function drawWeapon(
     case 'guandao':
     case 'halberd': {
       const b0: [number, number] = [hand[0] + dx * len * 0.58, hand[1] + dy * len * 0.58];
-      // haft
-      p.stroke(butt[0], butt[1], b0[0], b0[1], 2.2, wood);
-      p.stroke(butt[0], butt[1], butt[0] + dx * 5, butt[1] + dy * 5, 3.4, trim);
+      // haft: 3px pole with a lit edge so it never reads as a hairline
+      p.taper(butt[0], butt[1], b0[0], b0[1], 3.4, 3.0, wood);
+      p.stroke(butt[0] - nx * 0.9, butt[1] - ny * 0.9, b0[0] - nx * 0.8, b0[1] - ny * 0.8, 1, bright(wood, 0.3));
+      p.stroke(butt[0] + nx * 0.9, butt[1] + ny * 0.9, b0[0] + nx * 0.8, b0[1] + ny * 0.8, 1, dark(wood, 0.45));
+      // grip wrap where the hand is + butt cap
+      p.stroke(hand[0] - dx * 5, hand[1] - dy * 5, hand[0] + dx * 5, hand[1] + dy * 5, 3.6, base(pal.trimDark));
+      p.ellipse(butt[0], butt[1], 2.2, 2.2, trim);
       // dragon-mouth socket
       p.ellipse(b0[0], b0[1], H * 0.035, H * 0.035, trim);
       p.ellipse(b0[0], b0[1], H * 0.018, H * 0.018, base(pal.trimDark));
@@ -865,7 +934,16 @@ function drawWeapon(
     }
     case 'spear': {
       const b0: [number, number] = [hand[0] + dx * len * 0.74, hand[1] + dy * len * 0.74];
-      p.stroke(butt[0], butt[1], b0[0], b0[1], 1.8, wood);
+      p.taper(butt[0], butt[1], b0[0], b0[1], 2.8, 2.4, wood);
+      p.stroke(butt[0] - nx * 0.7, butt[1] - ny * 0.7, b0[0] - nx * 0.6, b0[1] - ny * 0.6, 1, bright(wood, 0.28));
+      p.stroke(butt[0] + nx * 0.7, butt[1] + ny * 0.7, b0[0] + nx * 0.6, b0[1] + ny * 0.6, 1, dark(wood, 0.45));
+      // bindings along the shaft
+      for (let k = 1; k <= 2; k++) {
+        const t = k / 3;
+        const mx = butt[0] + (b0[0] - butt[0]) * t;
+        const my = butt[1] + (b0[1] - butt[1]) * t;
+        p.stroke(mx - nx * 1.4, my - ny * 1.4, mx + nx * 1.4, my + ny * 1.4, 1.6, base(pal.trimDark));
+      }
       p.ellipse(b0[0], b0[1], H * 0.028, H * 0.028, trim);
       wedge(b0, tip, H * 0.035, H * 0.045, metal, metalD);
       // leaf flare
@@ -951,19 +1029,29 @@ function drawWeapon(
       break;
     }
     case 'bow': {
-      const cx = hand[0];
-      const cy = hand[1];
-      const bowR = H * 0.22;
+      // Recurve bow held vertically in the fist. Bow tips and the string are
+      // clamped to the frame: an unclamped string drew long stray white lines.
+      const cx = Math.min(p.w - 6, Math.max(6, hand[0]));
+      const cy = Math.min(p.h - 4, Math.max(4, hand[1]));
+      const bowR = Math.min(H * 0.2, cy - 2, p.h - cy - 2);
       const bend = Math.cos(a) * 3;
       const limbCol = base(0x8a5a2b);
-      p.stroke(cx - 2, cy - bowR, cx + bend, cy - bowR * 0.35, 2.4, limbCol);
-      p.stroke(cx + bend, cy - bowR * 0.35, cx + bend, cy + bowR * 0.35, 2.6, limbCol);
-      p.stroke(cx + bend, cy + bowR * 0.35, cx - 2, cy + bowR, 2.4, limbCol);
-      p.stroke(cx - 2, cy - bowR, cx - 2, cy - bowR * 0.75, 2.4, trim);
-      p.stroke(cx - 2, cy + bowR * 0.75, cx - 2, cy + bowR, 2.4, trim);
-      p.rect(cx + bend - 2, cy - 3, 4, 7, base(pal.cloth));
-      p.line(cx - 2, cy - bowR, cx - 5, cy, lite(pal.weaponDark));
-      p.line(cx - 5, cy, cx - 2, cy + bowR, lite(pal.weaponDark));
+      const limbHi = bright(limbCol, 0.25);
+      const limbDk = dark(limbCol, 0.4);
+      // upper limb, grip, lower limb
+      p.taper(cx - 1, cy - bowR, cx + bend, cy - bowR * 0.3, 2.0, 2.8, limbCol);
+      p.taper(cx + bend, cy - bowR * 0.3, cx + bend, cy + bowR * 0.3, 2.8, 2.8, limbDk);
+      p.taper(cx + bend, cy + bowR * 0.3, cx - 1, cy + bowR, 2.8, 2.0, limbCol);
+      p.stroke(cx - 1.4, cy - bowR, cx + bend - 1, cy - bowR * 0.3, 1, limbHi);
+      // gold nocks
+      p.stroke(cx - 1, cy - bowR, cx - 1, cy - bowR + 2.5, 2.4, trim);
+      p.stroke(cx - 1, cy + bowR - 2.5, cx - 1, cy + bowR, 2.4, trim);
+      // leather grip wrap
+      p.rect(cx + bend - 2.5, cy - 3.5, 5, 7, base(pal.cloth));
+      p.stroke(cx + bend - 2.5, cy - 2, cx + bend + 2.5, cy - 2, 1, dark(base(pal.cloth), 0.35));
+      p.stroke(cx + bend - 2.5, cy + 1, cx + bend + 2.5, cy + 1, 1, dark(base(pal.cloth), 0.35));
+      // bowstring: one taut line between the nocks, nudged toward the archer
+      p.stroke(cx - 1, cy - bowR + 1, cx - 1, cy + bowR - 1, 1, mix(lite(pal.weaponDark), 0xffffff, 0.45));
       break;
     }
     case 'fist':

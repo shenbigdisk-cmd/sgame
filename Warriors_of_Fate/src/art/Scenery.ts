@@ -51,30 +51,45 @@ function pines(p: Painter, y: number, scale: number, col: Color, colDark: Color,
 
 function mountainRange(p: Painter, baseY: number, height: number, col: Color, seed: number): void {
   const r = rng(seed);
+  const lit = bright(col, 0.34);
+  const shade = dark(col, 0.38);
   let x = -40;
   while (x < TILE_W + 40) {
     const w = 70 + r() * 90;
     const hh = height * (0.6 + r() * 0.6);
-    p.poly(
-      [
-        [x, baseY],
-        [x + w * 0.45, baseY - hh],
-        [x + w * 0.7, baseY - hh * 0.72],
-        [x + w, baseY],
-      ],
-      col
-    );
+    const peak = [x + w * 0.45, baseY - hh];
+    // shaded body
+    p.poly([[x, baseY], peak, [x + w * 0.7, baseY - hh * 0.72], [x + w, baseY]], col);
+    // sunlit left face catches the light
+    p.poly([[x, baseY], peak, [x + w * 0.34, baseY - hh * 0.42], [x + w * 0.16, baseY]], lit);
+    // dark right face
+    p.poly([[x + w * 0.34, baseY - hh * 0.42], peak, [x + w * 0.7, baseY - hh * 0.72], [x + w, baseY], [x + w * 0.55, baseY]], shade);
+    // snow / rock ridge along the crest
+    p.stroke(peak[0] - w * 0.1, peak[1] + hh * 0.12, peak[0], peak[1], 1, bright(lit, 0.18));
     x += w * 0.62;
   }
 }
 
 function cloudBank(p: Painter, y: number, col: Color, seed: number): void {
   const r = rng(seed);
-  for (let x = -60; x < TILE_W + 60; x += 90) {
-    const w = 60 + r() * 70;
-    const h = 6 + r() * 7;
-    p.ellipse(x, y + r() * 8, w * 0.5, h, col);
-    p.ellipse(x + w * 0.28, y - h * 0.35, w * 0.32, h * 0.8, col);
+  const lit = bright(col, 0.18);
+  const under = dark(col, 0.16);
+  // flat-bottomed strata clouds: a few low lobes, darker underside, lit crown
+  for (let x = -80; x < TILE_W + 80; x += 130) {
+    if (r() > 0.82) continue;
+    const w = 54 + r() * 56;
+    const h = 3 + r() * 4;
+    const yy = y + r() * 10;
+    for (let i = 0; i < 4; i++) {
+      const t = i / 3;
+      const lx = x + (t - 0.5) * w;
+      const lw = w * (0.16 + r() * 0.12);
+      const lh = h * (0.55 + Math.sin(t * Math.PI) * 0.75);
+      p.ellipse(lx, yy + 1, lw, lh * 0.7, under);
+      p.ellipse(lx, yy, lw, lh, col);
+      p.ellipse(lx, yy - lh * 0.4, lw * 0.72, lh * 0.6, lit);
+    }
+    p.rect(x - w * 0.4, yy + h * 0.55, w * 0.8, 1, under);
   }
 }
 
@@ -343,63 +358,143 @@ export function buildScenery(theme: Theme, seed = 7): SceneryLayers {
   };
   const [gBase, gLight, gDark] = groundTopColors[theme];
 
-  for (let y = gTop; y < LAYER_H; y++) {
-    const t = (y - gTop) / (LAYER_H - gTop);
-    ground.rect(0, y, TILE_W, 1, mix(gLight, gDark, t * 0.9));
-  }
-  // grass / dirt speckles, cliffs and stones
   const gr = rng(seed * 13 + 5);
   const deck = theme === 'bridge' || theme === 'ship';
-  if (!deck) for (let i = 0; i < 420; i++) {
-    const x = gr() * TILE_W;
-    const y = gTop + 4 + gr() * (LAYER_H - gTop - 4);
-    const len = 1 + gr() * 3;
-    ground.rect(x, y, len, 1, gr() > 0.5 ? gBase : gDark);
-  }
-  // path ruts
-  if (!deck) for (let x = 0; x < TILE_W; x += 5) {
-    const y = gTop + 26 + Math.sin(x * 0.03) * 3 + Math.sin(x * 0.011) * 5;
-    ground.rect(x, y, 4, 1, dark(gBase, 0.18));
-  }
-  // wooden decking for bridge / ship stages
-  if (theme === 'bridge' || theme === 'ship') {
+
+  if (deck) {
+    /* ---------------- wooden deck ---------------- */
     for (let y = gTop; y < LAYER_H; y++) {
       const t = (y - gTop) / (LAYER_H - gTop);
-      ground.rect(0, y, TILE_W, 1, mix(0x8a6238, 0x3c2410, t * 0.85));
+      ground.rect(0, y, TILE_W, 1, mix(0x9a6d3e, 0x3c2410, t * 0.9));
     }
     for (let x = 0; x < TILE_W; x += 18) {
-      ground.rect(x, gTop, 2, LAYER_H - gTop, 0x3a2110);
+      ground.rect(x, gTop, 2, LAYER_H - gTop, 0x2e1a0c);
+      ground.rect(x + 2, gTop, 1, LAYER_H - gTop, 0x8a5f34);
     }
-    for (let y = gTop + 6; y < LAYER_H; y += 9) {
-      ground.rect(0, y, TILE_W, 1, 0x5a3a1e);
+    for (let y = gTop + 7; y < LAYER_H; y += 9) {
+      ground.rect(0, y, TILE_W, 1, 0x4a2d16);
+      ground.rect(0, y + 1, TILE_W, 1, 0x9c7444);
     }
-    for (let i = 0; i < 40; i++) {
+    // nails + plank grain
+    for (let i = 0; i < 120; i++) {
       const x = gr() * TILE_W;
       const y = gTop + gr() * (LAYER_H - gTop);
-      ground.rect(x, y, 6, 1, 0x9c7444);
+      ground.rect(x, y, 4 + gr() * 5, 1, 0x6b4524);
+      if (gr() > 0.82) ground.px(x, y, 0xc9a670);
+    }
+    for (let x = 6; x < TILE_W; x += 18) {
+      for (let y = gTop + 6; y < LAYER_H; y += 9) ground.px(x, y, 0x1e1108);
+    }
+  } else {
+    /* ---------------- earth belt ---------------- */
+    // base gradient with a slight left-to-right tint shift so it never reads flat
+    for (let y = gTop; y < LAYER_H; y++) {
+      const t = (y - gTop) / (LAYER_H - gTop);
+      for (let x = 0; x < TILE_W; x += 8) {
+        const w = (Math.sin((x + y * 3) * 0.02) + 1) * 0.5;
+        ground.rect(x, y, 8, 1, mix(mix(gLight, gDark, t * 0.92), mix(gBase, gDark, t * 0.9), w * 0.35));
+      }
+    }
+    // a worn dirt track winds through the belt
+    const trackY = (x: number) =>
+      gTop + 30 + Math.sin(x * 0.012) * 6 + Math.sin(x * 0.031 + 1.3) * 3;
+    for (let x = 0; x < TILE_W; x++) {
+      const cy = Math.round(trackY(x));
+      for (let d = -9; d <= 9; d++) {
+        const k = 1 - Math.abs(d) / 10;
+        ground.px(x, cy + d, mix(gBase, 0xa08a5c, 0.22 * k), 90);
+      }
+      if (x % 3 === 0) ground.px(x, cy - 9, dark(gDark, 0.15), 150);
+      if (x % 4 === 0) ground.px(x, cy + 9, mix(gDark, 0x000000, 0.2), 150);
+    }
+    // clods and pebbles: light top + dark bottom so they read as 3D
+    for (let i = 0; i < 260; i++) {
+      const x = gr() * TILE_W;
+      const y = gTop + 3 + gr() * (LAYER_H - gTop - 6);
+      const rw = 1 + gr() * 2.6;
+      if (gr() > 0.45) {
+        ground.ellipse(x, y, rw, rw * 0.7, mix(gLight, 0xdcd0ae, 0.35));
+        ground.ellipse(x, y + 1, rw, rw * 0.5, dark(gDark, 0.25));
+        ground.px(x - rw * 0.4, y - rw * 0.3, bright(gLight, 0.3));
+      } else {
+        ground.ellipse(x, y, rw, rw * 0.6, dark(gBase, 0.2));
+        ground.px(x, y - 1, bright(gLight, 0.2));
+      }
+    }
+    // sparse tufts: low contrast so they read as texture, not decoration
+    for (let i = 0; i < 110; i++) {
+      const x = gr() * TILE_W;
+      const y = gTop + 4 + gr() * (LAYER_H - gTop - 6);
+      const green = mix(gDark, 0x4a6030, 0.55 + gr() * 0.25);
+      const tall = 1 + gr() * 1.6;
+      ground.px(x, y - tall, green);
+      ground.px(x, y - tall + 1, green);
+      if (gr() > 0.6) ground.px(x + 1, y - tall + 1, dark(green, 0.25));
+    }
+    // a handful of dry clumps, kept dark and small
+    for (let i = 0; i < 26; i++) {
+      const x = gr() * TILE_W;
+      const y = gTop + 12 + gr() * (LAYER_H - gTop - 16);
+      ground.ellipse(x + 1, y + 1, 2.4, 1, dark(gDark, 0.45), 110);
+      for (let k = -1; k <= 1; k++) {
+        ground.px(x + k, y - 1 - Math.abs(k), mix(gBase, 0x6b6b3c, 0.4));
+        ground.px(x + k, y - Math.abs(k), mix(gBase, 0x6b6b3c, 0.25));
+      }
+    }
+    // cracks in the dry earth
+    for (let i = 0; i < 22; i++) {
+      let x = gr() * TILE_W;
+      let y = gTop + 14 + gr() * (LAYER_H - gTop - 22);
+      for (let k = 0; k < 6; k++) {
+        ground.px(x, y, dark(gBase, 0.45), 150);
+        x += gr() * 3 - 1.5;
+        y += gr() * 2 - 0.6;
+      }
+    }
+    // grass verge along the top edge of the belt
+    for (let x = 0; x < TILE_W; x++) {
+      const h = 2 + ((x * 7) % 3) + ((x * 13) % 2);
+      ground.rect(x, gTop - h + 1, 1, h, mix(gDark, 0x3f5528, 0.6));
+      if ((x * 5) % 4 === 0) ground.px(x, gTop - h, 0x5e7a38);
     }
   }
 
-  // grass verge at the top of the belt
-  if (!deck) for (let x = 0; x < TILE_W; x += 4) {
-    const h = 2 + ((x * 7) % 3);
-    ground.rect(x, gTop - h + 1, 3, h, mix(gDark, 0x3a4a28, 0.55));
-    ground.rect(x, gTop - h + 1, 3, 1, 0x546b36);
-  }
-  // scattered stones and tufts on the belt
-  if (!deck) for (let i = 0; i < 90; i++) {
-    const x = gr() * TILE_W;
-    const y = gTop + 6 + gr() * (LAYER_H - gTop - 10);
-    if (gr() > 0.55) {
-      ground.ellipse(x, y, 1.5 + gr() * 2, 1 + gr() * 1.2, mix(gLight, 0xffffff, 0.15));
-      ground.px(x, y + 1, dark(gBase, 0.3));
-    } else {
-      for (let k = 0; k < 3; k++) ground.rect(x + k, y - 3 - gr() * 2, 1, 4, mix(gDark, 0x4a6a30, 0.6));
+  /* ---------------- `near` layer: scrub line + contact shadow ---------------- */
+  {
+    const nr = rng(seed * 31 + 11);
+    // low bushes sitting just below the horizon give the belt real depth
+    for (let x = -20; x < TILE_W + 20; x += 23) {
+      if (nr() > 0.72) continue;
+      const bw = 9 + nr() * 13;
+      const bh = 4 + nr() * 6;
+      const bx = x + nr() * 10;
+      const by = gTop + 1 + nr() * 2;
+      near.ellipse(bx, by, bw * 0.5, bh * 0.6, 0x22301f);
+      near.ellipse(bx - bw * 0.12, by - bh * 0.22, bw * 0.4, bh * 0.5, 0x33472b);
+      near.ellipse(bx - bw * 0.2, by - bh * 0.34, bw * 0.22, bh * 0.3, 0x4a6236);
+      for (let k = 0; k < 7; k++) {
+        const tx = bx - bw * 0.4 + nr() * bw * 0.8;
+        near.rect(tx, by - bh * 0.5 - nr() * bh * 0.5, 1, 2 + nr() * 3, 0x3d5730);
+      }
+    }
+    // thin AO gradient under the horizon, sells the ground plane
+    for (let y = gTop - 1; y < gTop + 7; y++) {
+      const a = Math.round(70 * (1 - (y - (gTop - 1)) / 8));
+      near.rect(0, y, TILE_W, 1, 0x10140e, a);
+    }
+    // occasional taller grass clump for silhouette variety
+    for (let x = 12; x < TILE_W; x += 78) {
+      const hh = 10 + nr() * 8;
+      for (let k = 0; k < 5; k++) {
+        const gx = x + k * 2 + nr() * 2;
+        near.stroke(gx, gTop, gx + nr() * 4 - 2, gTop - hh * (0.5 + nr() * 0.5), 1, k % 2 ? 0x4d6b38 : 0x35502a);
+      }
     }
   }
-  // darker bottom for foreground depth
-  for (let y = LAYER_H - 22; y < LAYER_H; y++) {
-    ground.rect(0, y, TILE_W, 1, mix(gDark, 0x000000, (y - (LAYER_H - 22)) / 60));
+
+  // darker foreground band so the belt reads as a receding plane
+  for (let y = LAYER_H - 26; y < LAYER_H; y++) {
+    ground.rect(0, y, TILE_W, 1, mix(gDark, 0x000000, (y - (LAYER_H - 26)) / 42), 120);
   }
 
   return { sky, far, mid, near, ground };

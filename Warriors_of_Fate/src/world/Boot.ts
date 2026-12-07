@@ -59,10 +59,10 @@ export function buildStageVisuals(theme: Theme, script: {
   };
 
   const skyC = band(layers.sky, 0);
-  const farC = band(layers.far, 0);
-  const midC = band(layers.mid, 0);
-  const nearC = band(layers.near, 0);
-  const groundC = band(layers.ground, 0);
+  const farC = band(layers.far, 14);
+  const midC = band(layers.mid, 22);
+  const nearC = band(layers.near, 24);
+  const groundC = band(layers.ground, 26);
 
   const props: PropSprite[] = [];
   const cratesTex = new Map<string, ReturnType<typeof painterTexture>>();
