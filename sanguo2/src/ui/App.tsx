@@ -54,6 +54,7 @@ import {
   type SaveSummary,
 } from '@client/save';
 import { playSfx as playUiSfx } from '@client/sfx';
+import { zoomMap } from '@client/store';
 import { reasonText, zh } from './format';
 import { BattleView } from './BattleView';
 import { DuelView } from './DuelView';
@@ -255,6 +256,12 @@ export function App() {
         <div class="topbar-right">
           <button class="btn small" onClick={() => (showRoads.value = !showRoads.value)}>
             {isZh ? (showRoads.value ? '藏道' : '显道') : 'Roads'}
+          </button>
+          <button class="btn small" data-testid="zoom-out" onClick={() => zoomMap(-1)}>
+            {isZh ? '缩小' : '−'}
+          </button>
+          <button class="btn small" data-testid="zoom-in" onClick={() => zoomMap(1)}>
+            {isZh ? '放大' : '+'}
           </button>
           <button class="btn small" onClick={() => (showHelp.value = true)}>
             {isZh ? '玩法' : 'Help'}

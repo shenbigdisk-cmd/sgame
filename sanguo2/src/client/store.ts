@@ -48,6 +48,14 @@ export const game = signal<GameState>(createInitialState(START_SCENARIO, 18901))
 export const selectedCityId = signal<CityId | null>(2 as CityId);
 export const localeSignal = signal<Locale>('zh-Hans');
 export const showRoads = signal(true);
+/** 地图缩放，1 = 原始比例；范围 0.75~1.6 [推定] */
+export const mapZoom = signal(1);
+export function zoomMap(dir: number): void {
+  mapZoom.value = Math.min(
+    1.6,
+    Math.max(0.75, Math.round((mapZoom.value + dir * 0.15) * 100) / 100),
+  );
+}
 export const toastMessage = signal<string | null>(null);
 export const toastKind = signal<'error' | 'info'>('info');
 export const chronicle = signal<GameEvent[]>([]);

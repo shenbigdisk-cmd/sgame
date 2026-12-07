@@ -510,3 +510,15 @@ it('结局面板有战功簿', () => {
   delete game.value.flags.gameOver;
   delete game.value.flags.playerWon;
 });
+
+it('地图缩放按钮在 0.75~1.6 之间变化', async () => {
+  const { mapZoom, zoomMap } = await import('@client/store');
+  mapZoom.value = 1;
+  zoomMap(1);
+  expect(mapZoom.value).toBeCloseTo(1.15);
+  for (let i = 0; i < 10; i++) zoomMap(1);
+  expect(mapZoom.value).toBe(1.6);
+  for (let i = 0; i < 20; i++) zoomMap(-1);
+  expect(mapZoom.value).toBe(0.75);
+  mapZoom.value = 1;
+});

@@ -5,6 +5,7 @@ import {
   game,
   lastEvents,
   localeSignal,
+  mapZoom,
   recentCapture,
   selectedCityId,
   showRoads,
@@ -53,6 +54,12 @@ async function bootstrap(): Promise<void> {
 
   // 进战场切战斗曲，回到内政切回平曲 [推定]
   effect(() => setMusicTrack(activeBattle.value ? 'battle' : 'peace'));
+
+  // 顶栏缩放按钮：整体缩放世界容器
+  effect(() => {
+    const z = mapZoom.value;
+    mapView.world.scale.set(z);
+  });
 
   effect(() => {
     void localeSignal.value;
