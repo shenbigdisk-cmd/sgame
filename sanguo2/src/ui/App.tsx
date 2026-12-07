@@ -64,6 +64,10 @@ import { RankPanel } from './RankPanel';
 import { GeneralDetail } from './GeneralDetail';
 
 const group = signal<'govern' | 'army' | 'store' | 'town'>('govern');
+/** FC 式两级菜单：先选武将，再选指令（选完回到 action 表单） */
+const cmdStage = signal<'officer' | 'order'>('officer');
+/** 高级表单（下拉版）开关：默认用 FC 菜单，需要时再展开 */
+const cmdForm = signal(false);
 const selectedTargetCity = signal<CityId | null>(null);
 const paramKind = signal<'land' | 'industry' | 'pop'>('land');
 const paramItem = signal(2);
@@ -431,44 +435,131 @@ export function App() {
                   </p>
                 ) : (
                   <>
-                    <div class="row">
-                      <label class="lbl">{isZh ? '执行武将' : 'Officer'}</label>
-                      <select
-                        data-testid="officer"
-                        class="select"
-                        value={activeGen?.id ?? ''}
-                        onChange={(e) =>
-                          (selectedGeneralId.value = Number(e.currentTarget.value) as GeneralId)
-                        }
-                      >
-                        {myGens.map((g) => (
-                          <option key={g.id} value={g.id} disabled={g.usedThisMonth}>
-                            {nameGen(g.id)} 智{g.int} 德{g.virtue} 兵{g.troops}
-                            {g.usedThisMonth ? (isZh ? '（已动）' : ' ✓') : ''}
-                          </option>
-                        ))}
-                      </select>
+                    {/* FC 式两级菜单：选武将 → 选指令；表单仍可一键展开做精细调整 */}
+                    <div class="cmd-window cmd-stage-window" data-testid="cmd-stage">
+                      <div class="cmd-stage-tabs">
+                        <button
+                          class={`cmd-stage-tab ${cmdStage.value === 'officer' ? 'on' : ''}`}
+                          onClick={() => (cmdStage.value = 'officer')}
+                        >
+                          1 {isZh ? '武将' : 'Officer'}
+                        </button>
+                        <button
+                          class={`cmd-stage-tab ${cmdStage.value === 'order' ? 'on' : ''}`}
+                          onClick={() => (cmdStage.value = 'order')}
+                        >
+                          2 {isZh ? '指令' : 'Order'}
+                        </button>
+                        <span class="cmd-stage-picked">
+                          {activeGen ? nameGen(activeGen.id) : isZh ? '未选' : '—'}
+                        </span>
+                      </div>
+
+                      {cmdStage.value === 'officer' ? (
+                        <div class="cmd-menu" data-testid="officer-menu">
+                          {myGens.map((g) => (
+                            <button
+                              class={`cmd-item ${g.usedThisMonth ? 'done' : ''} ${activeGen?.id === g.id ? 'on' : ''}`}
+                              title={`${nameGen(g.id)} 智${g.int} 德${g.virtue} 兵${g.troops}`}
+                              onClick={() => {
+                                selectedGeneralId.value = g.id;
+                                cmdStage.value = 'order';
+                              }}
+                            >
+                              <span class="cmd-item-name">{nameGen(g.id)}</span>
+                              <span class="cmd-item-meta">
+                                智{g.int} 武{generalWar(g)} 德{g.virtue}
+                              </span>
+                              <span class="cmd-item-meta">
+                                {g.troops}兵 忠{Math.round(g.loyalty)}
+                              </span>
+                              {g.usedThisMonth && <span class="cmd-item-done">已动</span>}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div class="cmd-menu" data-testid="order-menu">
+                          {ordersFor(group.value).map(([key, label], i) => (
+                            <button
+                              class={`cmd-item ${action.value === key ? 'on' : ''}`}
+                              data-order={key}
+                              onClick={() => {
+                                action.value = key;
+                                cmdForm.value = false;
+                                marchPicks.value = activeGen ? [activeGen.id] : [];
+                                if (key === 'march') paramB.value = Math.min(city?.rice ?? 0, 1500);
+                                if (key === 'stockpile') {
+                                  paramA.value = Math.min(city?.gold ?? 0, 300);
+                                  paramB.value = Math.min(city?.rice ?? 0, 300);
+                                }
+                              }}
+                            >
+                              <span class="cmd-item-name">
+                                <span class="key-no">{i + 1}</span>
+                                {label}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
-                    <div class="row">
-                      <label class="lbl">{isZh ? '指令' : 'Order'}</label>
-                      <select
-                        data-testid="action"
-                        class="select"
-                        value={action.value}
-                        onChange={(e) => {
-                          const next = e.currentTarget.value;
-                          action.value = next;
-                          marchPicks.value = activeGen ? [activeGen.id] : [];
-                          if (next === 'march') paramB.value = Math.min(city?.rice ?? 0, 1500);
-                          if (next === 'stockpile') {
-                            paramA.value = Math.min(city?.gold ?? 0, 300);
-                            paramB.value = Math.min(city?.rice ?? 0, 300);
-                          }
-                        }}
+                    <div class="row cmd-form-toggle">
+                      <button
+                        class="btn small"
+                        data-testid="toggle-cmd-form"
+                        onClick={() => (cmdForm.value = !cmdForm.value)}
                       >
-                        {actionsFor(group.value, isZh)}
-                      </select>
+                        {isZh
+                          ? cmdForm.value
+                            ? '收起表单'
+                            : '展开表单（下拉精细调整）'
+                          : cmdForm.value
+                            ? 'Hide form'
+                            : 'Show form'}
+                      </button>
+                    </div>
+
+                    <div class={`cmd-form ${cmdForm.value ? 'open' : ''}`}>
+                      <div class="row">
+                        <label class="lbl">{isZh ? '执行武将' : 'Officer'}</label>
+                        <select
+                          data-testid="officer"
+                          class="select"
+                          value={activeGen?.id ?? ''}
+                          onChange={(e) =>
+                            (selectedGeneralId.value = Number(e.currentTarget.value) as GeneralId)
+                          }
+                        >
+                          {myGens.map((g) => (
+                            <option key={g.id} value={g.id} disabled={g.usedThisMonth}>
+                              {nameGen(g.id)} 智{g.int} 德{g.virtue} 兵{g.troops}
+                              {g.usedThisMonth ? (isZh ? '（已动）' : ' ✓') : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div class="row">
+                        <label class="lbl">{isZh ? '指令' : 'Order'}</label>
+                        <select
+                          data-testid="action"
+                          class="select"
+                          value={action.value}
+                          onChange={(e) => {
+                            const next = e.currentTarget.value;
+                            action.value = next;
+                            marchPicks.value = activeGen ? [activeGen.id] : [];
+                            if (next === 'march') paramB.value = Math.min(city?.rice ?? 0, 1500);
+                            if (next === 'stockpile') {
+                              paramA.value = Math.min(city?.gold ?? 0, 300);
+                              paramB.value = Math.min(city?.rice ?? 0, 300);
+                            }
+                          }}
+                        >
+                          {actionsFor(group.value, isZh)}
+                        </select>
+                      </div>
                     </div>
 
                     {needsTargetGen(action.value) && (
@@ -942,6 +1033,43 @@ function defaultAction(g: string): string {
       : g === 'store'
         ? 'rewardGeneral'
         : 'search';
+}
+
+/** 某个分页下的指令（key, 中文名/英文名），FC 菜单按此顺序编号 */
+function ordersFor(g: string): Array<[string, string]> {
+  const labels: Record<string, string> = {
+    develop: '开发',
+    floodControl: '防灾',
+    search: '搜索',
+    moveGeneral: '调派',
+    alliance: '同盟',
+    alienate: '离间',
+    woo: '劝降',
+    conscript: '征兵',
+    march: '出征',
+    scout: '侦察',
+    appointGovernor: '任命太守',
+    captiveAction: '处置俘虏',
+    rewardGeneral: '赏赐武将',
+    grantTreasure: '赏赐宝物',
+    seizeGear: '没收装备',
+    appease: '安抚百姓',
+    stockpile: '输送金米',
+    study: '读书',
+    heal: '疗伤',
+    buyWeapon: '买装备',
+    sellTreasure: '卖宝',
+    buyRice: '买米',
+    sellRice: '卖米',
+    buildFacility: '建造设施',
+  };
+  const byGroup: Record<string, string[]> = {
+    govern: ['develop', 'floodControl', 'search', 'moveGeneral', 'alliance', 'alienate', 'woo'],
+    army: ['conscript', 'march', 'scout', 'appointGovernor', 'captiveAction'],
+    store: ['rewardGeneral', 'grantTreasure', 'seizeGear', 'appease', 'stockpile'],
+    town: ['study', 'heal', 'buyWeapon', 'sellTreasure', 'buyRice', 'sellRice', 'buildFacility'],
+  };
+  return (byGroup[g] ?? []).map((k) => [k, labels[k] ?? k]);
 }
 
 function needsTargetGen(a: string): boolean {

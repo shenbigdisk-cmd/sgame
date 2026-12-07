@@ -610,3 +610,57 @@ it('城池面板带君主头像与「命令」指令窗，底部是消息窗', (
   expect(win!.querySelectorAll('.tab').length).toBe(4);
   expect(host.querySelector('[data-testid="message-window"]')).not.toBeNull();
 });
+
+it('FC 两级菜单：先选武将，再选指令，指令按钮带编号', async () => {
+  startNewGame(0 as FactionId, 1252);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const city = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  selectedCityId.value = city.id;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+
+  // 阶段 1：武将菜单列出本城我方武将
+  const officerMenu = host.querySelector('[data-testid="officer-menu"]')!;
+  expect(officerMenu).not.toBeNull();
+  const officerButtons = officerMenu.querySelectorAll('.cmd-item');
+  expect(officerButtons.length).toBeGreaterThan(0);
+
+  // 点第一员武将 → 切到指令菜单
+  (officerButtons[0] as HTMLButtonElement).click();
+  await tick();
+  const orderMenu = host.querySelector('[data-testid="order-menu"]')!;
+  expect(orderMenu).not.toBeNull();
+  const orderButtons = [...orderMenu.querySelectorAll('.cmd-item')];
+  expect(orderButtons.length).toBe(7); // 内政页：开发/防灾/搜索/调派/同盟/离间/劝降
+  expect(orderButtons[0]!.textContent).toContain('开发');
+  expect(orderButtons[0]!.querySelector('.key-no')!.textContent).toBe('1');
+
+  // 选「搜索」→ 表单里的 action 同步
+  (orderMenu.querySelector('[data-order="search"]') as HTMLButtonElement).click();
+  await tick();
+  expect(game.value.phase).toBe('orders');
+  const form = host.querySelector('.cmd-form')!;
+  expect((form.querySelector('[data-testid="action"]') as HTMLSelectElement).value).toBe('search');
+
+  // 切换分页后指令菜单换成军事页
+  const tabs = [...host.querySelectorAll('.tab')];
+  (tabs[1] as HTMLButtonElement).click();
+  await tick();
+  expect(host.querySelector('[data-testid="order-menu"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="cmd-stage"]')!.textContent).toContain('出征');
+});
+
+it('精细表单默认收起，点按钮可展开', async () => {
+  startNewGame(0 as FactionId, 1253);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  selectedCityId.value = pf.capitalId;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const form = host.querySelector('.cmd-form')!;
+  expect(form.classList.contains('open')).toBe(false);
+  (host.querySelector('[data-testid="toggle-cmd-form"]') as HTMLButtonElement).click();
+  await tick();
+  expect(host.querySelector('.cmd-form')!.classList.contains('open')).toBe(true);
+});

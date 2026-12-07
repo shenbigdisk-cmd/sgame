@@ -562,3 +562,103 @@ body,
   font-size: 10px;
   padding: 0 2px;
 }
+
+/* FC 两级指令菜单：武将 → 指令 */
+.cmd-stage-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.cmd-stage-tab {
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  background: #000;
+  color: #9aa9bd;
+  border: 1px solid var(--fc-line);
+  padding: 2px 8px;
+}
+.cmd-stage-tab.on {
+  color: #000;
+  background: var(--fc-gold);
+  border-color: var(--fc-gold);
+  font-weight: bold;
+}
+.cmd-stage-picked {
+  margin-left: auto;
+  color: var(--fc-gold);
+  font-size: 11px;
+}
+.cmd-menu {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  max-height: 176px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.cmd-item {
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  background: #000;
+  color: var(--fc-cream);
+  border: 1px solid #1b2433;
+  border-left: 3px solid transparent;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.cmd-item:hover {
+  border-color: var(--fc-gold);
+  background: #0d1420;
+}
+.cmd-item.on {
+  border-left-color: var(--fc-gold);
+  background: #1b1405;
+  color: var(--fc-gold);
+}
+.cmd-item.done {
+  color: #6f7c8d;
+}
+.cmd-item-name {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: bold;
+}
+.cmd-item-meta {
+  font-size: 10px;
+  color: #8fa0b8;
+}
+.cmd-item-done {
+  font-size: 10px;
+  color: var(--fc-red);
+  border: 1px solid var(--fc-red);
+  padding: 0 3px;
+}
+.cmd-item .key-no {
+  display: inline-block;
+  min-width: 14px;
+  text-align: center;
+  background: #1b1405;
+  border: 1px solid var(--fc-gold-dim);
+  color: var(--fc-gold);
+  font-size: 10px;
+  padding: 0 2px;
+}
+/* 精细表单默认收起，展开时仍是 FC 窗口内的普通行 */
+.cmd-form {
+  display: none;
+}
+.cmd-form.open {
+  display: block;
+}
+.cmd-form-toggle {
+  margin: 2px 0 0;
+}
