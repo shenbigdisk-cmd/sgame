@@ -253,8 +253,19 @@ export function App() {
           <span class="pill date">
             {s.date.year}年 {monthName(s.date.month)}
           </span>
-          <span class="pill books">
-            {isZh ? '命令书' : 'Books'} <b>{pf?.commandBooksLeft ?? 0}</b>
+          <span
+            class="pill books"
+            data-testid="books-pill"
+            title={isZh ? '命令书：本月还能下达的指令数' : 'Command books left'}
+          >
+            {isZh ? '命令书' : 'Books'}
+            <b>{pf?.commandBooksLeft ?? 0}</b>
+            {/* 剩余命令书用金色小方块铺出来（原版顶栏的「命令书」格数） */}
+            <span class="book-dots" aria-hidden="true">
+              {Array.from({ length: Math.min(13, pf?.commandBooksLeft ?? 0) }).map(() => (
+                <i class="on" />
+              ))}
+            </span>
           </span>
           <span class="pill">
             {isZh ? '金' : 'Gold'} {totalGold}

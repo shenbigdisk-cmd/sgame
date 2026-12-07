@@ -1217,3 +1217,24 @@ body,
     opacity: 0.45;
   }
 }
+
+/* 命令书小方块（第二十七批）：顶栏剩余命令书用金格铺出，比纯数字更像原版 */
+.pill.books {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pill.books .book-dots {
+  display: inline-flex;
+  gap: 2px;
+}
+.pill.books .book-dots > i {
+  width: 6px;
+  height: 6px;
+  display: inline-block;
+  background: #3a3218;
+  box-shadow: inset 0 0 0 1px #000;
+}
+.pill.books .book-dots > i.on {
+  background: var(--fc-gold);
+}

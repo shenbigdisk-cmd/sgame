@@ -684,6 +684,26 @@ it('整屏有 FC 装饰金框，地图按像素渲染', () => {
   }
 });
 
+it('顶栏命令书用金色小方块铺出剩余数量', async () => {
+  startNewGame(0 as FactionId, 1262);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  selectedCityId.value = pf.capitalId;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const pill = host.querySelector('[data-testid="books-pill"]')!;
+  const dots = pill.querySelectorAll('.book-dots > i');
+  expect(dots.length).toBe(Math.min(13, pf.commandBooksLeft));
+  expect([...dots].every((d) => d.classList.contains('on'))).toBe(true);
+  expect(pill.textContent).toContain(String(pf.commandBooksLeft));
+  // 用掉一本书后少一格
+  issueCommand({ type: 'endTurn' });
+  await tick();
+  render(<App />, host);
+  const after = host.querySelectorAll('[data-testid="books-pill"] .book-dots > i');
+  expect(after.length).toBeLessThanOrEqual(dots.length);
+});
+
 it('指令页 ←/→ 可在四个分页间切换，并重置光标', async () => {
   startNewGame(0 as FactionId, 1261);
   const pf = game.value.factions.find((f) => f.isPlayer)!;

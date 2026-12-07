@@ -405,6 +405,15 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
   ↑↓ / Enter / Esc 逻辑不变，武将页不抢左右键。
 - 测试：`ui-smoke.test.tsx` 1 条（govern → army → store → army 往返，切完光标回到第一项）→ 共 **236/236**。
 
+### 命令书格数（第二十七批）
+
+> 原版顶栏把「命令书」画成一排金格，用一本少一格；纯数字看不出「还剩几本」。
+
+- `App.tsx` 顶栏命令书 pill 加 `.book-dots`：按 `commandBooksLeft` 铺金格（最多 13 格，与
+  `RULES.commandBooksMax` 一致），`data-testid="books-pill"`。
+- `fc.css`：暗金底格 + 亮金 `.on`。
+- 测试：`ui-smoke.test.tsx` 1 条（格数 = min(13, 剩余)、全亮、数字仍在、过月后不再增多）→ 共 **237/237**。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |
