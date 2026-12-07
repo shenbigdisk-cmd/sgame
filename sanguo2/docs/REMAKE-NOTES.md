@@ -62,6 +62,7 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
   弓兵在山地 +20%；步兵在水网 +12%。强弩需要至少 2 份弓兵才能隔格射击。
 - 撤退按阵营判定：玩家为攻方则鸣金撤兵，玩家为守方则弃城（攻方接管）。
 - 战场命令贴近原版：待机 / **包围（推进）** / **后退** / 攻击 / 战术 / 计策 / 撤退。
+- 单挑防具相克：`items.json` 的防具新增 `armorClass`（light/heavy），`armorEdge` 给出 ±8% 命中修正（剑×重甲、矛×轻甲为正，刀对两种甲为负）。
 - 计策面板按「地形 / 兵势 / 智谋」三组归类展示（`stratagemGroup` / `groupStratagems`），空组不显示。
 - 换阵会按阵形重新排布本方部队（长蛇竖向成列、鹤翼两翼展开、锋矢尖头、铁锹横阵）。
 - 移动、攻击、四阵形（长蛇/鹤翼/锋矢/铁锹；锋矢攻击 +12%、铁锹守备 +15%、长蛇攻城 +15%、鹤翼每日回 1 战术值）、七战术（咒缚/挑战/强弩/士气向上/火矢/爆炎/伏兵，
@@ -144,6 +145,7 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 | `tests/unit/duel.test.ts`        | 三指令命中梯度、重量惩罚、劝降成功率随体力、必定分胜负、撤退判负；劝降归顺 / 撤退保命 / 被擒成俘 / 君主阵亡传位 |
 | `tests/unit/aisupply.test.ts`    | 前线调粮、内地不囤将、36 月内领土易手                                                                           |
 | `tests/unit/fieldai.test.ts`     | 玩家不动时 AI 逼近交战并分胜负、集火残兵、包围伤害、主将溃灭、战术持续、强弩射程、兵种×地形、伏兵               |
+| `tests/unit/duel.test.ts`        | 命中三档、重量惩罚、劝降成功率、60 回合收束、撤退/投降、防具相克 ±8%                                            |
 | `tests/unit/skills.test.ts`      | 战术值随智力、战术消耗与拒绝、计策按地形/智力解锁、施计战果                                                     |
 | `tests/unit/aiattack.test.tsx`   | 困难难度 AI 主动来犯且玩家为守方；简单难度前 10 月不战                                                          |
 | `tests/unit/music.test.ts`       | 背景乐开关、toggle 返回值、无 AudioContext 时静默降级                                                           |

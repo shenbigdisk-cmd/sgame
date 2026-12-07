@@ -50,7 +50,8 @@ export function GeneralDetail() {
     const it = staticContent.items[itemId];
     if (!it) return '—';
     const bonus = atk ? it.atk : it.def;
-    return `${localName(it.name)} ${atk ? '攻' : '防'}+${bonus ?? 0}`;
+    const armorTag = !atk && it.armorClass ? (it.armorClass === 'heavy' ? ' 重甲' : ' 轻甲') : '';
+    return `${localName(it.name)} ${atk ? '攻' : '防'}+${bonus ?? 0}${armorTag}`;
   };
   const faction = g.factionId !== undefined ? s.factions[g.factionId] : undefined;
   const scenarioFaction = faction

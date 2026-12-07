@@ -9,6 +9,7 @@ export const CityTerrainSchema = z.enum(['plain', 'mountain', 'water', 'desert',
 export const RoadTerrainSchema = z.enum(['road', 'mountain', 'river', 'pass']);
 export const AffinitySchema = z.enum(['plain', 'water', 'mountain', 'desert']);
 export const WeaponClassSchema = z.enum(['sword', 'blade', 'spear', 'none']);
+export const ArmorClassSchema = z.enum(['light', 'heavy']);
 
 export const CityFacilitiesSchema = z.object({
   shop: z.boolean(),
@@ -63,6 +64,8 @@ export const ItemDefSchema = z.object({
   name: LocalizedNameSchema,
   kind: z.enum(['weapon', 'armor']),
   class: WeaponClassSchema,
+  /** 防具轻重：轻甲闪避刀，重甲御矛（剑巧破重甲）[推定] */
+  armorClass: ArmorClassSchema.optional(),
   atk: z.number().int().min(0).optional(),
   def: z.number().int().min(0).optional(),
   weight: z.number().int().min(0),

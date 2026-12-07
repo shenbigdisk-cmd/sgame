@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState, loadStaticContent, START_SCENARIO } from '@content/load';
-import { autoResolveDuel, duelHitChance, initDuel, resolveDuel, stepDuel } from '@core/battle/duel';
+import {
+  ARMOR_HIT_BONUS,
+  armorEdge,
+  autoResolveDuel,
+  duelHitChance,
+  initDuel,
+  resolveDuel,
+  stepDuel,
+} from '@core/battle/duel';
 import type { DuelState } from '@core/types';
 
 const items = loadStaticContent().items;
@@ -163,5 +171,59 @@ describe('停战与投降', () => {
     expect(res?.result).toBe('flee');
     expect(a.status).toBe('active');
     expect(a.hp).toBeGreaterThan(0);
+  });
+});
+
+describe('防具相克', () => {
+  const pick = (key: string) => items.find((i) => i.key === key)!;
+
+  it('剑克重甲、矛克轻甲，同类无修正', () => {
+    const s = createInitialState(START_SCENARIO, 51);
+    const a = s.generals.find((g) => g.key === 'lvbu')!;
+    const d = s.generals.find((g) => g.key === 'guanyu')!;
+    const heavy = pick('longlin'); // 重甲
+    const light = pick('hechang'); // 轻甲
+    const sword = pick('changjian');
+    const spear = pick('mao');
+    const blade = pick('goulian');
+
+    const atk = structuredClone(a);
+    const def = structuredClone(d);
+    def.armorId = heavy.id;
+    atk.weaponId = sword.id;
+    const vsHeavy = duelHitChance({ attacker: atk, defender: def, move: 'attack', items });
+    atk.weaponId = blade.id;
+    const bladeVsHeavy = duelHitChance({ attacker: atk, defender: def, move: 'attack', items });
+    expect(vsHeavy).toBeGreaterThan(bladeVsHeavy);
+
+    def.armorId = light.id;
+    atk.weaponId = spear.id;
+    const spearVsLight = duelHitChance({ attacker: atk, defender: def, move: 'attack', items });
+    atk.weaponId = blade.id;
+    const bladeVsLight = duelHitChance({ attacker: atk, defender: def, move: 'attack', items });
+    expect(spearVsLight).toBeGreaterThan(bladeVsLight);
+  });
+
+  it('armorEdge 只在决定性方向上给出正负修正', () => {
+    const s = createInitialState(START_SCENARIO, 52);
+    const a = structuredClone(s.generals.find((g) => g.key === 'lvbu')!);
+    const d = structuredClone(s.generals.find((g) => g.key === 'guanyu')!);
+    a.weaponId = pick('changjian').id;
+    d.armorId = pick('jiazou').id; // 重甲
+    expect(armorEdge(a, d, items)).toBeCloseTo(ARMOR_HIT_BONUS);
+    d.armorId = pick('lunjin').id; // 轻甲，剑不克
+    expect(armorEdge(a, d, items)).toBe(0);
+    a.weaponId = pick('mao').id; // 矛克轻甲
+    expect(armorEdge(a, d, items)).toBeCloseTo(ARMOR_HIT_BONUS);
+    a.weaponId = pick('goulian').id; // 刀被甲胄压制
+    expect(armorEdge(a, d, items)).toBeCloseTo(-ARMOR_HIT_BONUS);
+    delete d.armorId;
+    expect(armorEdge(a, d, items)).toBe(0);
+  });
+
+  it('每件防具都带轻重分类', () => {
+    for (const it of items.filter((i) => i.kind === 'armor')) {
+      expect(['light', 'heavy']).toContain(it.armorClass);
+    }
   });
 });

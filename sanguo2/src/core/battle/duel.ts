@@ -46,6 +46,31 @@ function weaponClass(g: General, items: ItemDef[]): string {
   return w?.class ?? 'sword';
 }
 
+/**
+ * 防具相克 [推定]：剑巧破重甲（+）、矛沉破轻甲（+）、刀法势均被甲胄压制（−）。
+ * 其余组合无修正，避免三种武器出现循环克制而失去直觉。
+ */
+export const ARMOR_EDGE: Record<string, Partial<Record<string, number>>> = {
+  sword: { heavy: 0.08 },
+  spear: { light: 0.08 },
+  blade: { heavy: -0.08, light: -0.08 },
+};
+
+/** 单边修正幅度最大值，UI 提示与测试都用它 */
+export const ARMOR_HIT_BONUS = 0.08;
+
+export function armorClassOf(g: General, items: ItemDef[]): string | undefined {
+  return itemOf(items, g.armorId)?.armorClass;
+}
+
+/** 防具相克对命中率的修正（0 表示无相克） */
+export function armorEdge(attacker: General, defender: General, items: ItemDef[]): number {
+  const ac = weaponClass(attacker, items);
+  const dc = armorClassOf(defender, items);
+  if (!dc) return 0;
+  return ARMOR_EDGE[ac]?.[dc] ?? 0;
+}
+
 function weight(g: General, items: ItemDef[]): number {
   const w = itemOf(items, g.weaponId);
   const a = itemOf(items, g.armorId);
@@ -67,8 +92,9 @@ export function duelHitChance({ attacker, defender, move, items }: DuelHitInput)
   const table = WEAPON_HIT[ac] ?? WEAPON_HIT['sword']!;
   const base = (table[dc] ?? 60) / 100;
   const heavy = weight(attacker, items) > 14 ? -0.08 : 0;
-  if (move === 'reckless') return clamp(base + 0.25 - 0.28 + heavy, 0.12, 0.6);
-  return clamp(base + 0.06 + heavy, 0.2, 0.92);
+  const armor = armorEdge(attacker, defender, items);
+  if (move === 'reckless') return clamp(base + 0.25 - 0.28 + heavy + armor, 0.12, 0.6);
+  return clamp(base + 0.06 + heavy + armor, 0.2, 0.92);
 }
 
 /**
