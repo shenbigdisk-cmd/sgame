@@ -316,6 +316,21 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
   坑：happy-dom 的 CSS 解析器认不出 `radial-gradient(circle at …)`，带它的声明会被**静默丢弃**，
   所以 UI 测试只断言标记与结构，纹理内容交给纯函数测试。
 
+### 战场打击飘字（第十九批）
+
+> 原版每次交手都会在受击格上冒「-123」的白字，不看战报也知道这一下打掉多少兵。
+> 这一批把特效从「只有闪光」升级为**闪光 + 伤害数字**。
+
+- `battleFx` 信号新增 `amount` 字段（纯控制/未命中为 0）；`pushBattleFx(kind, q, r, amount)`。
+  普攻取 `attackUnit()` 返回的 `damage`；计策没法回传数字，就用「目标兵力施计前后差值」算，
+  任何计策写法都自动覆盖。
+- 新增 `src/render/battleFx.ts`（纯函数）：`damageText(kind, amount)` → `-123` / `+40` / 空串
+  （≤0、NaN 一律不显示），`damageClass(kind)` → `fx-num-hit|strat|heal|miss` 配色。
+- `BattleView.tsx`：受击格额外渲染 `.fx-num`（`data-testid="fx-num"`），
+  金/青/绿/灰四色 + 720ms 上飘淡出动画（`fc.css` 的 `fc-num-float`）。
+- 测试：`tests/unit/battlefx.test.ts` 3 条 + `battleflow.test.tsx` 2 条
+  （命中带具体伤害值、渲染出 `-数字` 飘字；未命中只有闪光）→ 共 **227/227**。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |
@@ -337,6 +352,8 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 | `tests/unit/battleflow.test.tsx` | 出征 → 战场 → 待机/结束本日 → 撤退/自动作战 → 回内政；单挑往返；换阵重排；计策分组面板；包围命令          |
 | `tests/unit/save.test.ts`        | 存档往返、列表排序、导出/导入、损坏与版本不兼容                                                           |
 | `tests/unit/ui-smoke.test.tsx`   | UI 渲染（happy-dom）、下拉切换、点击下达指令、势力一览与武将详情、出征进战场、战报按月回看、14 个月长跑   |
+| `tests/unit/terrain.test.ts`     | 七种战场地形底纹互异、水/林/山纹理特征、图例顺序与退化                                                    |
+| `tests/unit/battlefx.test.ts`    | 伤害/治疗飘字格式、零伤害不显示、配色类名                                                                 |
 | `tests/unit/pixelart.test.ts`    | 城池外观选择（关隘>水城>人口）、四款变体布局互异、旗帜随势力色                                            |
 
 `happy-dom` 是新增的 devDependency，仅用于 UI 冒烟测试。

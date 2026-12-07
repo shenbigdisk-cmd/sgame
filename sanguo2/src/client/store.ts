@@ -72,12 +72,19 @@ export const battleFx = signal<{
   kind: 'hit' | 'strat' | 'miss' | 'heal';
   q: number;
   r: number;
+  /** 本次伤害/治疗量；纯控制或未命中为 0（不显示数字） */
+  amount: number;
   seq: number;
 } | null>(null);
 let fxSeq = 0;
-function pushBattleFx(kind: 'hit' | 'strat' | 'miss' | 'heal', q: number, r: number): void {
+function pushBattleFx(
+  kind: 'hit' | 'strat' | 'miss' | 'heal',
+  q: number,
+  r: number,
+  amount = 0,
+): void {
   fxSeq += 1;
-  battleFx.value = { kind, q, r, seq: fxSeq };
+  battleFx.value = { kind, q, r, amount, seq: fxSeq };
 }
 export const showHelp = signal(true);
 export const showSaveModal = signal(false);
@@ -393,7 +400,7 @@ export function battleClickHex(hex: Hex): void {
       !selected.acted
     ) {
       const res = attackUnit(next, s, selected.id, clicked.id);
-      pushBattleFx(res.damage > 0 ? 'hit' : 'miss', clicked.q, clicked.r);
+      pushBattleFx(res.damage > 0 ? 'hit' : 'miss', clicked.q, clicked.r, res.damage);
       battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
       afterBattleAction(s, next);
     }
@@ -524,8 +531,11 @@ export function battleUseStratagem(strat: StratagemId): void {
   if (!sel) return;
   const target = next.units.find((u) => u.side !== sel.side && u.troops > 0);
   if (!target) return;
+  // 计策伤害 = 目标兵力在施计前后的差值（含友军误伤以外的各种写法都能算到）
+  const before = target.troops;
   const res = castStratagem(next, s, sel.id, strat, target.id);
-  pushBattleFx(res.ok ? 'strat' : 'miss', target.q, target.r);
+  const after = next.units.find((u) => u.id === target.id)?.troops ?? before;
+  pushBattleFx(res.ok ? 'strat' : 'miss', target.q, target.r, Math.max(0, before - after));
   battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
   afterBattleAction(s, next);
 }

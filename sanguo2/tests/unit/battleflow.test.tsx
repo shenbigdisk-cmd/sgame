@@ -231,6 +231,45 @@ it('攻击后会播放命中特效', async () => {
   expect(store.battleFx.value).not.toBeNull();
   expect(['hit', 'miss']).toContain(store.battleFx.value!.kind);
   expect(store.battleFx.value!.q).toBe(foe.q);
+  // 命中必须带具体伤害数字，未命中则为 0（不显示飘字）
+  const amount = store.battleFx.value!.amount;
+  expect(amount).toBeGreaterThanOrEqual(0);
+  if (store.battleFx.value!.kind === 'hit') expect(amount).toBeGreaterThan(0);
+});
+
+it('命中后受击格上显示伤害飘字', async () => {
+  const store = await import('@client/store');
+  beginSiege(4315);
+  const side = store.playerBattleSide.value;
+  const b = store.activeBattle.value!;
+  const mine = b.units.find((u) => u.side === side && u.troops > 0)!;
+  const foe = b.units.find((u) => u.side !== side && u.troops > 0)!;
+  const occupied = new Set(b.units.map((u) => `${u.q},${u.r}`));
+  const spot = [
+    { q: mine.q + 1, r: mine.r },
+    { q: mine.q, r: mine.r + 1 },
+    { q: mine.q, r: mine.r - 1 },
+  ].find((h) => !occupied.has(`${h.q},${h.r}`))!;
+  foe.q = spot.q;
+  foe.r = spot.r;
+  store.selectedBattleUnitId.value = mine.id;
+  store.battleClickHex({ q: foe.q, r: foe.r });
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { BattleView } = await import('@ui/BattleView');
+  render(<BattleView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+  const nums = [...host.querySelectorAll('[data-testid="fx-num"]')];
+  if (store.battleFx.value!.kind === 'hit') {
+    expect(nums.length).toBe(1);
+    expect(nums[0]!.textContent).toMatch(/^-\d+$/);
+    expect(nums[0]!.className).toContain('fx-num-hit');
+  } else {
+    // 未命中：只有闪光特效，不冒数字
+    expect(nums.length).toBe(0);
+  }
+  if (activeBattle.value) battleAutoResolve();
 });
 
 it('玩家守城时撤退＝弃城，攻方接管', async () => {

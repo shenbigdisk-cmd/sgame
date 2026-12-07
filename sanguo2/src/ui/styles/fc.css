@@ -958,3 +958,48 @@ body,
 .terrain-legend .legend-item.t-desert .legend-swatch {
   background-color: #a8905c;
 }
+
+/* 打击飘字（第十九批）：受击格上冒出伤害数字，向上飘并淡出 */
+.fx-num {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, 0);
+  z-index: 3;
+  font-size: 13px;
+  font-weight: bold;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  pointer-events: none;
+  text-shadow:
+    1px 1px 0 #000,
+    -1px 1px 0 #000,
+    1px -1px 0 #000;
+  animation: fc-num-float 720ms ease-out forwards;
+}
+.fx-num-hit {
+  color: #ffe9a3;
+}
+.fx-num-strat {
+  color: #9fe4ff;
+}
+.fx-num-heal {
+  color: #9ff0b0;
+}
+.fx-num-miss {
+  color: #c9d3e0;
+}
+@keyframes fc-num-float {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -16px) scale(1);
+  }
+}

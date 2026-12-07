@@ -38,6 +38,7 @@ import { zh } from './format';
 import { dominantBranch, getUnitSpriteUrl } from '@render/units';
 import { castleShape, getCastleArtUrl } from '@render/battleArt';
 import { TERRAIN_ORDER, terrainPainting } from '@render/terrain';
+import { damageClass, damageText } from '@render/battleFx';
 
 let keysBound = false;
 
@@ -179,11 +180,22 @@ export function BattleView() {
                   title={`${TERRAIN_LABEL[t] ?? t} (${q},${r})`}
                 >
                   {fx && fx.q === q && fx.r === r && (
-                    <span
-                      key={fx.seq}
-                      class={`fx fx-${fx.kind}`}
-                      style="position:absolute;inset:0;pointer-events:none"
-                    />
+                    <>
+                      <span
+                        key={fx.seq}
+                        class={`fx fx-${fx.kind}`}
+                        style="position:absolute;inset:0;pointer-events:none"
+                      />
+                      {damageText(fx.kind, fx.amount) !== '' && (
+                        <span
+                          key={`n${fx.seq}`}
+                          class={`fx-num ${damageClass(fx.kind)}`}
+                          data-testid="fx-num"
+                        >
+                          {damageText(fx.kind, fx.amount)}
+                        </span>
+                      )}
+                    </>
                   )}
                   {unit && (
                     <>
