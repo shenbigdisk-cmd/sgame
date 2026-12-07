@@ -395,6 +395,16 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
   **A** 自动、出结果后 **Enter / Esc** 返回战场；输入框内不触发；配 `click / ok` 音效。
 - 测试：`battleflow.test.tsx` 1 条（按 2 出手后回合数推进且 2 号确为「攻击」、A 出结果、Enter 关窗）→ 共 **235/235**。
 
+### 指令页分页键盘操作（第二十六批）
+
+> FC 手柄上选完武将，用 ←/→ 切「内政 / 军事 / 仓库 / 设施」四页，再 ↑↓ 选具体命令。
+> 之前只能鼠标点分页，键盘走到指令页就断了。
+
+- `App.tsx` 四个分页按钮加 `data-testid="cmd-group"` + `data-group`；
+  `useMenuKeys()` 在**指令页**接管 ←/→（环形切换分页、播 `cursor` 音效、把光标收回第一项），
+  ↑↓ / Enter / Esc 逻辑不变，武将页不抢左右键。
+- 测试：`ui-smoke.test.tsx` 1 条（govern → army → store → army 往返，切完光标回到第一项）→ 共 **236/236**。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |

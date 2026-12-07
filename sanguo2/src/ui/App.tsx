@@ -445,6 +445,8 @@ export function App() {
                       ] as const
                     ).map(([key, label]) => (
                       <button
+                        data-testid="cmd-group"
+                        data-group={key}
                         class={`tab ${group.value === key ? 'active' : ''}`}
                         onClick={() => {
                           group.value = key;
@@ -1389,6 +1391,20 @@ function useMenuKeys(): void {
       playUiSfx('cancel');
       cmdStage.value = stepStage(cmdStage.value);
       menuCursor.value = 0;
+      return;
+    }
+    // 指令页 ←/→ 切换四个分页（内政 / 军事 / 仓库 / 设施），切完把光标收回第一项
+    if (!isOfficer && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      const tabs = [...document.querySelectorAll('[data-testid="cmd-group"]')] as HTMLElement[];
+      if (tabs.length === 0) return;
+      e.preventDefault();
+      const cur = tabs.findIndex((t) => t.classList.contains('active'));
+      const next = tabs[nextIndex(cur < 0 ? 0 : cur, tabs.length, e.key === 'ArrowRight' ? 1 : -1)];
+      if (next) {
+        playUiSfx('cursor');
+        next.click();
+        menuCursor.value = 0;
+      }
     }
   };
   window.addEventListener('keydown', onKey);

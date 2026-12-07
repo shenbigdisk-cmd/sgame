@@ -684,6 +684,39 @@ it('整屏有 FC 装饰金框，地图按像素渲染', () => {
   }
 });
 
+it('指令页 ←/→ 可在四个分页间切换，并重置光标', async () => {
+  startNewGame(0 as FactionId, 1261);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  selectedCityId.value = pf.capitalId;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  (host.querySelectorAll('.cmd-stage-tab')[0] as HTMLButtonElement).click();
+  (host.querySelector('[data-testid="cmd-group"][data-group="govern"]') as HTMLElement).click();
+  await tick();
+  // 进指令页
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  await tick();
+  const activeGroup = () => host.querySelector('[data-testid="cmd-group"].active') as HTMLElement;
+  expect(activeGroup().dataset.group).toBe('govern');
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  await tick();
+  expect(activeGroup().dataset.group).toBe('army');
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  await tick();
+  expect(activeGroup().dataset.group).toBe('store');
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+  await tick();
+  expect(activeGroup().dataset.group).toBe('army');
+  // 光标回到第一项
+  expect(
+    host.querySelectorAll('[data-testid="order-menu"] .cmd-item')[0]!.classList.contains('cursor'),
+  ).toBe(true);
+  // 回到内政页，免得影响后续用例
+  (host.querySelector('[data-testid="cmd-group"][data-group="govern"]') as HTMLElement).click();
+  await tick();
+});
+
 it('FC 选中项带闪烁光标，数值使用等宽数字', async () => {
   startNewGame(0 as FactionId, 1255);
   const pf = game.value.factions.find((f) => f.isPlayer)!;
@@ -765,7 +798,8 @@ it('君主席列出全部君主，点一格即可开局', async () => {
 });
 
 it('月初军师主动进言，可听可拒且当月不再骚扰', async () => {
-  const { advisorInvite, acceptAdvisor, dismissAdvisor, showAdvisor } = await import('@client/store');
+  const { advisorInvite, acceptAdvisor, dismissAdvisor, showAdvisor } =
+    await import('@client/store');
   startNewGame(0 as FactionId, 1259);
   advisorInvite.value = false;
   showAdvisor.value = false;
