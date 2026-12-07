@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals';
 import { generalWar, cityGenerals, factionCities, generalLevel, governorOf } from '@core/selectors';
 import { RULES } from '@core/rules';
+import { monthlyRiceUpkeep } from '@core/turn/economy';
 import { getAdjacency } from '@core/graph';
 import type { City, CityId, Faction, FactionId, General, GeneralId } from '@core/types';
 import type { GameEvent } from '@core/events';
@@ -117,6 +118,30 @@ export function App() {
         0,
       )
     : 0;
+  // 月净收支：4 月看收金、10 月看收米，其余月份只算驻军耗粮与民变损耗的预期
+  const monthlyGoldIn = pf
+    ? s.date.month === 4
+      ? Math.round(
+          factionCities(s, pf.id).reduce(
+            (a, c) => a + c.industry * c.pop * RULES.goldPerIndustryPop,
+            0,
+          ),
+        )
+      : 0
+    : 0;
+  const monthlyRiceIn = pf
+    ? s.date.month === 10
+      ? Math.round(
+          factionCities(s, pf.id).reduce((a, c) => a + c.land * c.pop * RULES.ricePerLandPop, 0),
+        )
+      : 0
+    : 0;
+  const monthlyRiceOut = pf
+    ? factionCities(s, pf.id).reduce((a, c) => {
+        const troops = cityGenerals(s, c.id).reduce((x, g) => x + g.troops, 0);
+        return a + monthlyRiceUpkeep(troops);
+      }, 0)
+    : 0;
 
   const adj = city
     ? (getAdjacency()[city.id] ?? []).map((e) => s.cities[e.to]!).filter(Boolean)
@@ -216,8 +241,11 @@ export function App() {
           <span class="pill">
             {isZh ? '城' : 'Cities'} {totalCities}
           </span>
-          <span class="pill">
+          <span class="pill" title={isZh ? '本月预计收入 / 驻军耗粮' : 'Expected income / upkeep'}>
             {isZh ? '兵' : 'Troops'} {totalTroops}
+          </span>
+          <span class="pill income" data-testid="income">
+            {isZh ? '本月' : 'Mo.'} 金+{monthlyGoldIn} 米+{monthlyRiceIn} 米-{monthlyRiceOut}
           </span>
         </div>
         <div class="topbar-right">

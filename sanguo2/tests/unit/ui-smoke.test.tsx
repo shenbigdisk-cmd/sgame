@@ -440,3 +440,13 @@ it('武将详情显示兵种配比', () => {
   expect(note!.textContent).toContain('步');
   selectedDetailId.value = null;
 });
+
+it('顶栏显示本月预计收支', () => {
+  startNewGame(0 as FactionId, 1237);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const pill = host.querySelector('[data-testid="income"]');
+  expect(pill).not.toBeNull();
+  expect(pill!.textContent).toContain('米-');
+});
