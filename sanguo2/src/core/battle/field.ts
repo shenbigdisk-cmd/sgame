@@ -532,7 +532,12 @@ export type StratagemId =
   | 'chain'
   | 'rock'
   | 'flood'
-  | 'encircle';
+  | 'encircle'
+  | 'feintkill'
+  | 'massacre'
+  | 'entice'
+  | 'hellfire'
+  | 'qimen';
 
 export const STRATAGEMS: Record<StratagemId, { name: string; desc: string }> = {
   fire: { name: '火计', desc: '平地/树林的敌军受损' },
@@ -546,6 +551,11 @@ export const STRATAGEMS: Record<StratagemId, { name: string; desc: string }> = {
   rock: { name: '落石', desc: '山地施放，砸伤近处敌军' },
   flood: { name: '水攻', desc: '临水施放，淹没敌军并损粮' },
   encircle: { name: '十面埋伏', desc: '四周皆敌时发动，敌军全体受创被缚' },
+  feintkill: { name: '伪击转杀', desc: '佯攻后突袭，敌军大损且混乱' },
+  massacre: { name: '共杀', desc: '敌我相邻时一并厮杀，敌损多于我' },
+  entice: { name: '笼络', desc: '离间敌将忠诚，可能使其倒戈' },
+  hellfire: { name: '劫火', desc: '点燃战场，范围内敌军燃烧' },
+  qimen: { name: '奇门遁甲', desc: '智力 90 以上方可施展，敌军全体重创' },
 };
 
 export function usableStratagems(b: FieldBattle, s: GameState, unitId: number): StratagemId[] {
@@ -564,6 +574,10 @@ export function usableStratagems(b: FieldBattle, s: GameState, unitId: number): 
   if (stillWaterNear(b, u)) out.push('flood');
   const foes = b.units.filter((x) => x.side !== u.side && x.troops > 0);
   if (foes.length >= 3 && foes.every((x) => hexDist(u, x) <= 3)) out.push('encircle');
+  if (g.int >= 70) out.push('feintkill', 'entice');
+  if (foes.some((x) => hexDist(u, x) <= 1)) out.push('massacre');
+  if (g.int >= 80) out.push('hellfire');
+  if (g.int >= 90) out.push('qimen');
   return out;
 }
 
@@ -668,6 +682,62 @@ export function castStratagem(
         total += dmg;
       }
       text = `十面埋伏！敌军共损 ${total} 兵`;
+      break;
+    }
+    case 'feintkill': {
+      // 佯败诱敌后突袭：武力与智力双算，命中后敌军混乱一日
+      const dmg = Math.round((g.war * 1.6 + int * 1.2) * (0.9 + nextRandom(s) * 0.3));
+      t.troops = Math.max(0, t.troops - dmg);
+      t.stunned = Math.max(t.stunned, 1);
+      text = `伪击转杀！敌军损失 ${dmg} 兵`;
+      break;
+    }
+    case 'massacre': {
+      // 共杀：贴身混战，我方也有折损，但对面更重
+      const foeDmg = Math.round(g.war * 2.1 + nextRandom(s) * 120);
+      const ownDmg = Math.round(foeDmg * 0.25);
+      t.troops = Math.max(0, t.troops - foeDmg);
+      u.troops = Math.max(0, u.troops - ownDmg);
+      text = `共杀！敌军损 ${foeDmg}，我军损 ${ownDmg}`;
+      break;
+    }
+    case 'entice': {
+      // 笼络：智力差决定敌将忠诚下降，忠诚见底则当场倒戈（原版「笼络」）
+      const drop = Math.round(10 + (int - (tg?.int ?? 50)) / 8 + nextRandom(s) * 6);
+      if (tg) {
+        tg.loyalty = clamp(tg.loyalty - Math.max(4, drop), 0, 100);
+        if (tg.loyalty <= 10 && u.side === 'attacker' && nextRandom(s) < 0.5) {
+          t.troops = 0;
+          text = `笼络成功！${tg.key} 倒戈`;
+        } else {
+          text = `笼络：${tg.key} 忠诚 -${Math.max(4, drop)}`;
+        }
+      } else {
+        text = '笼络失败';
+      }
+      break;
+    }
+    case 'hellfire': {
+      let total = 0;
+      for (const foe of b.units.filter(
+        (x) => x.side !== u.side && x.troops > 0 && hexDist(u, x) <= 2,
+      )) {
+        const dmg = Math.round(int * 1.8 + nextRandom(s) * 90);
+        foe.troops = Math.max(0, foe.troops - dmg);
+        total += dmg;
+      }
+      text = `劫火！火焰蔓延，敌军共损 ${total} 兵`;
+      break;
+    }
+    case 'qimen': {
+      let total = 0;
+      for (const foe of b.units.filter((x) => x.side !== u.side && x.troops > 0)) {
+        const dmg = Math.round(int * 1.5 + 60 + nextRandom(s) * 80);
+        foe.troops = Math.max(0, foe.troops - dmg);
+        foe.stunned = Math.max(foe.stunned, 1);
+        total += dmg;
+      }
+      text = `奇门遁甲！天降异象，敌军共损 ${total} 兵`;
       break;
     }
   }

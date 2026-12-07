@@ -130,3 +130,50 @@ describe('新增计策', () => {
     expect(after).toBeLessThanOrEqual(before);
   });
 });
+
+describe('原版 16 条计策齐备', () => {
+  it('智力 90 以上的军师可施展奇门遁甲，且造成全体伤害', async () => {
+    const { STRATAGEMS } = await import('@core/battle/field');
+    const { s, b } = field(101);
+    const u = b.units.find((x) => x.side === 'attacker')!;
+    const g = s.generals[u.generalId]!;
+    g.int = 95;
+    u.tacticPoints = 20;
+    expect(usableStratagems(b, s, u.id)).toContain('qimen');
+    const foes = b.units.filter((x) => x.side !== u.side && x.troops > 0);
+    // 奇门遁甲是全体计策，但仍需在施法距离内（4 格）
+    u.q = foes[0]!.q + 1;
+    u.r = foes[0]!.r;
+    const before = foes.reduce((a, f) => a + f.troops, 0);
+    const r = castStratagem(b, s, u.id, 'qimen', foes[0]!.id);
+    expect(r.ok).toBe(true);
+    const after = foes.reduce((a, f) => a + f.troops, 0);
+    expect(after).toBeLessThan(before);
+    expect(STRATAGEMS.qimen.name).toBe('奇门遁甲');
+  });
+
+  it('16 条计策名称齐备', async () => {
+    const { STRATAGEMS } = await import('@core/battle/field');
+    const names = Object.values(STRATAGEMS).map((x) => x.name);
+    for (const n of [
+      '火计',
+      '陷阱',
+      '虚兵',
+      '要击',
+      '乱水',
+      '火箭',
+      '伪击转杀',
+      '共杀',
+      '笼络',
+      '落石',
+      '连环',
+      '十面埋伏',
+      '水攻',
+      '连弩',
+      '劫火',
+      '奇门遁甲',
+    ]) {
+      expect(names).toContain(n);
+    }
+  });
+});
