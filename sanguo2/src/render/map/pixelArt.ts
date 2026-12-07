@@ -25,7 +25,7 @@ export function createChinaMapTexture(): Texture {
   // Ocean pixel wave pattern
   ctx.fillStyle = '#000060';
   for (let y = 0; y < H; y += 6) {
-    for (let x = (y % 12 === 0 ? 0 : 4); x < W; x += 10) {
+    for (let x = y % 12 === 0 ? 0 : 4; x < W; x += 10) {
       ctx.fillRect(x, y, 4, 1);
     }
   }
@@ -164,16 +164,32 @@ export function createChinaMapTexture(): Texture {
 
   const mountains: [number, number, boolean][] = [
     // Western & Liangzhou mountains
-    [35, 45, true], [48, 52, false], [25, 65, true], [58, 86, false],
+    [35, 45, true],
+    [48, 52, false],
+    [25, 65, true],
+    [58, 86, false],
     // Qinling / Hanzhong mountains
-    [102, 118, true], [116, 124, true], [130, 120, false], [92, 134, true],
-    [106, 142, false], [80, 150, true], [72, 165, false],
+    [102, 118, true],
+    [116, 124, true],
+    [130, 120, false],
+    [92, 134, true],
+    [106, 142, false],
+    [80, 150, true],
+    [72, 165, false],
     // Taihang / Jinyang mountains
-    [172, 48, true], [186, 56, false], [164, 66, true], [192, 38, false],
+    [172, 48, true],
+    [186, 56, false],
+    [164, 66, true],
+    [192, 38, false],
     // Yanshan north
-    [225, 22, false], [242, 18, true], [260, 22, false],
+    [225, 22, false],
+    [242, 18, true],
+    [260, 22, false],
     // Southern hills
-    [208, 206, false], [224, 200, false], [252, 195, false], [272, 190, false],
+    [208, 206, false],
+    [224, 200, false],
+    [252, 195, false],
+    [272, 190, false],
   ];
   for (const [mx, my, big] of mountains) {
     drawMountain(mx, my, big);
@@ -188,10 +204,17 @@ export function createChinaMapTexture(): Texture {
     ctx.fillRect(tx - 1, ty - 1, 2, 2);
   };
   const trees: [number, number][] = [
-    [155, 145], [162, 150], [148, 154],
-    [232, 125], [240, 130], [226, 133],
-    [292, 178], [300, 182], [285, 186],
-    [195, 122], [202, 126],
+    [155, 145],
+    [162, 150],
+    [148, 154],
+    [232, 125],
+    [240, 130],
+    [226, 133],
+    [292, 178],
+    [300, 182],
+    [285, 186],
+    [195, 122],
+    [202, 126],
   ];
   for (const [tx, ty] of trees) {
     drawTree(tx, ty);
@@ -202,46 +225,102 @@ export function createChinaMapTexture(): Texture {
   return texture;
 }
 
+/** 城的建筑外观：大城 / 小城 / 关隘 / 水城 */
+export type CastleVariant = 'large' | 'small' | 'pass' | 'water';
+
+/** 按地形与人口决定城堡外观（关隘优先，其次水城，再按人口大小） */
+export function castleVariant(terrain: string, pop: number): CastleVariant {
+  if (terrain === 'pass') return 'pass';
+  if (terrain === 'water') return 'water';
+  return pop >= 50000 ? 'large' : 'small';
+}
+
+export interface CastleBlock {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: string;
+}
+
+/**
+ * 城堡像素块布局（纯函数，便于测试）：同一套 24x24 画布上，
+ * 大城有金色重檐、小城灰瓦、关隘双阙楼、水城木桩加浪花。
+ */
+export function castleLayout(factionColor: number, variant: CastleVariant): CastleBlock[] {
+  const hexColor = `#${factionColor.toString(16).padStart(6, '0')}`;
+  const blocks: CastleBlock[] = [];
+  const add = (x: number, y: number, w: number, h: number, color: string) =>
+    blocks.push({ x, y, w, h, color });
+
+  // 投影
+  add(3, 19, 18, 3, 'rgba(0,0,0,0.45)');
+
+  if (variant === 'water') {
+    // 水面与浪花
+    add(2, 18, 20, 3, '#1c4f9c');
+    add(2, 18, 20, 1, '#4f8fd6');
+    add(4, 17, 3, 1, '#cfe6ff');
+    add(15, 17, 4, 1, '#cfe6ff');
+    // 木桩平台
+    add(5, 15, 14, 3, '#8a5a2b');
+    add(7, 15, 2, 3, '#5f3b1a');
+    add(15, 15, 2, 3, '#5f3b1a');
+    // 白墙楼阁
+    add(6, 10, 12, 5, '#e9e2d0');
+    add(8, 12, 2, 3, '#2f2a24');
+    add(14, 12, 2, 3, '#2f2a24');
+    add(6, 8, 12, 2, '#4b6c93');
+    add(8, 6, 8, 2, '#4b6c93');
+  } else if (variant === 'pass') {
+    // 石砌关墙与两侧阙楼
+    add(3, 10, 18, 9, '#a89a86');
+    add(3, 15, 18, 4, '#75695a');
+    add(3, 7, 5, 6, '#c4b7a2');
+    add(16, 7, 5, 6, '#c4b7a2');
+    add(4, 5, 3, 2, '#8f8474');
+    add(17, 5, 3, 2, '#8f8474');
+    // 中门
+    add(10, 13, 4, 6, '#241a12');
+    // 女墙
+    for (let x = 4; x < 20; x += 3) add(x, 9, 2, 1, '#e0d6c0');
+  } else {
+    const large = variant === 'large';
+    // 石墙与垛口
+    add(4, 12, 16, 8, '#c8bfa8');
+    add(4, 16, 16, 4, '#9b9178');
+    for (let x = 4; x < 20; x += 3) add(x, 10, 2, 2, '#e8e0cc');
+    // 城门
+    add(10, 15, 4, 5, '#2a1c12');
+    // 楼顶
+    add(6, 7, 12, 3, large ? '#d9a441' : '#58687a');
+    add(8, 5, 8, 2, large ? '#d9a441' : '#58687a');
+    if (large) {
+      // 大城重檐金瓦与红柱
+      add(5, 9, 14, 1, '#b3821f');
+      add(7, 12, 1, 4, '#8c2b1e');
+      add(16, 12, 1, 4, '#8c2b1e');
+    }
+  }
+
+  // 旗杆与势力旗
+  add(17, 1, 1, 9, '#f3e6c4');
+  add(18, 1, 5, 4, hexColor);
+  add(19, 2, 2, 2, '#ffffff');
+
+  return blocks;
+}
+
 /**
  * Generates an 8-bit FC Chinese castle sprite tinted with the faction color.
  */
-export function createCastleTexture(factionColor: number, isLarge: boolean): Texture {
+export function createCastleTexture(factionColor: number, variant: CastleVariant): Texture {
   const S = 24;
   const [canvas, ctx] = createPixelCanvas(S, S);
-  const hexColor = `#${factionColor.toString(16).padStart(6, '0')}`;
-
-  // Shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  ctx.fillRect(3, 19, 18, 3);
-
-  // Stone wall base
-  ctx.fillStyle = '#c8bfa8';
-  ctx.fillRect(4, 12, 16, 8);
-  ctx.fillStyle = '#9b9178';
-  ctx.fillRect(4, 16, 16, 4);
-
-  // Crenellations
-  ctx.fillStyle = '#e8e0cc';
-  for (let x = 4; x < 20; x += 3) {
-    ctx.fillRect(x, 10, 2, 2);
+  for (const b of castleLayout(factionColor, variant)) {
+    ctx.fillStyle = b.color;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
   }
-
-  // Gate arch
-  ctx.fillStyle = '#2a1c12';
-  ctx.fillRect(10, 15, 4, 5);
-
-  // Pagoda keep roof
-  ctx.fillStyle = isLarge ? '#d9a441' : '#58687a';
-  ctx.fillRect(6, 7, 12, 3);
-  ctx.fillRect(8, 5, 8, 2);
-
-  // Faction flag pole & banner
-  ctx.fillStyle = '#f3e6c4';
-  ctx.fillRect(17, 1, 1, 9);
-  ctx.fillStyle = hexColor;
-  ctx.fillRect(18, 1, 5, 4);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(19, 2, 2, 2);
 
   const texture = Texture.from(canvas);
   texture.source.scaleMode = 'nearest';
