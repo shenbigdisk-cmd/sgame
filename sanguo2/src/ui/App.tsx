@@ -1232,6 +1232,16 @@ function AdvisorPanel() {
         tips.push(`${nameCity(c.id)}：有武库，可给空手武将买兵器。`);
       if (c.treasure > 0 && gens.some((g) => g.loyalty < 70 && g.id !== pf.rulerId))
         tips.push(`${nameCity(c.id)}：城中有宝 ${c.treasure}，可赏赐以收人心。`);
+      const captives = s.generals.filter(
+        (g) => g.status === 'captured' && g.location.cityId === c.id,
+      );
+      if (captives.length > 0)
+        tips.push(
+          `${nameCity(c.id)}：关押 ${captives.length} 名俘虏（${captives
+            .slice(0, 3)
+            .map((g) => nameGen(g.id))
+            .join('、')}），可招降或处置。`,
+        );
     }
     // 敌军压境：邻城有强敌
     const border = cities.filter((c) =>

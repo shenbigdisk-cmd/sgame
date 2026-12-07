@@ -542,3 +542,20 @@ it('战报可按战事 / 内政 / 人事过滤', async () => {
   showChronicle.value = false;
   chronicleFilter.value = 'all';
 });
+
+it('军师会提示城中有俘虏', () => {
+  startNewGame(0 as FactionId, 1241);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const city = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  const foe = game.value.generals.find((g) => g.factionId !== pf.id && g.status === 'active')!;
+  foe.status = 'captured';
+  foe.location = { kind: 'city', cityId: city.id };
+  delete foe.factionId;
+  selectedCityId.value = city.id;
+  showAdvisor.value = true;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  expect(host.textContent).toContain('俘虏');
+  showAdvisor.value = false;
+});
