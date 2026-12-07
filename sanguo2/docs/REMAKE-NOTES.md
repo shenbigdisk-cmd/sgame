@@ -233,6 +233,15 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - 新增 `tests/unit/narrate.test.ts`（3 条：事件翻译、消息窗取末 3 行、上限与「另有 N 条」）
   与 1 条 UI 测试（下指令后 `[data-testid=narration]` 有行）。
 
+### 人物特写（FC 化第十二批）
+
+- 新增 `src/ui/Spotlight.tsx`：`spotlight` 信号 + `showSpotlight(kind, generalId, note)`，
+  在画面右侧滑入一张 **64×64 头像特写**（金框黑底），配「得贤才 / 归顺 / 生擒 / 胜」字样与一句说明，
+  2.2 秒后自动收起，点击可立即关闭。
+- `bindSpotlight` 订阅事件：`search(found=general)` → 得贤才、`recruit(success)` → 归顺、
+  `duel(capture)` → 生擒。
+- 新增 1 条 UI 测试：初始无特写、调用后出现且文案 / 类型 class 正确。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |

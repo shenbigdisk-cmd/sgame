@@ -56,6 +56,7 @@ import { playSfx as playUiSfx } from '@client/sfx';
 import { zoomMap } from '@client/store';
 import { reasonText, zh } from './format';
 import { narratorLines, buildNarration } from './narrate';
+import { Spotlight, bindSpotlight } from './Spotlight';
 import { BattleView } from './BattleView';
 import { DuelView } from './DuelView';
 import { ChronicleView } from './ChronicleView';
@@ -108,6 +109,7 @@ const captiveAction = signal<'recruit' | 'release' | 'execute'>('recruit');
 
 export function App() {
   useNarration();
+  bindSpotlight(() => lastEvents.value);
   const s = game.value;
   const city = selectedCity.value;
   const pf = playerFaction.value;
@@ -998,6 +1000,7 @@ export function App() {
         {showRank.value && <RankPanel />}
         {selectedDetailId.value !== null && <GeneralDetail />}
         {showNewGame.value && <NewGamePanel />}
+        <Spotlight />
         {s.flags.gameOver && <GameOverPanel />}
       </main>
 

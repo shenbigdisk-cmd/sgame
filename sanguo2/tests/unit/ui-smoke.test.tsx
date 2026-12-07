@@ -724,3 +724,22 @@ it('下达指令后逐行吐结果（narration 窗）', async () => {
   expect(box).not.toBeNull();
   expect(box!.querySelectorAll('.msg-line').length).toBeGreaterThan(0);
 });
+
+it('发现武将时弹出人物特写，2.2 秒后自动收起', async () => {
+  const { spotlight, showSpotlight } = await import('@ui/Spotlight');
+  startNewGame(0 as FactionId, 1257);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  expect(host.querySelector('[data-testid="spotlight"]')).toBeNull();
+  const g = game.value.generals[0]!;
+  showSpotlight('found', g.id, '在野之才');
+  render(<App />, host);
+  await new Promise((r) => setTimeout(r, 0));
+  const box = host.querySelector('[data-testid="spotlight"]')!;
+  expect(box).not.toBeNull();
+  expect(box.textContent).toContain('得贤才');
+  expect(box.querySelector('.spot-name')!.textContent!.length).toBeGreaterThan(0);
+  expect(box.classList.contains('spot-found')).toBe(true);
+  spotlight.value = null;
+});
