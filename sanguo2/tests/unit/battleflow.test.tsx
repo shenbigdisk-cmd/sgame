@@ -422,6 +422,39 @@ it('单挑被击中的一方抖动并飘出伤害数字', async () => {
   if (activeBattle.value) battleAutoResolve();
 });
 
+it('单挑支持数字键出招、A 自动、Enter 返回', async () => {
+  const store = await import('@client/store');
+  const { DUEL_MOVES } = await import('@core/battle/duel');
+  beginSiege(4320);
+  const b = store.activeBattle.value!;
+  const side = store.playerBattleSide.value;
+  const mine = b.units.find((u) => u.side === side && u.troops > 0)!;
+  const foe = b.units.find((u) => u.side !== side && u.troops > 0)!;
+  store.startDuelDirect(mine.generalId, foe.generalId);
+
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { DuelView } = await import('@ui/DuelView');
+  render(<DuelView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+
+  const round0 = store.activeDuel.value!.state.round;
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '2' }));
+  expect(store.activeDuel.value!.state.round).toBeGreaterThan(round0);
+  // 2 号是「攻击」：先确认过的顺序与 DUEL_MOVES 一致
+  expect(Object.keys(DUEL_MOVES)[1]).toBe('attack');
+
+  // A：一路打到出结果
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a' }));
+  expect(store.activeDuel.value!.state.winner).toBeDefined();
+
+  // Enter：返回战场
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
+  expect(store.activeDuel.value).toBeNull();
+  if (activeBattle.value) battleAutoResolve();
+});
+
 it('战场采用等距（斜视）布局：格子绝对定位且不重叠', async () => {
   beginSiege(4312);
   const host = document.createElement('div');

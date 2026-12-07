@@ -387,6 +387,14 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - `fc.css`：绿→红渐变，残血条 `steps(2)` 闪烁（`fc-hp-blink`）。
 - 测试：`battleflow.test.tsx` 1 条（条数 = 有兵部队数、残血条数与 `hp<=30` 一致、宽度为百分比）→ 共 **234/234**。
 
+### 单挑键盘操作（第二十五批）
+
+> 指令窗按钮本来就有「1~7」小号码，但只能点；原版单挑是纯键盘手速。
+
+- `DuelView.tsx` 加 `bindDuelKeys()`（模块级一次绑定）：**1~7** 对应 `DUEL_MOVES` 顺序出招、
+  **A** 自动、出结果后 **Enter / Esc** 返回战场；输入框内不触发；配 `click / ok` 音效。
+- 测试：`battleflow.test.tsx` 1 条（按 2 出手后回合数推进且 2 号确为「攻击」、A 出结果、Enter 关窗）→ 共 **235/235**。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |

@@ -2,11 +2,51 @@ import { generalWar } from '@core/selectors';
 import { DUEL_MOVES } from '@core/battle/duel';
 import { localName } from '@content/i18n';
 import { activeDuel, closeDuel, duelAuto, duelMove, game, staticContent } from '@client/store';
+import { playSfx as playUiSfx } from '@client/sfx';
 import { getPortraitUrl } from '@render/portraits';
 import { damageText } from '@render/battleFx';
 import { zh } from './format';
 
+let duelKeysBound = false;
+
+/**
+ * 单挑键盘操作（第二十五批）：指令窗里每个按钮都带「key-no」小号码，
+ * 玩家直接按 1~7 出手，A 自动，打完 Enter 返回（原版也是纯手速操作）。
+ */
+function bindDuelKeys(): void {
+  if (duelKeysBound || typeof window === 'undefined') return;
+  duelKeysBound = true;
+  const moves = Object.keys(DUEL_MOVES) as Array<keyof typeof DUEL_MOVES>;
+  window.addEventListener('keydown', (e) => {
+    const holder = activeDuel.value;
+    if (!holder) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+    if (holder.state.winner) {
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault();
+        playUiSfx('ok');
+        closeDuel();
+      }
+      return;
+    }
+    if (e.key === 'a' || e.key === 'A') {
+      e.preventDefault();
+      playUiSfx('click');
+      duelAuto();
+      return;
+    }
+    const n = Number(e.key);
+    if (Number.isInteger(n) && n >= 1 && n <= moves.length) {
+      e.preventDefault();
+      playUiSfx('click');
+      duelMove(moves[n - 1]!);
+    }
+  });
+}
+
 export function DuelView() {
+  bindDuelKeys();
   const holder = activeDuel.value;
   if (!holder) return null;
   const d = holder.state;
