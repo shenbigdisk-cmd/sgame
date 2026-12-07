@@ -1208,6 +1208,14 @@ function AdvisorPanel() {
         tips.push(`${nameCity(c.id)}：部分武将兵不满，可征兵。`);
       if (c.rice < 300) tips.push(`${nameCity(c.id)}：米不足 ${c.rice}，出征会断粮，宜买米。`);
       if (c.gold > 2500) tips.push(`${nameCity(c.id)}：金积压 ${c.gold}，可征兵/买装备/输送前线。`);
+      if (c.facilities.hospital && gens.some((g) => g.wounded))
+        tips.push(`${nameCity(c.id)}：有负伤武将，宜去医院疗伤。`);
+      if (c.facilities.school && gens.some((g) => g.int < 60 && c.gold >= 30))
+        tips.push(`${nameCity(c.id)}：有学校，可让智略低的武将读书。`);
+      if (c.facilities.weaponShop && gens.some((g) => g.weaponId === undefined && c.gold > 200))
+        tips.push(`${nameCity(c.id)}：有武库，可给空手武将买兵器。`);
+      if (c.treasure > 0 && gens.some((g) => g.loyalty < 70 && g.id !== pf.rulerId))
+        tips.push(`${nameCity(c.id)}：城中有宝 ${c.treasure}，可赏赐以收人心。`);
     }
     // 敌军压境：邻城有强敌
     const border = cities.filter((c) =>
@@ -1222,6 +1230,11 @@ function AdvisorPanel() {
         );
       }),
     );
+    // 邻接空城：不费一兵即可进驻
+    const emptyNext = cities.some((c) =>
+      (getAdjacency()[c.id] ?? []).some((e) => s.cities[e.to]?.ownerId === undefined),
+    );
+    if (emptyNext) tips.push('邻境有无人空城，可派兵直接占领（不耗战争）。');
     for (const c of border) {
       const mine = cityGenerals(s, c.id)
         .filter((g) => g.factionId === pf.id)
@@ -1253,7 +1266,7 @@ function AdvisorPanel() {
           </button>
         </header>
         <ul class="tips">
-          {tips.slice(0, 12).map((t) => (
+          {tips.slice(0, 16).map((t) => (
             <li>{t}</li>
           ))}
         </ul>

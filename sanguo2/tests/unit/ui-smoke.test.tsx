@@ -450,3 +450,21 @@ it('顶栏显示本月预计收支', () => {
   expect(pill).not.toBeNull();
   expect(pill!.textContent).toContain('米-');
 });
+
+it('军师提示负伤武将与空城机会', () => {
+  startNewGame(0 as FactionId, 1238);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const city = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  city.facilities.hospital = true;
+  const g =
+    cityGenerals(game.value, city.id).find((x) => x.id !== pf.rulerId) ??
+    cityGenerals(game.value, city.id)[0]!;
+  g.wounded = true;
+  selectedCityId.value = city.id;
+  showAdvisor.value = true;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  expect(host.textContent).toContain('负伤武将');
+  showAdvisor.value = false;
+});
