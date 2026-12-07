@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Dynasty Striker - 三国吞食天地 Web</title>
+    <title>Warriors of Fate — 三國吞食天地II 赤壁之戰</title>
+    <link rel="stylesheet" href="/src/ui/cjk-font.css" />
     <style>
       * {
         margin: 0;
@@ -30,12 +31,10 @@
         justify-content: center;
       }
       #game-container canvas {
+        /* JS sets an integer device-pixel scale; never let CSS stretch it further */
         max-width: 100vw;
         max-height: 100vh;
-        aspect-ratio: 16 / 9;
-        width: auto;
-        height: auto;
-        object-fit: contain;
+        display: block;
         image-rendering: pixelated;
         box-shadow: 0 0 40px rgba(0, 0, 0, 0.85);
       }
@@ -76,6 +75,7 @@
         bottom: 18px;
         display: grid;
         grid-template-columns: repeat(2, 56px);
+        grid-auto-rows: 56px;
         gap: 10px;
         pointer-events: auto;
       }
@@ -104,6 +104,7 @@
         <button class="touch-btn" data-action="musou">MUS</button>
         <button class="touch-btn" data-action="attack">ATK</button>
         <button class="touch-btn" data-action="jump">JMP</button>
+        <button class="touch-btn" data-action="start">START</button>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

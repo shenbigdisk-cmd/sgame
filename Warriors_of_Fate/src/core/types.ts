@@ -1,27 +1,37 @@
-export const VIEW_WIDTH = 640;
-export const VIEW_HEIGHT = 360;
+/* Core shared types & tuning constants for the Warriors of Fate remake. */
+
+export const VIEW_WIDTH = 384;
+export const VIEW_HEIGHT = 216;
 export const FIXED_DT = 1 / 60;
 
-export const Z_MIN = 195;
-export const Z_MAX = 335;
-export const GRAVITY = 980; // px/s^2
+/** Walkable belt (depth lanes). z=far ... near */
+export const Z_MIN = 146;
+export const Z_MAX = 200;
+/** Ground horizon used by the stage painter (y where the floor begins). */
+export const HORIZON_Y = 116;
+
+export const GRAVITY = 900;
 
 export type Facing = 1 | -1;
+export type HeroId = 'guanyu' | 'zhangfei' | 'zhaoyun' | 'huangzhong' | 'weiyan';
 
-export type HeroId = 'guanyu' | 'zhaoyun' | 'zhangfei' | 'huangzhong' | 'weiyan';
-
-export type EnemyArchetype = 'grunt' | 'archer' | 'heavy' | 'boss';
-
-export type GameScreenState = 'TITLE' | 'SELECT' | 'PLAYING' | 'BONUS' | 'PAUSED' | 'GAME_OVER' | 'VICTORY';
-
-export interface Box3D {
-  x: number;
-  y: number;
-  z: number;
-  width: number;
-  height: number;
-  depth: number;
-}
+export type EnemyKind =
+  | 'soldier'
+  | 'spearman'
+  | 'archer'
+  | 'brute'
+  | 'lidian'
+  | 'xiahoudun'
+  | 'xuchu'
+  | 'caoren'
+  | 'chunyu'
+  | 'yanming'
+  | 'xiahoujie'
+  | 'zhangliao'
+  | 'xuhuang'
+  | 'lubu'
+  | 'assassin'
+  | 'caocao';
 
 export type FighterState =
   | 'IDLE'
@@ -33,155 +43,171 @@ export type FighterState =
   | 'ATTACK_1'
   | 'ATTACK_2'
   | 'ATTACK_3'
-  | 'ATTACK_FINISHER'
-  | 'DODGE'
+  | 'FINISHER'
   | 'SPECIAL'
   | 'MUSOU'
-  | 'GRAB_HOLD'
-  | 'GRAB_PUMMEL'
+  | 'GRAB'
+  | 'GRAB_HIT'
   | 'THROW'
   | 'MOUNTED_IDLE'
-  | 'MOUNTED_MOVE'
+  | 'MOUNTED_WALK'
   | 'MOUNTED_ATTACK'
   | 'MOUNTED_CHARGE'
+  | 'MOUNTED_HURT'
   | 'HURT'
-  | 'KNOCKDOWN'
+  | 'DOWN'
   | 'GETUP'
-  | 'DEAD';
+  | 'DEAD'
+  | 'INTRO'
+  | 'VICTORY';
 
-export interface AttackFrameData {
+export interface AttackData {
   damage: number;
   knockbackX: number;
   knockbackY: number;
-  hitstunFrames: number;
-  hitstopFrames: number;
+  hitstun: number;
+  hitstop: number;
   knockdown: boolean;
-  startupFrames: number;
-  activeFrames: number;
-  recoveryFrames: number;
-  hitboxOffsetX: number;
-  hitboxWidth: number;
-  hitboxHeight: number;
-  hitboxDepth: number;
-  hitboxOffsetY?: number;
-  isHeavy?: boolean;
-  isFinisher?: boolean;
+  startup: number;
+  active: number;
+  recovery: number;
+  reach: number;
+  height: number;
+  depth: number;
+  offsetY: number;
+  heavy?: boolean;
+  launch?: boolean;
+  /** distance the attacker slides forward during startup+active */
+  lunge?: number;
+  sound?: 'swing' | 'thud' | 'slash' | 'heavy' | 'none';
+  /** optional extra tag used by VFX/UI */
+  headshot?: boolean;
+}
+
+export interface Box3D {
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+  depth: number;
 }
 
 export interface HeroConfig {
   id: HeroId;
   name: string;
+  cn: string;
   title: string;
-  cnName: string;
-  colorPrimary: number;
-  colorSecondary: number;
-  colorAccent: number;
-  weaponType: 'fist_blade' | 'spear_sword' | 'club_fists' | 'bow' | 'saber';
-  maxHp: number;
+  /** base stats tuned after the arcade original */
+  hp: number;
   walkSpeed: number;
-  dashSpeed: number;
-  jumpForce: number;
-  damageMultiplier: number;
-  reachBonus: number;
+  damage: number;
+  reach: number;
+  jumps: number;
+  weaponReachOnHorse: number;
   specialName: string;
+  specialCn: string;
   musouName: string;
-  description: string;
+  colorA: number;
+  colorB: number;
 }
 
-export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
-  guanyu: {
+export const HEROES: HeroConfig[] = [
+  {
     id: 'guanyu',
-    name: 'Guan Yu',
-    title: 'God of War',
-    cnName: '关羽',
-    colorPrimary: 0x1e824c,
-    colorSecondary: 0xd4af37,
-    colorAccent: 0xc0392b,
-    weaponType: 'fist_blade',
-    maxHp: 140,
-    walkSpeed: 138,
-    dashSpeed: 245,
-    jumpForce: 375,
-    damageMultiplier: 1.08,
-    reachBonus: 4,
-    specialName: 'Flying Dragon Elbow',
-    musouName: 'Green Dragon Tempest',
-    description: 'Balanced powerhouse. Strong combos & lunging elbow special.',
+    name: 'GUAN YU',
+    cn: '关羽',
+    title: 'GOD OF WAR',
+    hp: 210,
+    walkSpeed: 92,
+    damage: 1.06,
+    reach: 1.0,
+    jumps: 1,
+    weaponReachOnHorse: 1.25,
+    specialName: 'DBL. EDGE DASH',
+    specialCn: '青龍偃月',
+    musouName: 'DRAGON TEMPEST',
+    colorA: 0x2f7d4f,
+    colorB: 0xf2c544,
   },
-  zhaoyun: {
-    id: 'zhaoyun',
-    name: 'Zhao Yun',
-    title: 'Silver Dragon',
-    cnName: '赵云',
-    colorPrimary: 0xdbe9f4,
-    colorSecondary: 0x2e86de,
-    colorAccent: 0xf1c40f,
-    weaponType: 'spear_sword',
-    maxHp: 120,
-    walkSpeed: 162,
-    dashSpeed: 280,
-    jumpForce: 395,
-    damageMultiplier: 0.96,
-    reachBonus: 14,
-    specialName: 'Rising Dragon Slash',
-    musouName: 'Seven-Star Flurry',
-    description: 'Fast agile swordsman. Long reach & rising anti-air slash.',
-  },
-  zhangfei: {
+  {
     id: 'zhangfei',
-    name: 'Zhang Fei',
-    title: 'Fierce Tiger',
-    cnName: '張飛',
-    colorPrimary: 0xd4ac0d,
-    colorSecondary: 0xc0392b,
-    colorAccent: 0xe74c3c,
-    weaponType: 'club_fists',
-    maxHp: 165,
-    walkSpeed: 122,
-    dashSpeed: 220,
-    jumpForce: 355,
-    damageMultiplier: 1.24,
-    reachBonus: 0,
-    specialName: 'Whirlwind Smash',
-    musouName: 'Earthshaker Roar',
-    description: 'Heavy grappler. Massive knockback & devastating piledriver throws.',
+    name: 'ZHANG FEI',
+    cn: '张飞',
+    title: 'FIERCE TIGER',
+    hp: 244,
+    walkSpeed: 84,
+    damage: 1.22,
+    reach: 0.88,
+    jumps: 1,
+    weaponReachOnHorse: 1.1,
+    specialName: 'SPIN PILEDRIVER',
+    specialCn: '燕人咆哮',
+    musouName: 'EARTHSHAKER',
+    colorA: 0x4a4f5e,
+    colorB: 0xd4a017,
   },
-  huangzhong: {
+  {
+    id: 'zhaoyun',
+    name: 'ZHAO YUN',
+    cn: '赵云',
+    title: 'SILVER DRAGON',
+    hp: 192,
+    walkSpeed: 112,
+    damage: 0.94,
+    reach: 1.12,
+    jumps: 2,
+    weaponReachOnHorse: 1.2,
+    specialName: 'RISING DRAGON',
+    specialCn: '常山趙子龍',
+    musouName: 'SEVEN STAR FLURRY',
+    colorA: 0xdfe7f2,
+    colorB: 0x2c5f9e,
+  },
+  {
     id: 'huangzhong',
-    name: 'Huang Zhong',
-    title: 'Veteran Sharpshooter',
-    cnName: '黄忠',
-    colorPrimary: 0xf1c40f,
-    colorSecondary: 0xecf0f1,
-    colorAccent: 0xe74c3c,
-    weaponType: 'bow',
-    maxHp: 110,
-    walkSpeed: 146,
-    dashSpeed: 250,
-    jumpForce: 375,
-    damageMultiplier: 0.95,
-    reachBonus: 0,
-    specialName: 'Triple Arrow Volley',
-    musouName: 'Arrow Rain Storm',
-    description: 'Ranged archer. Fires arrows across the lane & triple-shot special.',
+    name: 'HUANG ZHONG',
+    cn: '黄忠',
+    title: 'VETERAN ARCHER',
+    hp: 172,
+    walkSpeed: 100,
+    damage: 0.86,
+    reach: 1.16,
+    jumps: 1,
+    weaponReachOnHorse: 1.0,
+    specialName: 'TRIPLE VOLLEY',
+    specialCn: '百步穿楊',
+    musouName: 'ARROW STORM',
+    colorA: 0xc9a227,
+    colorB: 0xbf4a2a,
   },
-  weiyan: {
+  {
     id: 'weiyan',
-    name: 'Wei Yan',
-    title: 'Fierce Maverick',
-    cnName: '魏延',
-    colorPrimary: 0x27ae60,
-    colorSecondary: 0xf1c40f,
-    colorAccent: 0x1e8449,
-    weaponType: 'saber',
-    maxHp: 125,
-    walkSpeed: 158,
-    dashSpeed: 270,
-    jumpForce: 405,
-    damageMultiplier: 1.02,
-    reachBonus: 8,
-    specialName: 'Inverted Flash Kick',
-    musouName: 'Crimson Whirlwind',
-    description: 'Combo specialist. High-flying Flash Kick & rapid saber strikes.',
+    name: 'WEI YAN',
+    cn: '魏延',
+    title: 'WILD MAVERICK',
+    hp: 200,
+    walkSpeed: 104,
+    damage: 1.0,
+    reach: 1.02,
+    jumps: 1,
+    weaponReachOnHorse: 1.15,
+    specialName: 'FLASH KICK',
+    specialCn: '倒掛金鉤',
+    musouName: 'CRIMSON WHIRL',
+    colorA: 0x8f2f28,
+    colorB: 0xf2c544,
   },
-};
+];
+
+export const heroConfig = (id: HeroId): HeroConfig => HEROES.find((h) => h.id === id)!;
+
+export interface BossDef {
+  kind: EnemyKind;
+  name: string;
+  cn: string;
+  hp: number;
+  weapon: 'halberd' | 'guandao' | 'hammer' | 'sword' | 'twinblade' | 'whipsword';
+  /** extra grunts around the boss */
+  guards: number;
+}
