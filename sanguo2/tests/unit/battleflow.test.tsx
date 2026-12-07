@@ -647,6 +647,26 @@ it('格子悬停提示带地形、武将、兵力与本日行动状态', async (
   if (activeBattle.value) battleAutoResolve();
 });
 
+it('顶栏天数进度条按第几日 / 总日数铺开', async () => {
+  const store = await import('@client/store');
+  beginSiege(4322);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { BattleView } = await import('@ui/BattleView');
+  render(<BattleView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+
+  const b = store.activeBattle.value!;
+  const gauge = host.querySelector('.day-gauge')!;
+  expect(gauge).not.toBeNull();
+  const inner = gauge.firstChild as HTMLElement;
+  const pct = Number(/width:\s*(\d+)%/.exec(inner.getAttribute('style') ?? '')![1]);
+  expect(pct).toBe(Math.min(100, Math.round((b.day / b.maxDays) * 100)));
+  expect(gauge.getAttribute('title')).toContain(`第 ${b.day} / ${b.maxDays} 日`);
+  if (activeBattle.value) battleAutoResolve();
+});
+
 it('攻城战在棋盘上方显示城郭立绘', async () => {
   beginSiege(4313);
   const host = document.createElement('div');

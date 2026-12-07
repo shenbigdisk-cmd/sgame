@@ -114,6 +114,8 @@ export function BattleView() {
   const strats = sel ? usableStratagems(b, s, sel.id) : [];
   const stratGroups = groupStratagems(strats);
   const fx = battleFx.value;
+  // 天数进度：`maxDays` 为 0 时按满格处理，避免除零
+  const dayPct = b.maxDays > 0 ? Math.min(100, Math.round((b.day / b.maxDays) * 100)) : 100;
   // 兵力对比条：我方占比（0~100），双方都没兵时按 50 处理
   const myShare = (() => {
     const mineN = myUnits.reduce((a, u) => a + u.troops, 0);
@@ -135,6 +137,10 @@ export function BattleView() {
         <div class="battle-title">
           {cityDef ? localName(cityDef.name) : b.cityId} · 第 {b.day} / {b.maxDays} 日
         </div>
+        {/* 天数进度条：30 日不下则退兵，玩家要能看出「还能打几天」 */}
+        <span class="day-gauge" title={`第 ${b.day} / ${b.maxDays} 日`}>
+          <span style={`width:${dayPct}%`} />
+        </span>
         <div class="battle-weather">
           {s.weather === 'rain' ? '雨' : s.weather === 'storm' ? '暴雨' : '晴'}
         </div>

@@ -1238,3 +1238,17 @@ body,
 .pill.books .book-dots > i.on {
   background: var(--fc-gold);
 }
+
+/* 作战天数进度条（第二十九批）：顶栏细条，越满越危险（30 日不下即退兵） */
+.day-gauge {
+  display: inline-flex;
+  width: 68px;
+  height: 6px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--fc-line);
+  overflow: hidden;
+}
+.day-gauge > span {
+  height: 100%;
+  background: linear-gradient(90deg, #e8c15c, #a83232);
+}

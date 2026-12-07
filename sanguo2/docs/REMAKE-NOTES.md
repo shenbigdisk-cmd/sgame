@@ -422,6 +422,15 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - 测试：`battleflow.test.tsx` 1 条（有部队格数与有兵部队数一致、`title` 含兵数与体力、
   `.spent` 格必带「本日已行动」）→ 共 **238/238**。
 
+### 作战天数进度条（第二十九批）
+
+> 原版攻城限 30 日，时间压力是玩法的一部分；只在标题里写「第 x / 30 日」不够醒目。
+
+- `BattleView.tsx` 顶栏加 `.day-gauge`（宽度 = `day / maxDays`，`maxDays=0` 时按满格防除零），
+  `title` 保留「第 x / y 日」。
+- `fc.css`：金 → 红渐变细条。
+- 测试：`battleflow.test.tsx` 1 条（百分比与状态一致、title 文案）→ 共 **239/239**。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |
