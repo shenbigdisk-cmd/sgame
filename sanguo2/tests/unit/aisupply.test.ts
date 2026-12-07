@@ -139,3 +139,14 @@ it('弱小 AI 势力会向强邻求和结盟', async () => {
   }
   expect(allied).toBe(true);
 });
+
+it('AI 对玩家用兵的阈值随性格变化（好战更低、谨慎与重名更高）', async () => {
+  const { attackNeed } = await import('@core/ai/ai');
+  const bold = attackNeed(1, { aggression: 1, caution: 0, honor: 0 });
+  const timid = attackNeed(1, { aggression: 0, caution: 1, honor: 1 });
+  expect(bold).toBeLessThan(timid);
+  // 难度越高门槛越低
+  expect(attackNeed(2, { aggression: 0.5, caution: 0.5, honor: 0.5 })).toBeLessThan(
+    attackNeed(0, { aggression: 0.5, caution: 0.5, honor: 0.5 }),
+  );
+});

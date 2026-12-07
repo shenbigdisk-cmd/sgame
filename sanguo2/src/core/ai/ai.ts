@@ -18,6 +18,18 @@ interface Plan {
   score: number;
 }
 
+/**
+ * 对玩家用兵所需优势 [推定]：
+ * 难度基数（2.4 / 1.9 / 1.5）再按性格修正——好战降低门槛，谨慎与重名提高门槛。
+ */
+export function attackNeed(
+  difficulty: number,
+  p: { aggression: number; caution: number; honor: number },
+): number {
+  const base = [2.4, 1.9, 1.5][clamp(difficulty, 0, 2)] ?? 1.9;
+  return base - p.aggression * 0.25 + p.caution * 0.15 - p.honor * 0.05;
+}
+
 /** 边境城：与不同势力（含空城）的城池相邻 */
 function borderCities(s: GameState, faction: Faction): City[] {
   return factionCities(s, faction.id).filter((city) =>
@@ -348,8 +360,7 @@ function bestMarch(s: GameState, faction: Faction): MarchOrder | null {
       const advantage = send / Math.max(1, defTroops + target.order);
       // 对玩家用兵更谨慎：玩家会亲自指挥，AI 需要压倒性优势
       if (targetIsPlayer) {
-        const need = [2.4, 1.9, 1.5][clamp(s.difficulty, 0, 2)] ?? 1.9;
-        if (advantage < need - p.aggression * 0.2) continue;
+        if (advantage < attackNeed(s.difficulty, p)) continue;
       }
       // 空城优先，且要求明显优势
       if (isEmpty && advantage > 0.8) {
