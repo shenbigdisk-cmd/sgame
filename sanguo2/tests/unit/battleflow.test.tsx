@@ -188,3 +188,22 @@ it('包围/后退各移动一格并改变与敌距离', async () => {
   const d2 = Math.abs(u2.q - foe.q) + Math.abs(u2.r - foe.r);
   expect(d2).toBeGreaterThanOrEqual(d1);
 });
+
+it('敌将挑战玩家时会进入单挑界面', async () => {
+  const store = await import('@client/store');
+  beginSiege();
+  const side = store.playerBattleSide.value;
+  const b = store.activeBattle.value!;
+  const myUnit = b.units.find((u) => u.side === side && u.troops > 0)!;
+  const foe = b.units.find((u) => u.side !== side && u.troops > 0)!;
+  // 让敌军把玩家武将「挑战」：直接放置 pendingDuel 模拟 AI 的邀战
+  store.activeBattle.value = {
+    ...b,
+    pendingDuel: { attackerId: foe.generalId, defenderId: myUnit.generalId },
+  };
+  store.battleEndDay();
+  const duel = store.activeDuel.value;
+  expect(duel).not.toBeNull();
+  expect(duel!.state.attackerId).toBe(foe.generalId);
+  expect(duel!.state.defenderId).toBe(myUnit.generalId);
+});

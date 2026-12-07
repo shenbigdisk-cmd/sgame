@@ -149,6 +149,8 @@ export interface FieldBattle {
   outcome?: 'attacker' | 'defender';
   duel?: DuelState;
   pendingDuelLoser?: { side: 'attacker' | 'defender'; generalId: GeneralId };
+  /** AI 发起的挑战：等 store 决定是进交互单挑还是自动结算 */
+  pendingDuel?: { attackerId: GeneralId; defenderId: GeneralId };
 }
 
 export type DuelMove = 'probe' | 'attack' | 'reckless' | 'tactic' | 'flee' | 'truce' | 'surrender';

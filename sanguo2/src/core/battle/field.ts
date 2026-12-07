@@ -913,6 +913,23 @@ function aiAct(b: FieldBattle, s: GameState, u: BattleUnit): void {
     useTactic(b, s, u.id, 'ambush');
     return;
   }
+  // 挑战：武力明显高于敌将、战术值够时可以邀战（原版「挑战」战术）
+  const foeG = s.generals[nearest.generalId];
+  if (
+    g &&
+    foeG &&
+    u.tacticPoints >= 5 &&
+    generalWar(g) >= generalWar(foeG) + 15 &&
+    hexDist(u, nearest) <= 3 &&
+    nextRandom(s) < 0.3
+  ) {
+    const res = useTactic(b, s, u.id, 'challenge', nearest.id);
+    if (res.ok && res.duel) {
+      // AI 邀战：由 store 决定是交给玩家指挥，还是自动结算
+      b.pendingDuel = res.duel;
+      return;
+    }
+  }
   // 战术：士气向上 / 爆炎（智力够时）
   if (g && u.tacticPoints >= 12 && g.int >= 93 && hexDist(u, nearest) <= 3 && nextRandom(s) < 0.5) {
     useTactic(b, s, u.id, 'blast', nearest.id);

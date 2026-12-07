@@ -513,6 +513,36 @@ export function battleEndDay(): void {
   const next = structuredClone(b);
   endDay(next, s, playerBattleSide.value);
   battleLog.value = [`第 ${next.day} 日`, ...next.log].slice(0, 8);
+  // AI 邀战：对手是玩家就进交互单挑，否则用自动单挑分出胜负
+  if (next.pendingDuel) {
+    const pend = next.pendingDuel;
+    delete next.pendingDuel;
+    const playerSide = playerBattleSide.value;
+    const defSide = next.units.find((u) => u.generalId === pend.defenderId)?.side;
+    if (defSide === playerSide) {
+      startDuelInBattle(s, next, pend.attackerId, pend.defenderId);
+      battleLog.value = [
+        `敌将 ${nameOfGeneral(pend.attackerId)} 前来挑战！`,
+        ...battleLog.value,
+      ].slice(0, 8);
+      return;
+    }
+    const duel = autoResolveDuel(
+      s,
+      initDuel(s, pend.attackerId, pend.defenderId),
+      staticContent.items,
+      playerSide,
+    );
+    const res = resolveDuel(s, duel, next.cityId);
+    if (res) {
+      battleLog.value = [res.text, ...battleLog.value].slice(0, 8);
+      const lu = next.units.find((u) => u.generalId === res.loserId);
+      if (lu) {
+        lu.troops = Math.round(lu.troops * 0.5);
+        lu.hp = Math.max(0, lu.hp - 3);
+      }
+    }
+  }
   // 新的一天先选中尚可行动的部队，省去玩家手动点选
   if (!next.outcome) selectNextBattleUnit(next);
   afterBattleAction(s, next);
