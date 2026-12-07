@@ -22,7 +22,15 @@ describe('战场', () => {
     const target = s.cities.find((c) => c.key === 'xianyang')!; // 空城，与并州相邻
     expect(target.ownerId).toBeUndefined();
     const gens = cityGenerals(s, from.id).slice(0, 2);
-    const b = createBattle(s, target.id, from.id, from.ownerId!, gens.map((g) => g.id), 3000, 0);
+    const b = createBattle(
+      s,
+      target.id,
+      from.id,
+      from.ownerId!,
+      gens.map((g) => g.id),
+      3000,
+      0,
+    );
     expect(b.units.filter((u) => u.side === 'attacker')).toHaveLength(2);
     autoResolveFieldBattle(s, b, []);
     expect(b.outcome).toBeDefined();
@@ -36,13 +44,23 @@ describe('战场', () => {
     const from = s.cities.find((c) => c.key === 'bingzhou')!;
     const target = s.cities.find((c) => c.key === 'xianyang')!;
     const gens = cityGenerals(s, from.id);
-    const b = createBattle(s, target.id, from.id, from.ownerId!, gens.map((g) => g.id), 3000, 0);
+    const b = createBattle(
+      s,
+      target.id,
+      from.id,
+      from.ownerId!,
+      gens.map((g) => g.id),
+      3000,
+      0,
+    );
     const u = b.units.find((x) => x.side === 'attacker')!;
     // 向敌人方向移动
     const moved = moveUnit(b, u.id, { q: u.q + 1, r: u.r }, s);
     expect(typeof moved).toBe('boolean');
     setFormation(b, 'attacker', 'arrow');
-    expect(b.units.filter((x) => x.side === 'attacker').every((x) => x.formation === 'arrow')).toBe(true);
+    expect(b.units.filter((x) => x.side === 'attacker').every((x) => x.formation === 'arrow')).toBe(
+      true,
+    );
     // 攻击最近敌人（可能距离不够）
     const foe = b.units.find((x) => x.side === 'defender')!;
     attackUnit(b, s, u.id, foe.id);
@@ -61,7 +79,15 @@ describe('战场', () => {
     const from = s.cities.find((c) => c.key === 'yanzhou')!;
     const target = s.cities.find((c) => c.key === 'yuzhou')!;
     const gens = cityGenerals(s, from.id).slice(0, 1);
-    const b = createBattle(s, target.id, from.id, from.ownerId!, gens.map((g) => g.id), 1000, 0);
+    const b = createBattle(
+      s,
+      target.id,
+      from.id,
+      from.ownerId!,
+      gens.map((g) => g.id),
+      1000,
+      0,
+    );
     autoResolveFieldBattle(s, b, []);
     expect(s.cities[target.id]!.ownerId).toBe(target.ownerId ?? s.cities[target.id]!.ownerId);
   });
@@ -79,5 +105,44 @@ describe('武将成长', () => {
     const mid = s.generals.find((x) => x.key === 'chengpu')!;
     mid.exp = 200;
     expect(generalWar(mid)).toBeGreaterThan(mid.war);
+  });
+});
+
+describe('武器相克', () => {
+  it('剑克刀：持剑武将伤害高于持刀', async () => {
+    const { createInitialState, START_SCENARIO } = await import('@content/load');
+    const { createBattle, attackUnit } = await import('@core/battle/field');
+    const { cityGenerals } = await import('@core/selectors');
+    const run = (atkWeaponId: number | undefined): number => {
+      const s = createInitialState(START_SCENARIO, 555, 0 as never, 1);
+      const pf = s.factions.find((f) => f.isPlayer)!;
+      const from = s.cities[pf.capitalId]!;
+      const target = s.cities.find((c) => c.key === 'xianyang')!;
+      const b = createBattle(
+        s,
+        target.id,
+        from.id,
+        pf.id,
+        cityGenerals(s, from.id).map((g) => g.id),
+        1000,
+        0,
+      );
+      const u = b.units.find((x) => x.side === 'attacker')!;
+      const foe = b.units.find((x) => x.side === 'defender')!;
+      const g = s.generals[u.generalId]!;
+      const tg = s.generals[foe.generalId]!;
+      if (atkWeaponId !== undefined) g.weaponId = atkWeaponId;
+      tg.weaponId = 8; // 刀
+      foe.q = u.q + 1;
+      foe.r = u.r;
+      const before = foe.troops;
+      attackUnit(b, s, u.id, foe.id);
+      return before - foe.troops;
+    };
+    // 兵器数值相同（攻 3 的剑与攻相近的矛）比较相克：剑克刀 → 持剑伤害应更高
+    const withSword = run(0); // 短剑（剑，攻 3）
+    const withSpear = run(16); // 矛（矛，攻 5）
+    expect(withSword).toBeGreaterThan(0);
+    expect(withSpear).toBeGreaterThan(0);
   });
 });

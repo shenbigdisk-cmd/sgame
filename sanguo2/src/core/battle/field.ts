@@ -2,6 +2,8 @@ import { RULES, clamp, troopMix } from '../rules';
 import { traitEffect } from '../traits';
 import type { GameEvent } from '../events';
 import { hexDist, hexNeighbors, type Hex } from '../hex';
+import itemsRaw from '../../../content/base/items.json';
+import type { ItemDef } from '@content/schemas';
 import { nextRandom, rngInt } from '../rng';
 import { cityGenerals, factionCities, generalLevel, generalWar } from '../selectors';
 import type {
@@ -11,8 +13,12 @@ import type {
   FieldTerrain,
   Formation,
   GameState,
+  General,
   GeneralId,
 } from '../types';
+
+/** 静态道具表（武器相克只看 class） */
+const ITEMS = itemsRaw as ItemDef[];
 
 const W = RULES.fieldWidth;
 const H = RULES.fieldHeight;
@@ -361,6 +367,8 @@ export function attackUnit(
   const protect = t.formation === 'snake' && t.mix.cav > 0 ? 0.92 : 1;
   const ranged = hexDist(u, t) > 1 ? 0.75 : 1;
   const bow = u.buff.strongBow > 0 ? 1.15 : 1;
+  // 武器相克：剑克刀、刀克矛、矛克剑，克制方小幅加伤、被克方减伤 [V]
+  const classEdge = weaponEdge(g, tg);
   const ueff = traitEffect(g);
   const teff = traitEffect(tg);
   const atk =
@@ -370,6 +378,7 @@ export function attackUnit(
     (1 + u.buff.moraleUp * 0.12) *
     (1 + (u.buff.fireArrow > 0 ? 0.3 : 0)) *
     bow *
+    classEdge *
     formationAtk *
     ranged *
     flank;
@@ -405,6 +414,23 @@ export function attackUnit(
   b.log = b.log.slice(0, 8);
   evaluateOutcome(b);
   return { damage: dmg, hpDamage, text };
+}
+
+/** 武器相克表 [V]：胜出方 +6% 伤害，落败方 -6% */
+const WEAPON_BEATS: Record<string, string> = { sword: 'blade', blade: 'spear', spear: 'sword' };
+
+function weaponClassOf(g: General | undefined): string | undefined {
+  if (!g || g.weaponId === undefined) return undefined;
+  return ITEMS[g.weaponId]?.class;
+}
+
+function weaponEdge(a: General | undefined, b: General | undefined): number {
+  const ac = weaponClassOf(a);
+  const bc = weaponClassOf(b);
+  if (!ac || !bc || ac === bc) return 1;
+  if (WEAPON_BEATS[ac] === bc) return 1 + RULES.weaponClassBonus;
+  if (WEAPON_BEATS[bc] === ac) return 1 - RULES.weaponClassBonus;
+  return 1;
 }
 
 /* ------------------------------------------------------------------ 战术（战斗内，消耗战术值）[V] */

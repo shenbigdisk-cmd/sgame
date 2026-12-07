@@ -30,6 +30,9 @@ export const RULES = {
   maxLevel: 8,
   levelExp: [0, 20, 40, 70, 100, 150, 200, 300] as const,
   loyaltyRewardThreshold: 90,
+  treasureLoyaltyGain: 22, // 赏赐宝物：一次大幅提忠（原版宝物即最高级赏赐）[D]
+  // 原版武器额外命中修正：剑克刀、刀克矛、矛克剑 [V]
+  weaponClassBonus: 0.06,
   defectionLoyalty: 50,
   alienateLoyaltyLimit: 90,
   battleWooLoyaltyLimit: 70,

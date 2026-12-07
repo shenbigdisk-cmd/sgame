@@ -33,6 +33,8 @@ export type Command =
       targetId: GeneralId;
       gold: number;
     }
+  | { type: 'grantTreasure'; cityId: CityId; generalId: GeneralId; targetId: GeneralId }
+  | { type: 'seizeGear'; cityId: CityId; generalId: GeneralId; targetId: GeneralId }
   | { type: 'rewardPeople'; cityId: CityId; generalId: GeneralId; gold: number; rice: number }
   | {
       type: 'stockpile';
@@ -490,6 +492,100 @@ const rewardGeneralHandler: Handler<Extract<Command, { type: 'rewardGeneral' }>>
       generalId: c.generalId,
       kind: 'reward',
       text: `${t.key} 忠诚 +${gain}`,
+    });
+  },
+};
+
+/** 赏赐宝物：原版宝物价值高于金，一次可大幅提升忠诚 [D] */
+const grantTreasureHandler: Handler<Extract<Command, { type: 'grantTreasure' }>> = {
+  validate(s, c) {
+    const r = getCtx(s, c.cityId, c.generalId);
+    if (!r.ok) return r;
+    if (r.ctx.city.treasure < 1) return { ok: false, reason: 'Insufficient treasure' };
+    const t = targetInCity(s, r.ctx.city, c.targetId);
+    if (!t) return { ok: false, reason: 'Invalid target' };
+    if (t.loyalty >= 100) return { ok: false, reason: 'Loyalty is already 100' };
+    return { ok: true };
+  },
+  forecast(s, c) {
+    const t = s.generals[c.targetId];
+    const city = s.cities[c.cityId];
+    if (!t || !city) return invalid();
+    return {
+      summary: `赏宝：忠诚 +${RULES.treasureLoyaltyGain}`,
+      odds: 1,
+      deltas: { loyalty: `+${RULES.treasureLoyaltyGain}`, treasure: -1 },
+      why: [`当前忠诚 ${t.loyalty}`, `城中有宝 ${city.treasure}`],
+      cost: 1,
+    };
+  },
+  execute(s, c, ev) {
+    const r = getCtx(s, c.cityId, c.generalId);
+    if (!r.ok) return;
+    const t = targetInCity(s, r.ctx.city, c.targetId);
+    if (!t) return;
+    r.ctx.city.treasure -= 1;
+    const gain = RULES.treasureLoyaltyGain;
+    t.loyalty = clamp(t.loyalty + gain, 0, 100);
+    spend(s, r.ctx, c);
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'treasure',
+      text: `${t.key} 忠诚 +${gain}`,
+    });
+  },
+};
+
+/** 没收装备：剥夺同城武将的武器/防具（装备作废，忠诚下降）[推定] */
+const seizeGearHandler: Handler<Extract<Command, { type: 'seizeGear' }>> = {
+  validate(s, c) {
+    const r = getCtx(s, c.cityId, c.generalId);
+    if (!r.ok) return r;
+    if (!r.ctx.city.facilities.weaponShop) return { ok: false, reason: 'No armory in this city' };
+    const t = targetInCity(s, r.ctx.city, c.targetId);
+    if (!t) return { ok: false, reason: 'Invalid target' };
+    if (t.id === c.generalId) return { ok: false, reason: 'Cannot seize your own gear' };
+    if (t.weaponId === undefined && t.armorId === undefined) {
+      return { ok: false, reason: 'Target has no gear' };
+    }
+    return { ok: true };
+  },
+  forecast(s, c) {
+    const t = s.generals[c.targetId];
+    if (!t) return invalid();
+    const names = [t.weaponId, t.armorId]
+      .filter((id): id is number => id !== undefined)
+      .map((id) => itemById(id)?.name.zh ?? '装备');
+    return {
+      summary: `没收 ${names.join('、')}`,
+      odds: 1,
+      deltas: { loyalty: -8 },
+      why: ['装备作废', '被没收者忠诚 -8'],
+      cost: 1,
+    };
+  },
+  execute(s, c, ev) {
+    const r = getCtx(s, c.cityId, c.generalId);
+    if (!r.ok) return;
+    const t = targetInCity(s, r.ctx.city, c.targetId);
+    if (!t) return;
+    const got: string[] = [];
+    for (const key of ['weaponId', 'armorId'] as const) {
+      const id = t[key];
+      if (id === undefined) continue;
+      got.push(itemById(id)?.name.zh ?? '装备');
+      delete t[key];
+    }
+    t.loyalty = clamp(t.loyalty - 8, 0, 100);
+    spend(s, r.ctx, c);
+    ev.push({
+      type: 'taskDone',
+      cityId: c.cityId,
+      generalId: c.generalId,
+      kind: 'seize',
+      text: `没收 ${t.key} 的 ${got.join('、')}`,
     });
   },
 };
@@ -1422,6 +1518,8 @@ export const registry: Registry = {
   search: searchHandler as Handler<Command>,
   moveGeneral: moveGeneralHandler as Handler<Command>,
   rewardGeneral: rewardGeneralHandler as Handler<Command>,
+  grantTreasure: grantTreasureHandler as Handler<Command>,
+  seizeGear: seizeGearHandler as Handler<Command>,
   rewardPeople: rewardPeopleHandler as Handler<Command>,
   stockpile: stockpileHandler as Handler<Command>,
   conscript: conscriptHandler as Handler<Command>,

@@ -891,6 +891,8 @@ function defaultAction(g: string): string {
 function needsTargetGen(a: string): boolean {
   return [
     'rewardGeneral',
+    'grantTreasure',
+    'seizeGear',
     'study',
     'heal',
     'buyWeapon',
@@ -920,6 +922,8 @@ function actionsFor(g: string, isZh: boolean) {
     ['appointGovernor', 'appointGovernor', isZh ? '任命太守（不耗书）' : 'Appoint governor'],
     ['captiveAction', 'captiveAction', isZh ? '处置俘虏（不耗书）' : 'Handle captive'],
     ['rewardGeneral', 'rewardGeneral', isZh ? '赏赐武将' : 'Reward officer'],
+    ['grantTreasure', 'grantTreasure', isZh ? '赏赐宝物' : 'Grant treasure'],
+    ['seizeGear', 'seizeGear', isZh ? '没收装备' : 'Seize gear'],
     ['appease', 'appease', isZh ? '安抚百姓' : 'Pacify people'],
     ['stockpile', 'stockpile', isZh ? '输送金米宝' : 'Transport'],
     ['study', 'study', isZh ? '读书（智+）' : 'Study'],
@@ -933,7 +937,7 @@ function actionsFor(g: string, isZh: boolean) {
   const byGroup: Record<string, string[]> = {
     govern: ['develop', 'floodControl', 'search', 'moveGeneral', 'alliance', 'alienate', 'woo'],
     army: ['conscript', 'march', 'scout', 'appointGovernor', 'captiveAction'],
-    store: ['rewardGeneral', 'appease', 'stockpile'],
+    store: ['rewardGeneral', 'grantTreasure', 'seizeGear', 'appease', 'stockpile'],
     town: ['study', 'heal', 'buyWeapon', 'sellTreasure', 'buyRice', 'sellRice', 'buildFacility'],
   };
   return (
@@ -989,6 +993,12 @@ function buildCommand(ctx: {
         targetId: targetGen.id,
         gold: paramA,
       };
+    case 'grantTreasure':
+      if (!targetGen) return null;
+      return { type: 'grantTreasure' as const, cityId, generalId, targetId: targetGen.id };
+    case 'seizeGear':
+      if (!targetGen) return null;
+      return { type: 'seizeGear' as const, cityId, generalId, targetId: targetGen.id };
     case 'appease':
       return { type: 'appease' as const, cityId, generalId, gold: paramA, rice: paramB };
     case 'stockpile':

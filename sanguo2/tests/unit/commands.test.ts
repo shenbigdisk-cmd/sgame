@@ -251,3 +251,62 @@ describe('设施建造', () => {
     expect(up(g3.id).result).toEqual({ ok: false, reason: 'Armory is already max tier' });
   });
 });
+
+describe('赏赐宝物与没收装备', () => {
+  it('赏宝消耗一件宝物并大幅提忠', () => {
+    const { s, city, gens } = setup(321);
+    city.treasure = 2;
+    const g = gens[0]!;
+    const t = gens.find(
+      (x) => x.id !== g.id && x.id !== s.factions.find((f) => f.isPlayer)!.rulerId,
+    )!;
+    t.loyalty = 40;
+    const before = t.loyalty;
+    const r = dispatch(s, {
+      type: 'grantTreasure',
+      cityId: city.id,
+      generalId: g.id,
+      targetId: t.id,
+    });
+    expect(r.result.ok).toBe(true);
+    expect(s.cities[city.id]!.treasure).toBe(1);
+    expect(s.generals[t.id]!.loyalty).toBeGreaterThan(before);
+  });
+
+  it('没有宝物时不能赏宝', () => {
+    const { s, city, gens } = setup(322);
+    city.treasure = 0;
+    const r = dispatch(s, {
+      type: 'grantTreasure',
+      cityId: city.id,
+      generalId: gens[0]!.id,
+      targetId: gens[1]!.id,
+    });
+    expect(r.result).toEqual({ ok: false, reason: 'Insufficient treasure' });
+  });
+
+  it('没收装备需要武库，且目标必须带着装备', () => {
+    const { s, city, gens } = setup(323);
+    const g = gens[0]!;
+    const t = gens[1]!;
+    city.facilities.weaponShop = false;
+    t.weaponId = 2;
+    expect(
+      dispatch(s, { type: 'seizeGear', cityId: city.id, generalId: g.id, targetId: t.id }).result,
+    ).toEqual({ ok: false, reason: 'No armory in this city' });
+
+    city.facilities.weaponShop = true;
+    delete t.weaponId;
+    delete t.armorId;
+    expect(
+      dispatch(s, { type: 'seizeGear', cityId: city.id, generalId: g.id, targetId: t.id }).result,
+    ).toEqual({ ok: false, reason: 'Target has no gear' });
+
+    t.weaponId = 4;
+    t.loyalty = 70;
+    const r = dispatch(s, { type: 'seizeGear', cityId: city.id, generalId: g.id, targetId: t.id });
+    expect(r.result.ok).toBe(true);
+    expect(s.generals[t.id]!.weaponId).toBeUndefined();
+    expect(s.generals[t.id]!.loyalty).toBe(62);
+  });
+});
