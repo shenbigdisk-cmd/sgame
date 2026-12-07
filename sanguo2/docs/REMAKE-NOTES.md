@@ -150,10 +150,12 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 | `tests/unit/sfx.test.ts`         | 音效开关、无声环境降级、音名合法                                                                                |
 | `tests/unit/traits.test.ts`      | 特性中性值、飞将攻/单挑加成、智力称号加战术值、数值不越界                                                       |
 | `tests/unit/content.test.ts`     | 30 城 / 76 将 / 道路连通 / 七君主 / 登场年表 / JSON 往返                                                        |
-| `tests/unit/sim.test.ts`         | 40 年（480 月）长跑不变量、任意城池 ≤ 10 将                                                                     |
-| `tests/unit/battleflow.test.tsx` | 出征 → 战场 → 待机/结束本日 → 撤退/自动作战 → 回内政；单挑往返                                                  |
+| `tests/unit/sim.test.ts`         | 40 年（480 月）长跑不变量、任意城池 ≤ 10 将、208 赤壁剧本 AI 自行推进统一（240 月内）                           |
+| `tests/unit/battleflow.test.tsx` | 出征 → 战场 → 待机/结束本日 → 撤退/自动作战 → 回内政；单挑往返；换阵重排；计策分组面板                          |
 | `tests/unit/save.test.ts`        | 存档往返、列表排序、导出/导入、损坏与版本不兼容                                                                 |
 | `tests/unit/ui-smoke.test.tsx`   | UI 渲染（happy-dom）、下拉切换、点击下达指令、势力一览与武将详情、出征进战场、14 个月长跑                       |
+
+| `tests/unit/pixelart.test.ts` | 城池外观选择（关隘>水城>人口）、四款变体布局互异、旗帜随势力色 |
 
 `happy-dom` 是新增的 devDependency，仅用于 UI 冒烟测试。
 

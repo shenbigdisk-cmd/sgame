@@ -68,3 +68,38 @@ it('任何城池的武将数都不超过 10', () => {
     }
   }
 }, 60000);
+
+/**
+ * 208 剧本（赤壁）长局回归：无人干预下 AI 必须能推进统一，不能卡死在开局均势。
+ * 基准（seed 5150）：176 个月内分出胜负，最大势力曾囊括 28 城。
+ */
+it('208 赤壁剧本：AI 能自行推进到统一（长局回归）', () => {
+  const s = createInitialState('208-redcliffs', 5150, 0 as FactionId, 1);
+  for (const f of s.factions) f.isPlayer = false;
+  s.phase = 'orders';
+  const ev: GameEvent[] = [];
+  const owned = (f: (typeof s.factions)[number]) =>
+    s.cities.filter((c) => c.ownerId === f.id).length;
+  let maxOwned = Math.max(...s.factions.map(owned));
+  let months = 0;
+
+  for (; months < 480; months++) {
+    runAiFrom(s, ev, 0);
+    settleMonth(s, ev);
+    if (s.flags.gameOver) {
+      s.phase = 'over';
+      break;
+    }
+    advanceDate(s);
+    s.turnSerial += 1;
+    startMonth(s, ev);
+    for (const f of s.factions) maxOwned = Math.max(maxOwned, owned(f));
+  }
+
+  expect(s.flags.gameOver).toBe(true);
+  expect(months).toBeLessThan(240);
+  expect(maxOwned).toBeGreaterThanOrEqual(25);
+  expect(s.cities).toHaveLength(30);
+  expect(ev.some((e) => e.type === 'cityCaptured')).toBe(true);
+  expect(ev.some((e) => e.type === 'gameEnded')).toBe(true);
+}, 120000);
