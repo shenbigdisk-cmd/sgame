@@ -508,3 +508,57 @@ body,
   content: '▶ ';
   color: var(--fc-gold);
 }
+
+/* 单挑：立绘对峙 + 结果窗 + 指令窗 */
+.duel {
+  width: min(640px, 96vw);
+}
+.duelist img {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+.duelist .name {
+  color: var(--fc-gold);
+  font-weight: bold;
+  text-shadow: 1px 1px 0 #000;
+}
+.duel-log {
+  background: #000;
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink);
+  padding: 6px 10px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: #8fa0b8;
+  min-height: 60px;
+}
+.duel-log li:first-child {
+  color: var(--fc-cream);
+}
+.duel-log li:first-child::before {
+  content: '▶ ';
+  color: var(--fc-gold);
+}
+.duel-cmd {
+  margin-top: 8px;
+}
+.duel-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.duel-move .key-no {
+  display: inline-block;
+  min-width: 14px;
+  text-align: center;
+  background: #1b1405;
+  border: 1px solid var(--fc-gold-dim);
+  color: var(--fc-gold);
+  font-size: 10px;
+  padding: 0 2px;
+}

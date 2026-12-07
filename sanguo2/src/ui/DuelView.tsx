@@ -46,39 +46,47 @@ export function DuelView() {
           </div>
         </div>
 
-        <ul class="duel-log">
+        <ul class="duel-log" data-testid="duel-log">
           {d.log.slice(0, 6).map((l) => (
             <li>{l}</li>
           ))}
         </ul>
 
-        {d.winner ? (
-          <div class="duel-actions">
-            <b>
-              {d.winner === 'draw'
-                ? isZh
-                  ? '不分胜负'
-                  : 'Draw'
-                : d.winner === 'attacker'
-                  ? `${aDef ? localName(aDef.name) : 'A'} 胜`
-                  : `${bDef ? localName(bDef.name) : 'B'} 胜`}
-            </b>
-            <button class="btn primary" onClick={closeDuel}>
-              {isZh ? '返回战场' : 'Return'}
-            </button>
-          </div>
-        ) : (
-          <div class="duel-actions">
-            {(Object.keys(DUEL_MOVES) as Array<keyof typeof DUEL_MOVES>).map((m) => (
-              <button class="btn" title={DUEL_MOVES[m].desc} onClick={() => duelMove(m)}>
-                {DUEL_MOVES[m].name}
+        <div class="cmd-window duel-cmd">
+          <span class="cmd-window-title">{isZh ? '指令' : 'Command'}</span>
+          {d.winner ? (
+            <div class="duel-actions">
+              <b>
+                {d.winner === 'draw'
+                  ? isZh
+                    ? '不分胜负'
+                    : 'Draw'
+                  : d.winner === 'attacker'
+                    ? `${aDef ? localName(aDef.name) : 'A'} 胜`
+                    : `${bDef ? localName(bDef.name) : 'B'} 胜`}
+              </b>
+              <button class="btn primary" onClick={closeDuel}>
+                {isZh ? '返回战场' : 'Return'}
               </button>
-            ))}
-            <button class="btn primary" onClick={duelAuto}>
-              {isZh ? '自动' : 'Auto'}
-            </button>
-          </div>
-        )}
+            </div>
+          ) : (
+            <div class="duel-actions">
+              {(Object.keys(DUEL_MOVES) as Array<keyof typeof DUEL_MOVES>).map((m, i) => (
+                <button
+                  class="btn duel-move"
+                  title={DUEL_MOVES[m].desc}
+                  onClick={() => duelMove(m)}
+                >
+                  <span class="key-no">{i + 1}</span>
+                  {DUEL_MOVES[m].name}
+                </button>
+              ))}
+              <button class="btn primary" onClick={duelAuto}>
+                {isZh ? '自动' : 'Auto'}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

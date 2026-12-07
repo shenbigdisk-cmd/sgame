@@ -318,3 +318,26 @@ it('包围命令会贴到敌军身边，为包围加成铺路', async () => {
   const foeAfter = store.activeBattle.value!.units.find((x) => x.id === foe.id)!;
   expect(hexDist(after, foeAfter)).toBeLessThanOrEqual(before);
 });
+
+it('单挑界面有结果窗与带编号的指令窗', async () => {
+  beginSiege(4308);
+  const b = activeBattle.value!;
+  const mine = b.units.filter((u) => u.side === 'attacker' && u.troops > 0);
+  const foe = b.units.filter((u) => u.side === 'defender' && u.troops > 0);
+  startDuelDirect(mine[0]!.generalId, foe[0]!.generalId);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { DuelView } = await import('@ui/DuelView');
+  render(<DuelView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(host.querySelector('[data-testid="duel-log"]')).not.toBeNull();
+  const cmd = host.querySelector('.duel-cmd');
+  expect(cmd).not.toBeNull();
+  expect(cmd!.querySelector('.cmd-window-title')!.textContent).toContain('指令');
+  const moves = [...host.querySelectorAll('.duel-move .key-no')].map((n) => n.textContent);
+  expect(moves[0]).toBe('1');
+  expect(moves.length).toBeGreaterThanOrEqual(7);
+  closeDuel();
+  if (activeBattle.value) battleAutoResolve();
+});
