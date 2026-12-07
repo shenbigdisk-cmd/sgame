@@ -25,3 +25,20 @@ describe('音效开关', () => {
     expect(() => playSfx('capture')).not.toThrow();
   });
 });
+
+it('新增鼓声 / 锣声 / 钱声都合法且静默环境不抛错', async () => {
+  const { playSfx } = await import('@client/sfx');
+  const names = [
+    'click',
+    'ok',
+    'error',
+    'hit',
+    'march',
+    'capture',
+    'defeat',
+    'drum',
+    'gong',
+    'coin',
+  ];
+  for (const n of names) expect(() => playSfx(n as never)).not.toThrow();
+});

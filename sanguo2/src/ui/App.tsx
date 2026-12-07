@@ -53,6 +53,7 @@ import {
   saveToSlot,
   type SaveSummary,
 } from '@client/save';
+import { playSfx as playUiSfx } from '@client/sfx';
 import { reasonText, zh } from './format';
 import { BattleView } from './BattleView';
 import { DuelView } from './DuelView';
@@ -299,7 +300,10 @@ export function App() {
             data-testid="end-month"
             class="btn primary"
             disabled={s.phase !== 'orders'}
-            onClick={() => issueCommand({ type: 'endTurn' })}
+            onClick={() => {
+              playUiSfx('drum');
+              issueCommand({ type: 'endTurn' });
+            }}
           >
             {isZh ? '结束本月' : 'End Month'}
           </button>

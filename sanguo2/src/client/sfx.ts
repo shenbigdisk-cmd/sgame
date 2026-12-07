@@ -79,6 +79,18 @@ const SOUNDS = {
   defeat: () => {
     tone({ freq: 392, duration: 0.18, type: 'triangle', gain: 0.05, slideTo: 196 });
   },
+  /** 军师建言 / 攻城锤 / 单挑鼓点：原版类似的短促提示音 [推定] */
+  drum: () => {
+    tone({ freq: 120, duration: 0.09, type: 'sine', gain: 0.06, slideTo: 80 });
+    setTimeout(() => tone({ freq: 100, duration: 0.1, type: 'sine', gain: 0.05 }), 100);
+  },
+  gong: () => {
+    tone({ freq: 294, duration: 0.5, type: 'triangle', gain: 0.045, slideTo: 262 });
+  },
+  coin: () => {
+    tone({ freq: 1046, duration: 0.05, gain: 0.03 });
+    setTimeout(() => tone({ freq: 1568, duration: 0.07, gain: 0.025 }), 50);
+  },
 } as const;
 
 export type SfxName = keyof typeof SOUNDS;

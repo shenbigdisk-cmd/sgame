@@ -186,7 +186,11 @@ export function issueCommand(cmd: Command): Result {
   undoStack.push(prev);
   undoDepth.value = undoStack.length;
   game.value = next;
-  playSfx('ok');
+  playSfx(
+    cmd.type === 'sellTreasure' || cmd.type === 'sellRice' || cmd.type === 'grantTreasure'
+      ? 'coin'
+      : 'ok',
+  );
   pushChronicle(events, next);
   if (events.length > 0) showToast(summarize(events[0]!, next), 'info');
   selectedGeneralId.value = null;
