@@ -124,7 +124,7 @@ async function main() {
   const layers = buildScenery(script.theme, 7);
   const tile = (src: Painter, parallax: number, y = 0) => {
     const off = Math.round((camX * parallax) % src.w);
-    for (let x = -off; x < VIEW_WIDTH; x += src.w) out.blit(src, x, y, 1);
+    for (let x = -off; x < VIEW_WIDTH; x += src.w) out.blit(src, x, y);
   };
   tile(layers.sky, 0);
   tile(layers.far, 0.25);
@@ -170,6 +170,7 @@ async function main() {
           const idx = Math.floor((f.stateTimer / 60) * fps) % list.length;
           frame = list[idx];
         }
+        if (!frame) return;
         const art = f.facing === -1 ? frame.mirrorX() : frame;
         out.blit(art, sx - sheet.centerX, Math.round(f.z - f.y - sheet.groundY));
         if (f.flash > 0) {

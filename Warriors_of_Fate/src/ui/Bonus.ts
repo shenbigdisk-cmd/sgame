@@ -11,6 +11,8 @@ import { HeroId, VIEW_HEIGHT, VIEW_WIDTH } from '../core/types';
  * Clearing it refills part of the hero's life and pays out bonus points,
  * exactly like the food intermissions in the original.
  */
+const BONUS_SECONDS = 12;
+
 export class BonusScreen {
   public container = new Container();
   private eaten = 0;
@@ -82,7 +84,7 @@ export class BonusScreen {
   public start(hero: HeroId): void {
     this.hero = hero;
     this.eaten = 0;
-    this.timer = 60 * 12;
+    this.timer = BONUS_SECONDS * 60;
     this.finished = false;
     this.countText.text = '0';
     this.container.visible = true;
@@ -117,7 +119,6 @@ export class BonusScreen {
     if (pressed) {
       this.eaten++;
       this.countText.text = String(this.eaten);
-      this.timer = Math.max(this.timer, 60 * 3);
       const bit = new Sprite(painterTexture(drawPickup('chicken')));
       bit.anchor.set(0.5, 1);
       bit.x = VIEW_WIDTH / 2 + (Math.random() * 40 - 20);

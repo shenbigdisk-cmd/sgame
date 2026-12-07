@@ -169,6 +169,38 @@ export class Game {
     this.renderTick(dt);
   }
 
+  /** Test hook: advance the game exactly one fixed step (headless checks). */
+  public stepOnce(): void {
+    this.fixedUpdate();
+  }
+
+  /** Test hook: peek at the state machine from the outside. */
+  public peek(): {
+    state: GameState;
+    visible: { boot: boolean; title: boolean; select: boolean; card: boolean; hud: boolean; world: boolean; overlay: boolean };
+    stageIndex: number;
+    hero: string;
+    lives: number;
+    score: number;
+  } {
+    return {
+      state: this.state,
+      visible: {
+        boot: this.boot.container.visible,
+        title: this.title.container.visible,
+        select: this.select.container.visible,
+        card: this.card.container.visible,
+        hud: this.hud.container.visible,
+        world: this.world.root.visible,
+        overlay: this.overlay.container.visible,
+      },
+      stageIndex: this.stageIndex,
+      hero: this.hero,
+      lives: this.lives,
+      score: this.totalScore + this.bankedScore + (this.world.player ? this.world.player.score : 0),
+    };
+  }
+
   private fixedUpdate(): void {
     this.input.update();
     if (this.input.justPressed('mute')) this.audio.setMuted(!this.audio.isMuted());
@@ -546,9 +578,11 @@ export class Game {
   /** Boot the Pixi application and the game into the given container. */
   static async create(mount: HTMLElement): Promise<Game> {
     const app = new Application();
-    // Render at 2x the CPS1 resolution (768x432) while keeping one logical pixel
-    // = two device pixels, so the art stays crisp on any modern display.
-    const RENDER_SCALE = window.innerWidth * window.innerHeight > 700000 ? 3 : 2;
+    // Backing store = 384x216 * N so every logical pixel is N device pixels.
+    // CSS size is then set to the biggest integer multiple that fits the screen,
+    // which keeps the arcade image pixel-perfect at any window size.
+    const dpr = window.devicePixelRatio || 1;
+    const RENDER_SCALE = dpr >= 2 ? 2 : 1;
     await app.init({
       width: VIEW_WIDTH,
       height: VIEW_HEIGHT,
@@ -556,12 +590,22 @@ export class Game {
       antialias: false,
       roundPixels: true,
       resolution: RENDER_SCALE,
-      autoDensity: true,
+      autoDensity: false,
     });
     app.canvas.style.imageRendering = 'pixelated';
+    const fit = (): void => {
+      const vw = window.innerWidth || VIEW_WIDTH;
+      const vh = window.innerHeight || VIEW_HEIGHT;
+      const k = Math.max(1, Math.min(vw / VIEW_WIDTH, vh / VIEW_HEIGHT));
+      // snap to whole device pixels to avoid shimmering
+      const scale = Math.max(1, Math.floor(k * RENDER_SCALE) / RENDER_SCALE);
+      app.canvas.style.width = `${Math.round(VIEW_WIDTH * scale)}px`;
+      app.canvas.style.height = `${Math.round(VIEW_HEIGHT * scale)}px`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
     mount.appendChild(app.canvas);
     const game = new Game(app);
-    game.state = 'TITLE';
     void drawPixelText;
     void Painter;
     void Text;

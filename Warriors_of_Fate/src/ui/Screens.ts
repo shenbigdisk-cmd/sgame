@@ -46,6 +46,7 @@ function cnText(str: string, size: number, color = '#ffe066'): Text {
 export class TitleScreen {
   public container = new Container();
   private phase = 0;
+  private press!: Text;
 
   constructor() {
     const bg = new Sprite(painterTexture(buildTitleBackdrop()));
@@ -63,7 +64,7 @@ export class TitleScreen {
     const press = text('PRESS  ENTER  /  J  /  COIN', 10, '#ffe066', 'center');
     press.x = VIEW_WIDTH / 2;
     press.y = 146;
-    press.name = 'press';
+    this.press = press;
     this.container.addChild(press);
 
     const stageHint = text('TAB / F1 : STAGE SELECT', 6, '#8f9fb3', 'center');
@@ -96,8 +97,7 @@ export class TitleScreen {
 
   public update(dt: number): void {
     this.phase += dt;
-    const press = this.container.getChildByName('press');
-    if (press) press.alpha = 0.35 + 0.65 * Math.abs(Math.sin(this.phase * 2.2));
+    if (this.press) this.press.alpha = 0.35 + 0.65 * Math.abs(Math.sin(this.phase * 2.2));
   }
 }
 

@@ -30,12 +30,10 @@
         justify-content: center;
       }
       #game-container canvas {
+        /* JS sets an integer device-pixel scale; never let CSS stretch it further */
         max-width: 100vw;
         max-height: 100vh;
-        aspect-ratio: 16 / 9;
-        width: auto;
-        height: auto;
-        object-fit: contain;
+        display: block;
         image-rendering: pixelated;
         box-shadow: 0 0 40px rgba(0, 0, 0, 0.85);
       }

@@ -132,6 +132,18 @@ export class SpriteBank {
   /** Build one sheet right now (blocking, ~0.7 s). */
   static ensure(key: string): void {
     if (this.sheets.has(key)) return;
+    try {
+      this.build(key);
+    } catch (err) {
+      console.error(`SpriteBank: failed to build ${key}`, err);
+      // fall back to a known-good sheet so the round can still be played
+      if (!this.sheets.has('enemy:soldier')) this.build('enemy:soldier');
+      const fallback = key.startsWith('enemy:') ? 'enemy:soldier' : 'hero:guanyu';
+      if (fallback !== key) this.sheets.set(key, this.sheets.get(fallback)!);
+    }
+  }
+
+  private static build(key: string): void {
     if (key.startsWith('hero:')) {
       const id = key.slice(5);
       this.sheets.set(key, sheetToRuntime(buildFighterSheet(Chars.hero(id as never), { scale: FIGHTER_SCALE })));
@@ -230,6 +242,8 @@ export class FighterSprite {
   private timer = 0;
 
   constructor(sheetKey: string) {
+    // Never throw from a render path: build the sheet on demand instead.
+    SpriteBank.ensure(sheetKey);
     const sheet = SpriteBank.sheet(sheetKey);
     if (!sheet) throw new Error(`missing sheet ${sheetKey}`);
     this.sheet = sheet;
@@ -291,6 +305,7 @@ export class RiderSprite {
   private timer = 0;
 
   constructor(sheetKey: string) {
+    SpriteBank.ensure(sheetKey);
     const sheet = SpriteBank.rider(sheetKey);
     if (!sheet) throw new Error(`missing rider sheet ${sheetKey}`);
     this.sheet = sheet;
