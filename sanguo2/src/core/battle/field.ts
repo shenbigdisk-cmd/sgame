@@ -1021,11 +1021,14 @@ export function applyBattleOutcome(
       const g = s.generals[u.generalId];
       if (!g) continue;
       g.troops = Math.max(0, u.troops);
+      const hpBefore = g.hp;
       g.hp = Math.max(1, u.hp);
       if (u.hp <= 0) {
         g.status = 'dead';
         continue;
       }
+      // 战后负伤：体力掉了一成以上就要进医院 [推定]
+      if (g.hp <= hpBefore - 10) g.wounded = true;
       g.location = { kind: 'city', cityId: city.id };
       g.usedThisMonth = true;
     }
@@ -1033,7 +1036,9 @@ export function applyBattleOutcome(
       const g = s.generals[u.generalId];
       if (!g) continue;
       g.troops = Math.max(0, u.troops);
+      const hpBefore = g.hp;
       g.hp = Math.max(1, u.hp);
+      if (g.hp <= hpBefore - 10) g.wounded = true;
       handleDefeatedDefender(u);
     }
     if (oldOwnerId !== undefined && factionCities(s, oldOwnerId).length === 0) {
@@ -1058,7 +1063,9 @@ export function applyBattleOutcome(
       const g = s.generals[u.generalId];
       if (!g) continue;
       g.troops = Math.max(0, u.troops);
+      const hpBeforeAtk = g.hp;
       g.hp = Math.max(0, u.hp);
+      if (g.hp > 0 && g.hp <= hpBeforeAtk - 10) g.wounded = true;
       if (u.hp <= 0) {
         g.status = 'dead';
         const fid = g.factionId;
@@ -1084,7 +1091,9 @@ export function applyBattleOutcome(
       const g = s.generals[u.generalId];
       if (!g) continue;
       g.troops = Math.max(0, u.troops);
+      const hpBeforeDef = g.hp;
       g.hp = Math.max(1, u.hp);
+      if (g.hp <= hpBeforeDef - 10) g.wounded = true;
     }
     // 攻城未下也让守方城防受损，避免「同一条边境线反复推拉」的死循环 [推定]
     city.order = clamp(city.order - (4 + Math.floor(nextRandom(s) * 4)), 0, 100);

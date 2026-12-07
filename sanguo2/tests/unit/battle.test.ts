@@ -146,3 +146,19 @@ describe('武器相克', () => {
     expect(withSpear).toBeGreaterThan(0);
   });
 });
+
+describe('战伤与恢复', () => {
+  it('受伤武将每月恢复体力，八成以上自动康复', async () => {
+    const { createInitialState, START_SCENARIO } = await import('@content/load');
+    const { runWoundRecovery } = await import('@core/turn/loyalty');
+    const s = createInitialState(START_SCENARIO, 6161, 0 as never, 1);
+    const g = s.generals.find((x) => x.status === 'active')!;
+    g.wounded = true;
+    g.hp = 60;
+    runWoundRecovery(s);
+    expect(s.generals[g.id]!.hp).toBe(64);
+    for (let i = 0; i < 5; i++) runWoundRecovery(s);
+    expect(s.generals[g.id]!.wounded).toBe(false);
+    expect(s.generals[g.id]!.hp).toBeGreaterThanOrEqual(80);
+  });
+});

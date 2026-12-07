@@ -3,7 +3,7 @@ import type { GameEvent } from '../events';
 import { factionCities } from '../selectors';
 import type { GameState } from '../types';
 import { runHarvest, runUpkeep, runDisasters, runRevolt, runPopulation } from './economy';
-import { runLoyaltyPhase } from './loyalty';
+import { runLoyaltyPhase, runWoundRecovery } from './loyalty';
 import {
   enforceCityCapacity,
   runAiCaptives,
@@ -59,6 +59,7 @@ export function settleMonth(s: GameState, ev: GameEvent[]): void {
   runFactionAbsorb(s);
   runAiCaptives(s);
   enforceCityCapacity(s);
+  runWoundRecovery(s);
   runVictoryCheck(s, ev);
 }
 

@@ -36,7 +36,10 @@ export function runLoyaltyPhase(s: GameState, ev: GameEvent[]): void {
           .map((e) => s.cities[e.to])
           .filter((c): c is NonNullable<typeof c> => Boolean(c));
         const enemyCity = neighbours
-          .filter((c) => c.ownerId !== undefined && c.ownerId !== faction.id && s.factions[c.ownerId]?.alive)
+          .filter(
+            (c) =>
+              c.ownerId !== undefined && c.ownerId !== faction.id && s.factions[c.ownerId]?.alive,
+          )
           .sort((a, b) => b.order - a.order)[0];
         if (enemyCity?.ownerId !== undefined) {
           const toFaction = enemyCity.ownerId;
@@ -44,7 +47,12 @@ export function runLoyaltyPhase(s: GameState, ev: GameEvent[]): void {
           g.location = { kind: 'city', cityId: enemyCity.id };
           g.loyalty = 45;
           g.usedThisMonth = true;
-          ev.push({ type: 'defect', generalId: g.id, fromFactionId: faction.id, toFactionId: toFaction });
+          ev.push({
+            type: 'defect',
+            generalId: g.id,
+            fromFactionId: faction.id,
+            toFactionId: toFaction,
+          });
           continue;
         }
         const fallback = factionCities(s, faction.id)
@@ -56,5 +64,17 @@ export function runLoyaltyPhase(s: GameState, ev: GameEvent[]): void {
         }
       }
     }
+  }
+}
+
+/**
+ * 负伤自然恢复 [推定]：战伤不会好，久伤不愈会让玩家长期被医院卡住；
+ * 每月按体力恢复，达到八成体力即视为康复。
+ */
+export function runWoundRecovery(s: GameState): void {
+  for (const g of s.generals) {
+    if (!g.wounded || g.status !== 'active') continue;
+    g.hp = Math.min(100, g.hp + 4);
+    if (g.hp >= 80) g.wounded = false;
   }
 }
