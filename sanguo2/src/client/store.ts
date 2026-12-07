@@ -64,7 +64,13 @@ export const lastEvents = signal<GameEvent[]>([]);
 /** 最近一次易手的城池（地图上高亮，玩家易错过 AI 的攻城） */
 export const recentCapture = signal<CityId | null>(null);
 export const activeBattle = signal<FieldBattle | null>(null);
-export const activeDuel = signal<{ state: DuelState; returnToBattle: boolean } | null>(null);
+/** 单挑：多了 hit 字段，供 UI 播「谁被打了多少」的抖动/飘字表现 */
+export const activeDuel = signal<{
+  state: DuelState;
+  returnToBattle: boolean;
+  hit?: { side: 'attacker' | 'defender'; amount: number; seq: number };
+} | null>(null);
+let duelHitSeq = 0;
 export const selectedBattleUnitId = signal<number | null>(null);
 export const battleLog = signal<string[]>([]);
 /** 战场表现层特效：{kind, q, r, seq}，UI 消费后按 seq 去重播放 */
@@ -752,10 +758,11 @@ export function duelMove(move: DuelMove): void {
   if (!holder || holder.state.winner) return;
   const s = structuredClone(game.value);
   const d = structuredClone(holder.state);
+  const before = { a: d.attackerHp, b: d.defenderHp };
   stepDuel(s, d, move, staticContent.items, playerBattleSide.value);
   if (d.winner) settleDuel(s, d);
   game.value = s;
-  activeDuel.value = { state: d, returnToBattle: holder.returnToBattle };
+  activeDuel.value = { state: d, returnToBattle: holder.returnToBattle, ...duelHit(before, d) };
 }
 
 export function duelAuto(): void {
@@ -767,6 +774,24 @@ export function duelAuto(): void {
   if (d.winner) settleDuel(s, d);
   game.value = s;
   activeDuel.value = { state: d, returnToBattle: holder.returnToBattle };
+}
+
+/** 这一回合谁挨了多少（只有一方掉血时才算「被击中」，双方互换则不算） */
+function duelHit(
+  before: { a: number; b: number },
+  d: DuelState,
+): { hit?: { side: 'attacker' | 'defender'; amount: number; seq: number } } {
+  const lostA = Math.max(0, before.a - d.attackerHp);
+  const lostB = Math.max(0, before.b - d.defenderHp);
+  if (lostB > 0 && lostA === 0) {
+    duelHitSeq += 1;
+    return { hit: { side: 'defender', amount: Math.round(lostB), seq: duelHitSeq } };
+  }
+  if (lostA > 0 && lostB === 0) {
+    duelHitSeq += 1;
+    return { hit: { side: 'attacker', amount: Math.round(lostA), seq: duelHitSeq } };
+  }
+  return {};
 }
 
 export function closeDuel(): void {

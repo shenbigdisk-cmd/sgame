@@ -381,6 +381,47 @@ it('单挑界面有结果窗与带编号的指令窗', async () => {
   if (activeBattle.value) battleAutoResolve();
 });
 
+it('单挑被击中的一方抖动并飘出伤害数字', async () => {
+  const store = await import('@client/store');
+  beginSiege(4316);
+  const b = store.activeBattle.value!;
+  const side = store.playerBattleSide.value;
+  const mine = b.units.find((u) => u.side === side && u.troops > 0)!;
+  const foe = b.units.find((u) => u.side !== side && u.troops > 0)!;
+  store.selectedBattleUnitId.value = mine.id;
+  store.startDuelDirect(mine.generalId, foe.generalId);
+  expect(store.activeDuel.value).not.toBeNull();
+
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { DuelView } = await import('@ui/DuelView');
+  render(<DuelView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+
+  // 只让一方掉血：反复出手直到出现单向命中
+  let hit = store.activeDuel.value!.hit;
+  for (let i = 0; i < 20 && !hit && !store.activeDuel.value!.state.winner; i++) {
+    duelMove('attack');
+    hit = store.activeDuel.value!.hit;
+  }
+  expect(hit).toBeDefined();
+  expect(hit!.amount).toBeGreaterThan(0);
+
+  render(<DuelView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+  const hurt = host.querySelector('.duelist.hurt');
+  expect(hurt).not.toBeNull();
+  const dmg = hurt!.querySelector('.duel-dmg')!;
+  expect(dmg.textContent).toMatch(/^-\d+$/);
+  expect(dmg.getAttribute('data-testid')).toBe(
+    hit!.side === 'defender' ? 'duel-dmg-b' : 'duel-dmg-a',
+  );
+  expect(host.querySelectorAll('.duelist.hurt').length).toBe(1);
+  closeDuel();
+  if (activeBattle.value) battleAutoResolve();
+});
+
 it('战场采用等距（斜视）布局：格子绝对定位且不重叠', async () => {
   beginSiege(4312);
   const host = document.createElement('div');

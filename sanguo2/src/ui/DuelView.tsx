@@ -3,6 +3,7 @@ import { DUEL_MOVES } from '@core/battle/duel';
 import { localName } from '@content/i18n';
 import { activeDuel, closeDuel, duelAuto, duelMove, game, staticContent } from '@client/store';
 import { getPortraitUrl } from '@render/portraits';
+import { damageText } from '@render/battleFx';
 import { zh } from './format';
 
 export function DuelView() {
@@ -15,13 +16,19 @@ export function DuelView() {
   const b = s.generals[d.defenderId];
   const aDef = staticContent.generals[d.attackerId];
   const bDef = staticContent.generals[d.defenderId];
+  const hit = holder.hit;
 
   return (
     <div class="modal-backdrop duel-backdrop">
       <div class="duel">
         <div class="duel-top">
-          <div class="duelist">
+          <div class={hit?.side === 'attacker' ? 'duelist hurt' : 'duelist'}>
             <img src={getPortraitUrl(aDef?.key ?? '')} alt="" />
+            {hit?.side === 'attacker' && (
+              <span key={hit.seq} class="duel-dmg" data-testid="duel-dmg-a">
+                {damageText('hit', hit.amount)}
+              </span>
+            )}
             <div class="name">{aDef ? localName(aDef.name) : 'A'}</div>
             <div class="hpbar">
               <div style={{ width: `${(d.attackerHp / d.attackerMax) * 100}%` }} />
@@ -34,8 +41,13 @@ export function DuelView() {
             <div>{isZh ? `第 ${d.round} 回合` : `Round ${d.round}`}</div>
             <div class="vs-word">VS</div>
           </div>
-          <div class="duelist">
+          <div class={hit?.side === 'defender' ? 'duelist hurt' : 'duelist'}>
             <img src={getPortraitUrl(bDef?.key ?? '')} alt="" />
+            {hit?.side === 'defender' && (
+              <span key={hit.seq} class="duel-dmg" data-testid="duel-dmg-b">
+                {damageText('hit', hit.amount)}
+              </span>
+            )}
             <div class="name">{bDef ? localName(bDef.name) : 'B'}</div>
             <div class="hpbar">
               <div class="foe" style={{ width: `${(d.defenderHp / d.defenderMax) * 100}%` }} />

@@ -331,6 +331,19 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - 测试：`tests/unit/battlefx.test.ts` 3 条 + `battleflow.test.tsx` 2 条
   （命中带具体伤害值、渲染出 `-数字` 飘字；未命中只有闪光）→ 共 **227/227**。
 
+### 单挑受击表现（第二十批）
+
+> 原版单挑打到人，对手会晃一下、体力条闪红。之前这里只有战报文字，打击感全靠脑补。
+
+- `activeDuel` 信号新增 `hit?: { side: 'attacker' | 'defender'; amount; seq }`，
+  由 `duelMove()` 用「出手前后双方体力差」判定：只有**单向掉血**才算被击中（双方互换不掉血），
+  数字取整、`seq` 用于换 key 重播动画。
+- `DuelView.tsx`：被击中一侧加 `.duelist.hurt`（320ms 抖动 + 体力条 `brightness` 红闪），
+  立绘上方冒 `.duel-dmg` 红字（复用 `damageText`），另一侧保持静止。
+- `fc.css`：`fc-duel-shake` / `fc-duel-hpflash` / `fc-duel-dmg` 三个关键帧。
+- 测试：`battleflow.test.tsx` 1 条（反复出手直到出现单向命中 → 断言 `.duelist.hurt` 只有一个、
+  飘字为 `-数字` 且 `data-testid` 与受击方一致）→ 共 **228/228**。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |
