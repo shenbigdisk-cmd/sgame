@@ -86,3 +86,29 @@ it('AI 会用余钱兴建设施', async () => {
   );
   expect(built.length).toBeGreaterThan(0);
 });
+
+it('AI 会在有学校的城里让低智武将读书', async () => {
+  const { createInitialState, START_SCENARIO } = await import('@content/load');
+  const { runAiTurn } = await import('@core/ai/ai');
+  const s = createInitialState(START_SCENARIO, 811, 0 as never, 1);
+  for (const f of s.factions) f.isPlayer = false;
+  s.phase = 'orders';
+  const city = s.cities.find((c) => c.ownerId !== undefined)!;
+  city.facilities.school = true;
+  city.gold = 3000;
+  city.rice = 3000;
+  city.order = 80;
+  const gens = s.generals.filter((g) => g.status === 'active' && g.location.cityId === city.id);
+  const pupil = gens.sort((a, b) => a.int - b.int)[0]!;
+  pupil.int = 20;
+  // 只有这名武将空闲、且兵少不成军，AI 就只能让他去读书
+  for (const g of gens) {
+    if (g.id !== pupil.id) g.usedThisMonth = true;
+    if (g.id === pupil.id) g.usedThisMonth = false;
+  }
+  pupil.troops = 100;
+  const before = pupil.int;
+  const ev: never[] = [];
+  runAiTurn(s, ev);
+  expect(s.generals[pupil.id]!.int).toBeGreaterThan(before);
+});

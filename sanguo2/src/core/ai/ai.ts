@@ -5,6 +5,12 @@ import { cityGenerals, factionCities, generalWar, governorOf } from '../selector
 import type { City, Faction, GameState, General } from '../types';
 import { nextRandom } from '../rng';
 import { quickResolve } from '../battle/auto';
+import itemsRaw from '../../../content/base/items.json';
+import type { ItemDef } from '@content/schemas';
+
+const ITEMS = itemsRaw as ItemDef[];
+/** 武库档次 → 可买装备上限（与 commands 的 weaponTierMax 一致） */
+const TIER_TOP = [7, 13, 20] as const;
 
 interface Plan {
   city: City;
@@ -336,6 +342,18 @@ function bestPlan(s: GameState, faction: Faction): Plan | null {
     if (clever && city.gold > 200) {
       plans.push({ city, general: clever, score: 20 + (isBorder ? -6 : 8) });
     }
+    // 有学校时，让智力最低的武将去读书（否则学校形同虚设）
+    const pupil = city.facilities.school
+      ? idle.filter((x) => x.int < RULES.studyIntCap).sort((a, b) => a.int - b.int)[0]
+      : undefined;
+    if (pupil && city.gold >= 40) {
+      plans.push({ city, general: pupil, score: 26 + (RULES.studyIntCap - pupil.int) / 4 });
+    }
+    // 有医院时先治伤兵
+    const hurt = city.facilities.hospital
+      ? idle.find((x) => x.wounded && city.gold >= RULES.healCost)
+      : undefined;
+    if (hurt) plans.push({ city, general: hurt, score: 30 });
     if (clever && city.floodCtrl < 70) {
       plans.push({ city, general: clever, score: 18 + (100 - city.floodCtrl) / 8 });
     }
@@ -356,6 +374,61 @@ function bestPlan(s: GameState, faction: Faction): Plan | null {
 function runPlan(s: GameState, faction: Faction, plan: Plan): void {
   const { city, general: g } = plan;
   const month = s.date.month;
+  // 设施消费 [推定]：有学校就让智低的武将读书，有医院就治伤兵，
+  // 有武库就买得起的好装备，有宝物且有人忠诚低就赏下去。
+  // 以前 AI 从不进城里的设施，学校医院等于白建。
+  if (city.facilities.hospital) {
+    const hurt = cityGenerals(s, city.id).find((x) => x.factionId === faction.id && x.wounded);
+    if (hurt && city.gold >= RULES.healCost) {
+      city.gold -= RULES.healCost;
+      hurt.wounded = false;
+      hurt.hp = Math.min(100, hurt.hp + 20);
+      return;
+    }
+  }
+  if (city.facilities.school && city.gold >= 40) {
+    const pupil = cityGenerals(s, city.id)
+      .filter((x) => x.factionId === faction.id && x.int < RULES.studyIntCap)
+      .sort((a, b) => a.int - b.int)[0];
+    if (pupil) {
+      const cost = pupil.int < 30 ? 30 : pupil.int < 60 ? 20 : 10;
+      if (city.gold >= cost) {
+        city.gold -= cost;
+        pupil.int = Math.min(RULES.studyIntCap, pupil.int + 5 + Math.floor(nextRandom(s) * 8));
+        return;
+      }
+    }
+  }
+  if (city.facilities.weaponShop) {
+    const gearNeeded = cityGenerals(s, city.id)
+      .filter((x) => x.factionId === faction.id)
+      .find((x) => {
+        const own = x.weaponId !== undefined ? (ITEMS[x.weaponId]?.atk ?? 0) : 0;
+        return own < TIER_TOP[Math.min(2, city.facilities.weaponTier)]!;
+      });
+    if (gearNeeded && city.gold > 400) {
+      const cap = TIER_TOP[Math.min(2, city.facilities.weaponTier)]!;
+      const best = ITEMS.filter(
+        (it) => it.kind === 'weapon' && (it.atk ?? 0) <= cap && it.price > 0,
+      ).sort((a, b) => (b.atk ?? 0) - (a.atk ?? 0))[0];
+      if (best && city.gold >= best.price) {
+        city.gold -= best.price;
+        gearNeeded.weaponId = best.id;
+        return;
+      }
+    }
+  }
+  if (city.treasure > 0) {
+    const sulk = cityGenerals(s, city.id).find(
+      (x) => x.factionId === faction.id && x.loyalty < 60 && x.id !== faction.rulerId,
+    );
+    if (sulk) {
+      city.treasure -= 1;
+      sulk.loyalty = Math.min(100, sulk.loyalty + RULES.treasureLoyaltyGain);
+      return;
+    }
+  }
+
   const disasterSeason =
     (RULES.floodMonths as readonly number[]).includes(month) ||
     (RULES.droughtMonths as readonly number[]).includes(month);
