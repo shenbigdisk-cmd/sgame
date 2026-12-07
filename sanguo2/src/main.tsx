@@ -18,10 +18,12 @@ import { MapView } from '@render/map/MapView';
 import { App, tryLoadAutosave } from '@ui/App';
 import '@ui/styles/app.css';
 import '@ui/styles/fc.css';
+import { bootHint, installBootGuards, renderBootError } from '@client/bootError';
 
 async function bootstrap(): Promise<void> {
   const root = document.getElementById('app');
   if (!root) return;
+  installBootGuards(root);
 
   const pixiHost = document.createElement('div');
   pixiHost.id = 'pixi-host';
@@ -31,7 +33,16 @@ async function bootstrap(): Promise<void> {
   // 有自动存档时继续上次进度（失败则保持新开局）
   void tryLoadAutosave();
 
-  const app = await createPixiApp(pixiHost);
+  // 地图渲染失败（无 WebGL 等）不应让整个界面白屏：UI 先渲染，地图降级
+  let app: Awaited<ReturnType<typeof createPixiApp>>;
+  try {
+    app = await createPixiApp(pixiHost);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    // 只在控制台告知，界面继续可用（侧栏、指令、战报都不依赖 Pixi）
+    console.warn('[sanguo] 地图渲染初始化失败：', msg, '（界面仍可用）');
+    return;
+  }
   let camera: Camera | null = null;
 
   const mapView = new MapView(
@@ -98,4 +109,15 @@ async function bootstrap(): Promise<void> {
   void camera;
 }
 
-void bootstrap();
+void bootstrap().catch((e: unknown) => {
+  const root = document.getElementById('app');
+  const msg = e instanceof Error ? e.message : String(e);
+  if (root) {
+    renderBootError(root, {
+      message: msg,
+      hint: bootHint(msg),
+      ...(e instanceof Error && e.stack ? { stack: e.stack } : {}),
+    });
+  }
+  console.error('[sanguo] 启动失败', e);
+});

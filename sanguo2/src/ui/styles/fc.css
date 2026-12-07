@@ -893,3 +893,16 @@ body,
   margin-right: 2px;
   animation: fc-blink 0.9s steps(2, start) infinite;
 }
+
+/* 页脚版本号：排查旧缓存用 */
+.build-tag {
+  position: absolute;
+  right: 10px;
+  bottom: 2px;
+  font-size: 10px;
+  color: #5c6a7d;
+  letter-spacing: 1px;
+}
+.bottombar {
+  position: relative;
+}

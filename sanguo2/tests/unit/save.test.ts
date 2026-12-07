@@ -4,6 +4,7 @@ import {
   deleteSaveSlot,
   exportSaveString,
   importSaveString,
+  isPlausibleState,
   listSaves,
   loadFromSlot,
   migrateSave,
@@ -109,4 +110,18 @@ it('更老的 v2 存档会被拒绝', async () => {
   const s = createInitialState('189-kingdoms', 6, 0 as never, 1);
   const legacy = { ...structuredClone(s), schema: 2 } as unknown as Record<string, unknown>;
   expect(() => migrateSave(legacy)).toThrow();
+});
+
+describe('坏档自检', () => {
+  it('缺关键字段的存档被拒绝，不会进入游戏', () => {
+    const good = createInitialState(START_SCENARIO, 71);
+    expect(isPlausibleState(good)).toBe(true);
+    expect(isPlausibleState({ schema: 4, cities: [] })).toBe(false);
+    expect(isPlausibleState({ schema: 4, cities: good.cities, factions: [] })).toBe(false);
+    const noDate = structuredClone(good) as unknown as Record<string, unknown>;
+    delete noDate.date;
+    expect(isPlausibleState(noDate)).toBe(false);
+    expect(isPlausibleState(null)).toBe(false);
+    expect(() => migrateSave({ schema: 4, cities: [], factions: good.factions })).toThrow('存档');
+  });
 });

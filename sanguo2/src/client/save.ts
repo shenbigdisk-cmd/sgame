@@ -32,7 +32,21 @@ export function migrateSave(raw: unknown): GameState {
   if (s.schema > SAVE_SCHEMA || s.schema < MIN_SUPPORTED_SCHEMA) {
     throw new Error('存档版本不兼容');
   }
+  if (!isPlausibleState(s)) throw new Error('存档结构损坏');
   return migrateLegacy(s);
+}
+
+/** 结构自检：缺关键数组/字段就当坏档拒绝，避免进来后界面崩成白屏 */
+export function isPlausibleState(s: unknown): s is GameState {
+  const g = s as GameState;
+  if (!g || typeof g !== 'object') return false;
+  if (!Array.isArray(g.cities) || g.cities.length === 0) return false;
+  if (!Array.isArray(g.factions) || g.factions.length === 0) return false;
+  if (!Array.isArray(g.generals)) return false;
+  if (!g.date || typeof g.date.year !== 'number' || typeof g.date.month !== 'number') return false;
+  const city = g.cities[0] as unknown as Record<string, unknown>;
+  if (typeof city?.id !== 'number' || typeof city?.gold !== 'number') return false;
+  return true;
 }
 
 /** 旧档迁移：只补结构，不动玩法数值 */

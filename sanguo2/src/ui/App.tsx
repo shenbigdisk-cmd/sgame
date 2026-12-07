@@ -59,6 +59,7 @@ import { playSfx as playUiSfx } from '@client/sfx';
 import { zoomMap } from '@client/store';
 import { reasonText, zh } from './format';
 import { narratorLines, buildNarration } from './narrate';
+import { buildId } from '@client/version';
 import { Spotlight, bindSpotlight } from './Spotlight';
 import { enterBehaviour, nextIndex, stepStage } from './menuKeys';
 import { BattleView } from './BattleView';
@@ -1029,6 +1030,9 @@ export function App() {
       </main>
 
       <footer class="bottombar" data-testid="message-window">
+        <span class="build-tag" title={isZh ? '当前运行的版本' : 'Running build'}>
+          v {buildId()}
+        </span>
         {narration.value.length > 0 && (
           <div class="narration" data-testid="narration">
             {narration.value.slice(0, narrationShown.value).map((line, i) => (
@@ -1354,10 +1358,10 @@ function useMenuKeys(): void {
     if (t?.classList?.contains('cmd-form')) return;
     const isOfficer = cmdStage.value === 'officer';
     const items: HTMLElement[] = isOfficer
-      ? [...document.querySelectorAll('[data-testid="officer-menu"] .cmd-item')].filter(
+      ? ([...document.querySelectorAll('[data-testid="officer-menu"] .cmd-item')].filter(
           (el) => !el.classList.contains('done'),
-        ) as HTMLElement[]
-      : [...document.querySelectorAll('[data-testid="order-menu"] .cmd-item')] as HTMLElement[];
+        ) as HTMLElement[])
+      : ([...document.querySelectorAll('[data-testid="order-menu"] .cmd-item')] as HTMLElement[]);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (items.length === 0) return;
       e.preventDefault();

@@ -273,6 +273,26 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
   并配 `cursor / confirm / cancel` 音效；已行动武将自动跳过。
 - 新增 `tests/unit/menukeys.test.ts` 2 条 + 1 条 UI 测试（↓ 移光标 → Enter 进指令页 → Esc 退回）。
 
+### 白屏排查与兜底（第十七批）
+
+> 用户反馈「屏幕全白、什么都没有」。白屏只可能是「脚本在渲染前抛错 / 资源被旧 Service Worker 顶掉」，
+> 因此这一批不加功能，只把这条路彻底堵死，并留下可自查的痕迹。沙箱内无法下载 Chromium（网络限制），
+> 所以用纯函数测试 + happy-dom 断言覆盖。
+
+- 新增 `src/client/bootError.ts`：`installBootGuards(root)` 监听 `error` / `unhandledrejection`，
+  过滤掉 `ResizeObserver loop`、`Script error.`、HMR 噪声后，把错误渲染成**黑底金框错误卡**
+  （报错原文 + 针对性提示 + 「清缓存重载 / 重试 / 复制错误」三个按钮）；
+  `hardReload()` 注销 Service Worker、清空 Cache Storage 再硬重载；所有 HTML 文本均转义。
+- `src/main.tsx`：`bootstrap()` 整体 `try/catch` → 失败也画错误卡；**Pixi 初始化失败只降级地图不白屏**
+  （侧栏、指令、战报都不依赖 Pixi），便于确认「是地图坏了还是整页坏了」。
+- `vite.config.ts`：Workbox 打开 `cleanupOutdatedCaches` + `skipWaiting` + `clientsClaim`，
+  并在构建时注入 `__BUILD_ID__`；新增 `src/client/version.ts`，页脚右下角显示 `v <构建时间>`——
+  用户一眼能看出浏览器里是不是旧版本。
+- `save.ts` 新增 `isPlausibleState()`：缺 `cities / factions / generals / date` 的存档直接判「存档结构损坏」，
+  避免坏档读进来后中途崩成白屏。
+- 测试：`tests/unit/bootError.test.ts`（噪声过滤、提示分流、错误卡渲染与转义）3 条 +
+  `save.test.ts` 坏档自检 1 条 → 共 **219/219**。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |
