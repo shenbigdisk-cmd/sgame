@@ -53,9 +53,11 @@ export class TitleScreen {
     bg.height = VIEW_HEIGHT;
     this.container.addChild(bg);
 
+    // pixel-art logo, kept crisp at the native 640x360 render resolution
     const banner = new Sprite(painterTexture(buildTitleBanner()));
-    banner.x = VIEW_WIDTH / 2 - banner.width / 2;
-    banner.y = 34;
+    banner.scale.set(2);
+    banner.x = VIEW_WIDTH / 2 - (banner.width * 2) / 2;
+    banner.y = 14;
     this.container.addChild(banner);
 
     const press = text('PRESS  ENTER  /  J  /  COIN', 10, '#ffe066', 'center');
@@ -79,16 +81,16 @@ export class TitleScreen {
     credit.y = 196;
     this.container.addChild(credit);
 
-    const cn = cnText('三國吞食天地 II ・ 赤壁之戰', 20, '#ffffff');
+    const cn = cnText('三國吞食天地 II ・ 赤壁之戰', 15, '#ffffff');
     cn.anchor.set(0.5, 0);
     cn.x = VIEW_WIDTH / 2;
-    cn.y = 98;
+    cn.y = 88;
     this.container.addChild(cn);
 
-    const cnSub = cnText('武 士 的 命 運', 9, '#ffd75e');
+    const cnSub = cnText('武 士 的 命 運', 8, '#ffd75e');
     cnSub.anchor.set(0.5, 0);
     cnSub.x = VIEW_WIDTH / 2;
-    cnSub.y = 126;
+    cnSub.y = 108;
     this.container.addChild(cnSub);
   }
 
@@ -364,52 +366,128 @@ export class Overlay {
 /* ------------------------------------------------------------------ */
 function buildTitleBackdrop(): Painter {
   const p = new Painter(VIEW_WIDTH, VIEW_HEIGHT);
+  // night sky, warm at the horizon
   for (let y = 0; y < VIEW_HEIGHT; y++) {
     const t = y / VIEW_HEIGHT;
-    p.rect(0, y, VIEW_WIDTH, 1, mix(0x1a0f14, 0x4a1a12, Math.pow(t, 1.4)));
+    p.rect(0, y, VIEW_WIDTH, 1, mix(0x140a12, 0x5a2014, Math.pow(t, 2.1)));
   }
-  // moon
-  p.ellipse(300, 52, 26, 26, 0xf4e5c4);
-  p.ellipse(290, 46, 26, 26, mix(0x1a0f14, 0x3a1410, 0.6));
-  // mountains
-  for (let i = 0; i < 3; i++) {
-    const base = 120 + i * 22;
-    const col = [0x2a1720, 0x22121a, 0x180c12][i];
-    for (let x = -30; x < VIEW_WIDTH + 30; x += 74) {
-      p.poly([
-        [x, base],
-        [x + 40 + (i * 7), base - 40 - i * 6],
-        [x + 84, base],
-      ], col);
+  // stars
+  for (let i = 0; i < 90; i++) {
+    const x = (i * 149) % VIEW_WIDTH;
+    const y = (i * 71) % 120;
+    if (i % 3 === 0) p.px(x, y, 0xf4e5c4, 140);
+    else p.px(x, y, 0x9a8878, 90);
+  }
+  // crescent moon
+  p.ellipse(312, 40, 22, 22, 0xf6e8c8);
+  p.ellipse(303, 34, 20, 20, mix(0x2a1020, 0x1c0a14, 0.5));
+  // layered mountain ridges with irregular peaks
+  const ridges: [number, number, number][] = [
+    [124, 0x3a1c2a, 0],
+    [142, 0x2c1420, 1],
+    [162, 0x1e0d16, 2],
+  ];
+  for (const [base, col, k] of ridges) {
+    let x = -40;
+    let seed = 17 + k * 53;
+    while (x < VIEW_WIDTH + 40) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      const w = 46 + (seed % 54);
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      const h = 30 + (seed % (34 - k * 6)) + 12;
+      p.poly(
+        [
+          [x, base],
+          [x + w * 0.18, base - h * 0.62],
+          [x + w * 0.42, base - h],
+          [x + w * 0.62, base - h * 0.7],
+          [x + w * 0.84, base - h * 0.34],
+          [x + w, base],
+        ],
+        col
+      );
+      x += w * 0.82;
     }
   }
-  // torii / gate silhouette
-  p.rect(120, 96, 8, 90, 0x140a0e);
-  p.rect(230, 96, 8, 90, 0x140a0e);
-  p.rect(104, 92, 150, 7, 0x1c0f13);
-  p.rect(108, 104, 142, 5, 0x1c0f13);
-  // ground
-  p.rect(0, 150, VIEW_WIDTH, VIEW_HEIGHT - 150, 0x120a0c);
-  for (let i = 0; i < 220; i++) {
+  // torii gate
+  const gateY = 96;
+  const gx = 132;
+  p.rect(gx - 34, gateY, 7, 108, 0x1a0b10);
+  p.rect(gx + 27, gateY, 7, 108, 0x1a0b10);
+  p.poly([[gx - 56, gateY - 2], [gx + 56, gateY - 2], [gx + 50, gateY + 7], [gx - 50, gateY + 7]], 0x240e14);
+  p.rect(gx - 48, gateY + 12, 96, 5, 0x240e14);
+  p.rect(gx - 2, gateY + 7, 4, 5, 0x240e14);
+  p.rect(gx - 46, gateY + 17, 92, 3, 0x1c0a10);
+  p.poly([[gx - 58, gateY - 3], [gx + 58, gateY - 3], [gx + 52, gateY - 8], [gx - 52, gateY - 8]], 0x2e1218);
+  // war banners flanking the gate
+  for (const bx of [48, 336]) {
+    p.rect(bx, 78, 3, 126, 0x2a1418);
+    p.poly([[bx + 3, 82], [bx + 30, 82], [bx + 30, 132], [bx + 3, 132]], 0x7a1c18);
+    p.poly([[bx + 3, 82], [bx + 30, 82], [bx + 30, 88], [bx + 3, 88]], 0xc2a04a);
+    p.rect(bx + 10, 96, 12, 12, 0xc23a2e);
+    p.rect(bx + 13, 99, 6, 6, 0x2a0808);
+  }
+  // burning braziers
+  for (const bx of [70, 314]) {
+    p.poly([[bx - 9, 180], [bx + 9, 180], [bx + 6, 194], [bx - 6, 194]], 0x2a1610);
+    p.rect(bx - 8, 176, 16, 5, 0x3c2018);
+    for (let i = 0; i < 22; i++) {
+      const t = i / 22;
+      p.poly(
+        [
+          [bx - 7 + t * 3, 176],
+          [bx + (i % 5) - 2, 176 - 10 - (i % 7) * 2],
+          [bx + 7 - t * 3, 176],
+        ],
+        i % 2 === 0 ? 0xe0642a : 0xf6b03a,
+        170
+      );
+    }
+    p.ellipse(bx, 172, 18, 20, 0xff8a3a, 40);
+  }
+  // dark ground with a road
+  p.rect(0, 190, VIEW_WIDTH, VIEW_HEIGHT - 190, 0x140a0c);
+  for (let x = 0; x < VIEW_WIDTH; x++) {
+    const y = 196 + Math.round(Math.sin(x * 0.02) * 3 + Math.sin(x * 0.007) * 4);
+    p.rect(x, y, 1, 1, 0x2a1a18);
+  }
+  for (let i = 0; i < 260; i++) {
     const x = (i * 97) % VIEW_WIDTH;
-    const y = 152 + ((i * 53) % (VIEW_HEIGHT - 152));
+    const y = 192 + ((i * 53) % (VIEW_HEIGHT - 192));
     p.px(x, y, i % 3 === 0 ? 0x2a1a18 : 0x1a1012);
   }
+  // marching army silhouettes along the horizon
+  for (let i = 0; i < 22; i++) {
+    const x = 6 + i * 18 + (i % 3) * 3;
+    const h = 15 + (i % 4);
+    p.rect(x, 204 - h, 3, h, 0x0e0708);
+    p.rect(x - 1, 204 - h - 3, 5, 4, 0x0e0708);
+    p.line(x + 1, 204 - h, x + 5, 204 - h - 12, 0x0e0708);
+    p.rect(x + 4, 204 - h - 14, 3, 3, 0x0e0708);
+  }
   // embers
-  for (let i = 0; i < 40; i++) {
-    p.px((i * 61) % VIEW_WIDTH, (i * 37) % 140, 0xff9f1c, 140);
+  for (let i = 0; i < 44; i++) {
+    p.px((i * 61) % VIEW_WIDTH, (i * 37) % 190, i % 3 === 0 ? 0xffb347 : 0xff7a2a, 150);
   }
   return p;
 }
 
 function buildTitleBanner(): Painter {
-  const p = new Painter(300, 62);
-  p.rect(0, 0, 300, 62, 0x8a1f1b);
-  p.rect(0, 0, 300, 3, 0xf2c544);
-  p.rect(0, 59, 300, 3, 0xf2c544);
-  p.rect(3, 3, 294, 56, 0x6b1512);
-  drawPixelText(p, 'WARRIORS', 22, 6, 0xffe066, 3, { outline: 0x2a0808, spacing: 1 });
-  drawPixelText(p, 'OF FATE', 62, 30, 0xf4f7ff, 3, { outline: 0x2a0808, spacing: 1 });
+  const p = new Painter(220, 44);
+  // ink-wash plaque
+  p.rect(0, 0, 220, 44, 0x101018);
+  for (let i = 0; i < 220; i += 3) p.rect(i, 0, 2, 44, 0x161a24, 120);
+  p.rect(0, 0, 220, 2, 0xf2c544);
+  p.rect(0, 42, 220, 2, 0xf2c544);
+  p.rect(2, 2, 216, 40, 0x8a1f1b);
+  p.rect(4, 4, 212, 36, 0x6b1512);
+  // vertical highlight bands for that lacquered look
+  p.rect(4, 4, 212, 2, 0xa8362a);
+  for (let x = 8; x < 212; x += 12) p.rect(x, 8, 1, 30, 0x5a1010, 120);
+  // gold corner studs
+  for (const [cx, cy] of [[8, 8], [208, 8], [8, 34], [208, 34]]) p.rect(cx - 1, cy - 1, 3, 3, 0xf2c544);
+  drawPixelText(p, 'WARRIORS', 18, 8, 0xffe066, 3, { outline: 0x2a0808, shadow: 0x2a0808, spacing: 1 });
+  drawPixelText(p, 'OF FATE', 40, 24, 0xf4f7ff, 3, { outline: 0x2a0808, shadow: 0x2a0808, spacing: 1 });
   return p;
 }
 
