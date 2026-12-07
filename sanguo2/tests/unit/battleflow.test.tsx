@@ -482,6 +482,46 @@ it('每格按地形铺底纹，并给出七种地形图例', async () => {
   if (activeBattle.value) battleAutoResolve();
 });
 
+it('已行动的部队格子压暗并打上「済」标记', async () => {
+  const store = await import('@client/store');
+  beginSiege(4317);
+  const side = store.playerBattleSide.value;
+  const b = store.activeBattle.value!;
+  const mine = b.units.find((u) => u.side === side && u.troops > 0)!;
+  const foe = b.units.find((u) => u.side !== side && u.troops > 0)!;
+  const occupied = new Set(b.units.map((u) => `${u.q},${u.r}`));
+  const spot = [
+    { q: mine.q + 1, r: mine.r },
+    { q: mine.q, r: mine.r + 1 },
+    { q: mine.q, r: mine.r - 1 },
+  ].find((h) => !occupied.has(`${h.q},${h.r}`))!;
+  foe.q = spot.q;
+  foe.r = spot.r;
+  store.selectedBattleUnitId.value = mine.id;
+  store.battleClickHex({ q: foe.q, r: foe.r });
+
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { BattleView } = await import('@ui/BattleView');
+  render(<BattleView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+
+  const after = store.activeBattle.value!;
+  const cells = [...host.querySelectorAll('.cell.iso')];
+  const spentCells = cells.filter((c) => c.classList.contains('spent'));
+  // 敌方格永远不带 spent（那是玩家自己的进度提示）
+  const foeCells = cells.filter(
+    (c) => c.classList.contains('foe') && c.classList.contains('spent'),
+  );
+  expect(foeCells.length).toBe(0);
+  // 数量与「我方已行动且有兵」的部队数一致
+  const expected = after.units.filter((u) => u.side === side && u.acted && u.troops > 0).length;
+  expect(spentCells.length).toBe(expected);
+  expect(spentCells.length).toBeGreaterThan(0);
+  if (activeBattle.value) battleAutoResolve();
+});
+
 it('攻城战在棋盘上方显示城郭立绘', async () => {
   beginSiege(4313);
   const host = document.createElement('div');

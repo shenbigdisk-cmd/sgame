@@ -360,6 +360,15 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
   `data-testid="ledger" / "ledger-ok"`；在 `App.tsx` 中仅当「无战场、无单挑」时渲染。
 - 测试：`tests/unit/ledger.test.tsx` 3 条（收支/耗粮/城池变化计算、安静判定、渲染与确认关闭）→ 共 **231/231**。
 
+### 战场行动力提示（第二十二批）
+
+> 原版里动过的部队会「变灰」，玩家一眼就知道今天还能指挥谁。
+
+- `BattleView.tsx`：我方且 `acted` 的部队格加 `.spent`（敌方格不加，那是玩家自己的进度提示）。
+- `fc.css`：`.cell.iso.mine.spent` 把棋子 `grayscale + brightness(0.62)`、名字与兵力淡出，
+  右上角盖一个金色「済」小角标。
+- 测试：`battleflow.test.tsx` 1 条（已行动部队格数 = 我方 `acted && troops>0` 的数量，敌方格不带 `spent`）→ 共 **232/232**。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |

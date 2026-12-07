@@ -1147,3 +1147,24 @@ body,
   justify-content: flex-end;
   margin-top: 8px;
 }
+
+/* 已行动部队（第二十二批）：棋子压暗 + 「済」角标，一眼看出今天还能动谁 */
+.cell.iso.mine.spent .u-sprite {
+  filter: grayscale(0.75) brightness(0.62);
+}
+.cell.iso.mine.spent .u-name,
+.cell.iso.mine.spent .u-troop {
+  opacity: 0.55;
+}
+.cell.iso.mine.spent::after {
+  content: '済';
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  font-size: 9px;
+  line-height: 1;
+  color: #0b0b0b;
+  background: var(--fc-gold-dim, #b39447);
+  padding: 0 2px;
+  pointer-events: none;
+}

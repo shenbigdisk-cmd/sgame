@@ -163,7 +163,7 @@ export function BattleView() {
               const gen = unit ? s.generals[unit.generalId] : undefined;
               return (
                 <div
-                  class={`cell iso t-${t} ${isSel ? 'sel' : ''} ${isFoe ? 'foe' : ''} ${unit && !isFoe ? 'mine' : ''}`}
+                  class={`cell iso t-${t} ${isSel ? 'sel' : ''} ${isFoe ? 'foe' : ''} ${unit && !isFoe ? 'mine' : ''} ${unit && unit.side === side && unit.acted ? 'spent' : ''}`}
                   data-q={q}
                   data-r={r}
                   data-terrain={t}
