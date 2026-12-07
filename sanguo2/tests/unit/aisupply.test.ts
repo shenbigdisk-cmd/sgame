@@ -124,7 +124,7 @@ it('弱小 AI 势力会向强邻求和结盟', async () => {
   const weak = s.factions.find((f) => f.alive && factionCities(s, f.id).length > 1)!;
   const keep = factionCities(s, weak.id)[0]!;
   for (const c of factionCities(s, weak.id)) {
-    if (c.id !== keep.id) c.ownerId = undefined;
+    if (c.id !== keep.id) delete c.ownerId;
   }
   const strong = s.factions.find((f) => f.alive && f.id !== weak.id)!;
   for (const f of s.factions) f.commandBooksLeft = 5;
