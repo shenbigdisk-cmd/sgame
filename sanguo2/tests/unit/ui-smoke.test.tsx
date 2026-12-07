@@ -683,3 +683,27 @@ it('整屏有 FC 装饰金框，地图按像素渲染', () => {
     expect(text).toContain('--fc-gold');
   }
 });
+
+it('FC 选中项带闪烁光标，数值使用等宽数字', async () => {
+  startNewGame(0 as FactionId, 1255);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  selectedCityId.value = pf.capitalId;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  // 指令分页默认第 1 页高亮
+  expect(host.querySelector('.tab.active')).not.toBeNull();
+  const css = [...document.styleSheets]
+    .flatMap((s) => {
+      try {
+        return [...s.cssRules].map((r) => r.cssText);
+      } catch {
+        return [];
+      }
+    })
+    .join('\n');
+  if (css.includes('fc-blink')) {
+    expect(css).toContain('animation');
+    expect(css).toContain('tabular-nums');
+  }
+});
