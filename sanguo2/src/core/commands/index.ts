@@ -1413,7 +1413,7 @@ const marchHandler: Handler<Extract<Command, { type: 'march' }>> = {
       return { ok: false, reason: 'Cities are not connected by road' };
     if (dest.ownerId === r.ctx.city.ownerId)
       return { ok: false, reason: 'Destination already yours' };
-    if (r.ctx.faction.alliances[dest.ownerId ?? -1]?.monthsLeft ?? 0 > 0) {
+    if ((r.ctx.faction.alliances[dest.ownerId ?? -1]?.monthsLeft ?? 0) > 0) {
       return { ok: false, reason: 'Cannot attack an ally' };
     }
     if (new Set(c.generalIds).size !== c.generalIds.length)

@@ -225,6 +225,8 @@ function summarize(ev: GameEvent, s: GameState): string {
       return `${nameOfCity(ev.cityId)} 之战结束`;
     case 'alliance':
       return '同盟成立';
+    case 'allianceEnded':
+      return '同盟到期解除';
     case 'gameEnded':
       return ev.reason === 'unified' ? '天下统一！' : '势力覆灭';
     case 'turnStarted':

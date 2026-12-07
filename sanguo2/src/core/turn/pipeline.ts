@@ -1,7 +1,7 @@
 import { commandBooksFor } from '../rules';
 import type { GameEvent } from '../events';
 import { factionCities } from '../selectors';
-import type { GameState } from '../types';
+import type { FactionId, GameState } from '../types';
 import { runHarvest, runUpkeep, runDisasters, runRevolt, runPopulation } from './economy';
 import { runHarvestGoodwill, runLoyaltyPhase, runWoundRecovery } from './loyalty';
 import {
@@ -33,9 +33,16 @@ export function startMonth(s: GameState, ev: GameEvent[]): void {
     if (!f.alive) continue;
     f.commandBooksLeft = commandBooksFor(factionCities(s, f.id).length, s.difficulty);
     for (const key of Object.keys(f.alliances)) {
-      const t = f.alliances[Number(key)]!;
+      const other = Number(key);
+      const t = f.alliances[other]!;
       t.monthsLeft -= 1;
-      if (t.monthsLeft <= 0) delete f.alliances[Number(key)];
+      if (t.monthsLeft <= 0) {
+        delete f.alliances[other];
+        // 双向解除：避免一方到期另一方还留着「同盟」记录
+        const otherFaction = s.factions[other];
+        if (otherFaction) delete otherFaction.alliances[f.id];
+        if (f.isPlayer) ev.push({ type: 'allianceEnded', a: f.id, b: other as FactionId });
+      }
     }
   }
   runAppearances(s, ev);

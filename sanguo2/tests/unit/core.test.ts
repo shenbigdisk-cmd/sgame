@@ -162,3 +162,22 @@ describe('武将寿终', () => {
     expect(s.generals.filter((g) => g.status === 'active').length).toBe(before);
   });
 });
+
+describe('同盟到期', () => {
+  it('同盟到期后双方记录都清除，并写入战报', async () => {
+    const { createInitialState, START_SCENARIO } = await import('@content/load');
+    const { startMonth } = await import('@core/turn/pipeline');
+    const s = createInitialState(START_SCENARIO, 8181, 0 as never, 1);
+    const [a, b] = s.factions.filter((f) => f.alive);
+    a!.isPlayer = true;
+    a!.alliances[b!.id] = { monthsLeft: 1 };
+    b!.alliances[a!.id] = { monthsLeft: 1 };
+    const ev: never[] = [];
+    startMonth(s, ev);
+    expect(s.factions[a!.id]!.alliances[b!.id]).toBeUndefined();
+    expect(s.factions[b!.id]!.alliances[a!.id]).toBeUndefined();
+    expect(ev.some((e: never) => (e as unknown as { type: string }).type === 'allianceEnded')).toBe(
+      true,
+    );
+  });
+});

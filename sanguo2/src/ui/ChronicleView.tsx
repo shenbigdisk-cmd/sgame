@@ -44,6 +44,8 @@ export function ChronicleView() {
         return `${gen(ev.generalId)}病逝${ev.heirId !== undefined ? `，${gen(ev.heirId)}继位` : ''}`;
       case 'alliance':
         return `同盟成立`;
+      case 'allianceEnded':
+        return `同盟到期解除`;
       case 'factionEliminated':
         return `势力覆灭`;
       case 'gameEnded':

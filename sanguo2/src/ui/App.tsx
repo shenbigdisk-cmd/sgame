@@ -1163,6 +1163,8 @@ function eventLine(ev: GameEvent): string {
       return `${nameCity(ev.cityId)} 之战：${ev.attackerWon ? '攻方胜' : '守方胜'}`;
     case 'cityCaptured':
       return `${nameCity(ev.cityId)} 易主`;
+    case 'allianceEnded':
+      return `与 ${nameFaction(ev.b)} 的同盟到期`;
     case 'search':
       return ev.found === 'general' ? `发现 ${nameGen(ev.targetId ?? 0)}` : `搜索：${ev.found}`;
     default:

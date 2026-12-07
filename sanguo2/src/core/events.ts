@@ -48,6 +48,7 @@ export type GameEvent =
   | { type: 'cityCaptured'; cityId: CityId; factionId: FactionId }
   | { type: 'cityLost'; cityId: CityId; factionId?: FactionId }
   | { type: 'alliance'; a: FactionId; b: FactionId; months: number }
+  | { type: 'allianceEnded'; a: FactionId; b: FactionId }
   | { type: 'factionEliminated'; factionId: FactionId }
   | { type: 'gameEnded'; winnerFactionId?: FactionId; reason: 'unified' | 'eliminated' }
   | { type: 'appeared'; generalId: GeneralId; cityId: CityId }
