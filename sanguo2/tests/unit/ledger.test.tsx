@@ -37,7 +37,7 @@ describe('月末结算单', () => {
     ];
     after.cities[0]!.rice += 250; // 收 400 米只涨 250 → 耗粮 150
     after.generals.find((g) => g.factionId === pid)!.troops += 500;
-    after.cities.find((c) => c.ownerId === pid)!.ownerId = undefined;
+    delete after.cities.find((c) => c.ownerId === pid)!.ownerId;
 
     const l = buildLedger(before, after, events);
     expect(l.goldIn).toBe(500);
