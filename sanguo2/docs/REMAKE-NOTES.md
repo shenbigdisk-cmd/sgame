@@ -298,6 +298,24 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - 测试：`tests/unit/bootError.test.ts`（噪声过滤、提示分流、错误卡渲染与转义）3 条 +
   `save.test.ts` 坏档自检 1 条 → 共 **219/219**；`dist/index.html` 内联脚本经 `new Function()` 语法校验通过。
 
+### 战场地形底纹与图例（第十八批）
+
+> 原版战场不用文字标地形：水有波纹、林有树影、山有棱线，一眼就能看出该派弓还是骑。
+> 这一批把「格子 = 纯色块」换成**程序化底纹**，并补一条地形图例。
+
+- 新增 `src/render/terrain.ts`：`terrainPainting(t)` 返回 `{ label, image, size }`，
+  `image` 是纯 CSS 渐变（`repeating-linear-gradient` / `radial-gradient` 叠层），不引入任何美术素材：
+  平地横草纹、森林两簇错位树影、山地 45° 棱线、水双层波纹、城砖缝、道路车辙、沙地细点阵。
+  未知地形退化为平地；`terrainLegend()` 按 `TERRAIN_ORDER` 固定顺序输出七种。
+- `BattleView.tsx`：每个 `.cell.iso` 的 `style` 追加 `background-image/background-size`，
+  并加 `data-terrain` 便于测试与样式挂钩；棋盘下方新增 `.terrain-legend`（色块 + 中文地形名，含 `title`）。
+- `fc.css`：`.cell.iso` 用 `background-blend-mode: multiply` 让半透明纹理压在 `t-*` 底色上不发灰；
+  图例样式与格子同色系。
+- 测试：`tests/unit/terrain.test.ts` 3 条（七种底纹互异、水/林/山纹理特征、图例顺序与退化）+
+  `battleflow.test.tsx` 1 条（每格带 `data-terrain`、地形种类 > 1、图例七项齐全）→ 共 **223/223**。
+  坑：happy-dom 的 CSS 解析器认不出 `radial-gradient(circle at …)`，带它的声明会被**静默丢弃**，
+  所以 UI 测试只断言标记与结构，纹理内容交给纯函数测试。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |

@@ -361,6 +361,47 @@ it('战场采用等距（斜视）布局：格子绝对定位且不重叠', asyn
   if (activeBattle.value) battleAutoResolve();
 });
 
+it('每格按地形铺底纹，并给出七种地形图例', async () => {
+  beginSiege(4314);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const { render } = await import('preact');
+  const { BattleView } = await import('@ui/BattleView');
+  render(<BattleView />, host);
+  await new Promise((r) => setTimeout(r, 0));
+  const b = activeBattle.value!;
+  const cells = [...host.querySelectorAll('.cell.iso')];
+  // 每格都带地形标记，且底纹随地形变化（happy-dom 不解析多层 gradient，故按 terrain.ts 单测底纹内容）
+  expect(cells.every((c) => (c.getAttribute('data-terrain') ?? '') !== '')).toBe(true);
+  expect(cells.length).toBe(b.terrain.length * b.terrain[0]!.length);
+  const kinds = new Set(cells.map((c) => c.getAttribute('data-terrain')));
+  expect(kinds.size).toBeGreaterThan(1);
+  // 图例：七种地形齐全，色块带地形标记（底纹内容由 terrain.test.ts 校验）
+  const legend = host.querySelector('[data-testid="terrain-legend"]')!;
+  const items = [...legend.querySelectorAll('.legend-item')];
+  expect(items.length).toBe(7);
+  expect(items.map((i) => i.textContent)).toEqual([
+    '平地',
+    '森林',
+    '山地',
+    '水',
+    '城',
+    '道路',
+    '沙地',
+  ]);
+  expect(items.map((i) => i.getAttribute('data-terrain'))).toEqual([
+    'plain',
+    'forest',
+    'hill',
+    'water',
+    'city',
+    'road',
+    'desert',
+  ]);
+  expect(legend.querySelectorAll('.legend-swatch').length).toBe(7);
+  if (activeBattle.value) battleAutoResolve();
+});
+
 it('攻城战在棋盘上方显示城郭立绘', async () => {
   beginSiege(4313);
   const host = document.createElement('div');

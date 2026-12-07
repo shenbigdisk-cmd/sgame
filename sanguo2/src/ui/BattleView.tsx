@@ -37,6 +37,7 @@ import {
 import { zh } from './format';
 import { dominantBranch, getUnitSpriteUrl } from '@render/units';
 import { castleShape, getCastleArtUrl } from '@render/battleArt';
+import { TERRAIN_ORDER, terrainPainting } from '@render/terrain';
 
 let keysBound = false;
 
@@ -164,9 +165,11 @@ export function BattleView() {
                   class={`cell iso t-${t} ${isSel ? 'sel' : ''} ${isFoe ? 'foe' : ''} ${unit && !isFoe ? 'mine' : ''}`}
                   data-q={q}
                   data-r={r}
+                  data-terrain={t}
                   style={(() => {
                     const o = isoOffset(q, r);
-                    return `left:${o.x}px;top:${o.y}px`;
+                    const paint = terrainPainting(t);
+                    return `left:${o.x}px;top:${o.y}px;background-image:${paint.image};background-size:${paint.size}`;
                   })()}
                   onClick={() => {
                     // 点谁打谁：距离与「本日已行动」由 store 里的 battleClickHex 校验
@@ -204,6 +207,21 @@ export function BattleView() {
             }),
           )}
         </div>
+      </div>
+
+      <div class="terrain-legend" data-testid="terrain-legend">
+        {TERRAIN_ORDER.map((t) => {
+          const paint = terrainPainting(t);
+          return (
+            <span class={`legend-item t-${t}`} data-terrain={t} title={paint.label}>
+              <i
+                class="legend-swatch"
+                style={`background-image:${paint.image};background-size:${paint.size}`}
+              />
+              {paint.label}
+            </span>
+          );
+        })}
       </div>
 
       <ul class="battle-log" data-testid="battle-log">

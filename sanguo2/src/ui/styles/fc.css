@@ -906,3 +906,55 @@ body,
 .bottombar {
   position: relative;
 }
+
+/* 地形底纹（第十八批）：格子底色之上叠程序化纹理，图例同款 */
+.cell.iso {
+  /* 底纹半透明，压在底色上；multiply 让纹理在深色调上也不发灰 */
+  background-blend-mode: multiply;
+  background-clip: padding-box;
+}
+.terrain-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 3px 8px;
+  border-top: 2px solid var(--fc-line);
+  border-bottom: 2px solid var(--fc-line);
+  background: #05070a;
+  font-size: 10px;
+  color: #b9c6d8;
+}
+.terrain-legend .legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.terrain-legend .legend-swatch {
+  width: 12px;
+  height: 12px;
+  display: inline-block;
+  border: 1px solid #000;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.terrain-legend .legend-item.t-plain .legend-swatch {
+  background-color: #4c7a3e;
+}
+.terrain-legend .legend-item.t-forest .legend-swatch {
+  background-color: #24512c;
+}
+.terrain-legend .legend-item.t-hill .legend-swatch {
+  background-color: #6b5a3c;
+}
+.terrain-legend .legend-item.t-water .legend-swatch {
+  background-color: #1f4a78;
+}
+.terrain-legend .legend-item.t-city .legend-swatch {
+  background-color: #5c4634;
+}
+.terrain-legend .legend-item.t-road .legend-swatch {
+  background-color: #8a7a52;
+}
+.terrain-legend .legend-item.t-desert .legend-swatch {
+  background-color: #a8905c;
+}
