@@ -1010,3 +1010,11 @@ input[type='range'] {
   opacity: 0.7;
   margin-right: 2px;
 }
+
+/* 战报按月归档 */
+.chronicle .chron-month {
+  margin-top: 6px;
+  font-weight: bold;
+  color: #ffd166;
+  list-style: none;
+}

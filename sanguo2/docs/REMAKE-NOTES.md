@@ -62,6 +62,7 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
   弓兵在山地 +20%；步兵在水网 +12%。强弩需要至少 2 份弓兵才能隔格射击。
 - 撤退按阵营判定：玩家为攻方则鸣金撤兵，玩家为守方则弃城（攻方接管）。
 - 战场命令贴近原版：待机 / **包围（推进）** / **后退** / 攻击 / 战术 / 计策 / 撤退。
+- 战报按月归档（`monthBuckets`）：列表按月插「X年X月」标题，顶部「chron-months」chips 可只看某一月（最多列最近 8 个月）。
 - 单挑防具相克：`items.json` 的防具新增 `armorClass`（light/heavy），`armorEdge` 给出 ±8% 命中修正（剑×重甲、矛×轻甲为正，刀对两种甲为负）。
 - 计策面板按「地形 / 兵势 / 智谋」三组归类展示（`stratagemGroup` / `groupStratagems`），空组不显示。
 - 换阵会按阵形重新排布本方部队（长蛇竖向成列、鹤翼两翼展开、锋矢尖头、铁锹横阵）。
@@ -155,7 +156,7 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 | `tests/unit/sim.test.ts`         | 40 年（480 月）长跑不变量、任意城池 ≤ 10 将、208 赤壁剧本 AI 自行推进统一（240 月内）                           |
 | `tests/unit/battleflow.test.tsx` | 出征 → 战场 → 待机/结束本日 → 撤退/自动作战 → 回内政；单挑往返；换阵重排；计策分组面板                          |
 | `tests/unit/save.test.ts`        | 存档往返、列表排序、导出/导入、损坏与版本不兼容                                                                 |
-| `tests/unit/ui-smoke.test.tsx`   | UI 渲染（happy-dom）、下拉切换、点击下达指令、势力一览与武将详情、出征进战场、14 个月长跑                       |
+| `tests/unit/ui-smoke.test.tsx`   | UI 渲染（happy-dom）、下拉切换、点击下达指令、势力一览与武将详情、出征进战场、战报按月回看、14 个月长跑         |
 
 | `tests/unit/pixelart.test.ts` | 城池外观选择（关隘>水城>人口）、四款变体布局互异、旗帜随势力色 |
 

@@ -543,6 +543,28 @@ it('战报可按战事 / 内政 / 人事过滤', async () => {
   chronicleFilter.value = 'all';
 });
 
+it('战报可按月归档回看', async () => {
+  const { chronicleMonth, monthBuckets } = await import('@ui/ChronicleView');
+  const { chronicle } = await import('@client/store');
+  startNewGame(0 as FactionId, 1242);
+  issueCommand({ type: 'endTurn' });
+  issueCommand({ type: 'endTurn' });
+  const buckets = monthBuckets(chronicle.value);
+  expect(buckets.length).toBeGreaterThanOrEqual(2);
+  const latest = buckets.at(-1)!;
+  chronicleMonth.value = latest.key;
+  showChronicle.value = true;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  expect(host.querySelector('[data-testid="chron-months"]')).not.toBeNull();
+  const months = [...host.querySelectorAll('.chron-month')];
+  expect(months.length).toBe(1);
+  expect(months[0]!.textContent).toBe(`${latest.year}年${latest.month}月`);
+  chronicleMonth.value = 'all';
+  showChronicle.value = false;
+});
+
 it('军师会提示城中有俘虏', () => {
   startNewGame(0 as FactionId, 1241);
   const pf = game.value.factions.find((f) => f.isPlayer)!;

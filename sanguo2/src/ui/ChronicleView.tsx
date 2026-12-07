@@ -8,6 +8,39 @@ type ChronFilter = 'all' | 'war' | 'domestic' | 'diplo';
 /** 战报分类过滤 */
 export const chronicleFilter = signal<ChronFilter>('all');
 
+export interface MonthBucket {
+  key: string;
+  year: number;
+  month: number;
+  items: GameEvent[];
+}
+
+/**
+ * 按「年-月」归档战报。`list` 是新的在前（store 里 unshift），
+ * 这里从尾部（最早）往前推，靠 `turnStarted` 事件判断当前月份。
+ */
+export function monthBuckets(list: GameEvent[]): MonthBucket[] {
+  const out: MonthBucket[] = [];
+  let cur: MonthBucket | undefined;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const ev = list[i]!;
+    if (ev.type === 'turnStarted') {
+      cur = { key: `${ev.year}-${ev.month}`, year: ev.year, month: ev.month, items: [] };
+      out.push(cur);
+      continue;
+    }
+    if (!cur) {
+      cur = { key: 'unknown', year: 0, month: 0, items: [] };
+      out.push(cur);
+    }
+    cur.items.push(ev);
+  }
+  return out.filter((b) => b.items.length > 0).reverse();
+}
+
+/** 当前回看的月份（'all' = 不分月） */
+export const chronicleMonth = signal<string>('all');
+
 const WAR = new Set([
   'march',
   'battleStarted',
@@ -109,15 +142,57 @@ export function ChronicleView() {
           ))}
         </div>
         {(() => {
-          const rows = chronicle.value.filter((ev) => matchFilter(ev, chronicleFilter.value));
+          const buckets = monthBuckets(chronicle.value);
+          if (buckets.length > 1)
+            return (
+              <div class="chips" data-testid="chron-months">
+                <button
+                  class={`chip ${chronicleMonth.value === 'all' ? 'on' : ''}`}
+                  onClick={() => (chronicleMonth.value = 'all')}
+                >
+                  {isZh ? '全部月份' : 'All months'}
+                </button>
+                {buckets.slice(-8).map((b) => (
+                  <button
+                    class={`chip ${chronicleMonth.value === b.key ? 'on' : ''}`}
+                    onClick={() => (chronicleMonth.value = b.key)}
+                  >
+                    {b.month}月
+                  </button>
+                ))}
+              </div>
+            );
+          return null;
+        })()}
+        {(() => {
+          const buckets = monthBuckets(chronicle.value);
+          const picked =
+            chronicleMonth.value === 'all'
+              ? buckets
+              : buckets.filter((b) => b.key === chronicleMonth.value);
+          const rows = picked.flatMap((b) =>
+            b.items.filter((ev) => matchFilter(ev, chronicleFilter.value)).map((ev) => ({ b, ev })),
+          );
           if (rows.length === 0) return <p class="muted">{isZh ? '尚无记录。' : 'Nothing yet.'}</p>;
+          let lastKey = '';
           return (
             <ul class="chronicle">
-              {rows.map((ev, i) => (
-                <li key={i}>
-                  <span>{line(ev)}</span>
-                </li>
-              ))}
+              {rows.map(({ b, ev }, i) => {
+                const header = b.key !== lastKey ? b.key : '';
+                lastKey = b.key;
+                return (
+                  <>
+                    {header && (
+                      <li class="chron-month" key={`h${i}`}>
+                        {b.year}年{b.month}月
+                      </li>
+                    )}
+                    <li key={i}>
+                      <span>{line(ev)}</span>
+                    </li>
+                  </>
+                );
+              })}
             </ul>
           );
         })()}
