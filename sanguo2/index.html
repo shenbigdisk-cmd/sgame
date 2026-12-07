@@ -75,10 +75,14 @@
       <div class="box">
         <h1>画面没能启动</h1>
         <p>
-          多半是浏览器里缓存了旧版本的文件（生成了新的分包但 index.html 还是旧的）。
-          点下面的按钮会清掉离线缓存并强制刷新。
+          下面那行灰字是真正的原因。「模块没有导出某个名字」通常是开发服务器缓存坏了（重启服务即可），
+          「资源加载失败」多半才是旧缓存。
         </p>
         <p id="boot-detail" style="color: #8fa0b8; font-size: 12px"></p>
+        <p
+          id="boot-tip"
+          style="display: none; color: #ffd7a0; font-size: 12px; font-weight: bold"
+        ></p>
         <button id="boot-clear">清缓存并重载</button>
         <button id="boot-reload">仅重载</button>
       </div>
@@ -101,10 +105,25 @@
           if (m.indexOf('is not yet implemented') >= 0) return false;
           return true;
         }
+        // 模块解析错误（缺导出 / 解析失败 / 加载失败）刷新也修不好，标成「需重启」并占住卡片
+        function needsServerFix(msg) {
+          var m = String(msg || '');
+          return (
+            m.indexOf('does not provide an export') >= 0 ||
+            m.indexOf('Invalid module specifier') >= 0 ||
+            m.indexOf('资源加载失败') >= 0
+          );
+        }
         function show(detail, hard) {
           if (shown && !hard) return;
           shown = true;
           if (hard) sticky = true;
+          var tip = document.getElementById('boot-tip');
+          if (tip && needsServerFix(detail)) {
+            tip.textContent =
+              '这是代码/服务器层面的错误，刷新没用：请重启开发服务器（或重新部署）后再打开。';
+            tip.style.display = 'block';
+          }
           var b = box();
           if (!b) return;
           b.style.display = 'flex';
@@ -138,6 +157,11 @@
           var r = e.reason;
           var msg = (r && (r.message || r)) || '启动异常';
           if (fatal(msg)) show(msg, true);
+        });
+        // 1b) 个别浏览器把模块解析失败只报到 console，不触发 error 事件：
+        //     兜住 preload 失败与 vite 的「模块没有导出」提示
+        window.addEventListener('vite:preloadError', function (e) {
+          show('预加载模块失败：' + ((e && e.payload && e.payload.message) || '未知模块'), true);
         });
         // 2) 看门狗：6 秒后 #app 仍然空着，就认为没起来（软提示，画出来后自动收起）
         setTimeout(function () {

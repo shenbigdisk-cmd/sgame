@@ -16,8 +16,15 @@ export function isFatalBootMessage(msg: string): boolean {
   return !ignored.some((k) => msg.includes(k));
 }
 
-/** 版本切换时常见的症结文案（纯函数，便于测试） */
+/**
+ * 版本切换 / 开发服务器异常时常见的症结文案（纯函数，便于测试）。
+ * 注意：`does not provide an export named` 几乎都是**开发服务器的模块缓存坏了**
+ * （dev server 长时间运行 + 文件改写后缓存里留了个空模块），重启 dev server 即好，
+ * 与「旧缓存」无关，别把玩家引到清缓存上。
+ */
 export function bootHint(msg: string): string {
+  if (/does not provide an export named|Invalid module specifier/i.test(msg))
+    return '开发服务器的模块缓存坏了（文件被改写过，缓存里留了空模块）：重启开发服务器或等它重新编译，然后刷新页面。清缓存无效。';
   if (/Failed to fetch dynamically imported module|Importing a module script failed/i.test(msg))
     return '多半是缓存里还是旧版本的分包：点「清缓存重载」。';
   if (/Cannot read propert|undefined is not an object/i.test(msg))

@@ -431,6 +431,30 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - `fc.css`：金 → 红渐变细条。
 - 测试：`battleflow.test.tsx` 1 条（百分比与状态一致、title 文案）→ 共 **239/239**。
 
+### 白屏真凶：dev server 模块缓存坏了（第三十批）
+
+> 用户再次报白屏，这次兜底卡给出了真正的报错：
+> `The requested module '/src/core/battle/field.ts?t=…' does not provide an export named 'applyBattleOutcome'`。
+
+- **定位**：`field.ts` 源码 43 KB、`tsc` 与测试全绿，但**旧的 dev server 进程**（已跑 3 小时）把该文件
+  吐成 **163 字节的空模块**；同一时刻新起一个 dev server（4180）请求同一文件返回 163 KB 正常代码。
+  即：Vite 长时间运行 + 文件被反复改写后，它的模块图缓存里留了一个空模块。
+  浏览器只是在如实报告「这个模块没有那个导出」，**与浏览器缓存、Service Worker 无关**，
+  所以「清缓存并重载」怎么点都没用。
+- **处理**：重启 dev server（旧进程连同另一个临时端口一起停掉），改用 `start_process` 托管在 4173；
+  重启后扫描全部 `src/**` 模块，53 个全部正常（`core/types.ts`、`core/events.ts` 是纯类型模块，
+  编译后本就为空，属正常）。
+- **修正排查方向**：`bootHint()` 新增一条——`does not provide an export named` /
+  `Invalid module specifier` → 提示「开发服务器模块缓存坏了，重启服务并刷新，清缓存无效」，
+  不再一律甩给「旧缓存」。`index.html` 内联兜底同步：区分**致命**（模块解析失败，标黄
+  「刷新没用，请重启服务器」并钉住卡片）与**软提示**（6 秒看门狗，画出内容就自动收起），
+  并监听 `vite:preloadError`。
+- **新增自检脚本** `npm run doctor`（`tools/dev-doctor.ts` + `tools/typeOnly.ts`）：
+  把所有 `src/**` 模块按 dev server 的方式请求一遍，报出「源码有内容但服务器返回空」的模块，
+  并给出重启提示；`isTypeOnly()` 用一个小扫描器区分「纯类型模块（本就编译为空）」，
+  避免误报 `types.ts` / `events.ts`。
+- 测试：`tests/unit/devdoctor.test.ts` 4 条（纯类型判定 2 条、启动提示分流 2 条）→ 共 **243/243**。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |
@@ -453,6 +477,7 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 | `tests/unit/save.test.ts`        | 存档往返、列表排序、导出/导入、损坏与版本不兼容                                                           |
 | `tests/unit/ui-smoke.test.tsx`   | UI 渲染（happy-dom）、下拉切换、点击下达指令、势力一览与武将详情、出征进战场、战报按月回看、14 个月长跑   |
 | `tests/unit/terrain.test.ts`     | 七种战场地形底纹互异、水/林/山纹理特征、图例顺序与退化                                                    |
+| `tests/unit/devdoctor.test.ts`   | 纯类型模块判定（避免 dev-doctor 误报）、启动错误提示分流                                                  |
 | `tests/unit/ledger.test.tsx`     | 月末收金收米与耗粮反推、兵力/城池变化、安静判定、结算单渲染与关闭                                         |
 | `tests/unit/battlefx.test.ts`    | 伤害/治疗飘字格式、零伤害不显示、配色类名                                                                 |
 | `tests/unit/pixelart.test.ts`    | 城池外观选择（关隘>水城>人口）、四款变体布局互异、旗帜随势力色                                            |

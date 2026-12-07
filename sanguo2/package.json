@@ -11,7 +11,8 @@
     "lint": "eslint src tests tools",
     "test": "vitest run",
     "test:watch": "vitest",
-    "content:lint": "tsx tools/content-lint.ts"
+    "content:lint": "tsx tools/content-lint.ts",
+    "doctor": "tsx tools/dev-doctor.ts"
   },
   "dependencies": {
     "@preact/signals": "^2.0.0",
