@@ -808,3 +808,46 @@ body,
     opacity: 1;
   }
 }
+
+/* 君主席：一屏七格，FC 选择画面的排布 */
+.lord-grid {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 6px;
+}
+.lord-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+.lord-card img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  border: 2px solid var(--fc-gold-dim);
+  background: #000;
+}
+.lord-card b {
+  color: var(--fc-gold);
+  font-size: 15px;
+  text-shadow: 1px 1px 0 #000;
+}
+.lord-card-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.lord-card-bar {
+  height: 4px;
+  margin-top: 2px;
+  background: #10161f;
+  border: 1px solid #2a3242;
+}
+.lord-card-bar > div {
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--fc-gold) 0 4px, #000 4px 5px);
+}

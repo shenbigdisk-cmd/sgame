@@ -1626,17 +1626,21 @@ function NewGamePanel() {
             return (
               <button
                 class="lord-card"
+                data-testid={`lord-${f.id}`}
                 onClick={() => startNewGame(f.id as FactionId, undefined, scenario?.id)}
                 style={{ borderColor: `#${f.color.toString(16).padStart(6, '0')}` }}
               >
                 <img src={getPortraitUrl(f.rulerKey)} alt="" />
-                <div>
+                <div class="lord-card-main">
                   <b>{localName(f.name)}</b>
                   <div class="muted">
                     {ruler ? `德${ruler.virtue} 智${ruler.int} 武${ruler.war}` : ''}
                   </div>
                   <div class="muted">
                     {isZh ? '城' : 'cities'} {cities} · {isZh ? '将' : 'officers'} {gens.length}
+                  </div>
+                  <div class="lord-card-bar">
+                    <div style={{ width: `${Math.min(100, cities * 10)}%` }} />
                   </div>
                 </div>
               </button>

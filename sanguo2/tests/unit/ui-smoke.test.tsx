@@ -743,3 +743,23 @@ it('发现武将时弹出人物特写，2.2 秒后自动收起', async () => {
   expect(box.classList.contains('spot-found')).toBe(true);
   spotlight.value = null;
 });
+
+it('君主席列出全部君主，点一格即可开局', async () => {
+  const { showNewGame } = await import('@client/store');
+  startNewGame(0 as FactionId, 1258);
+  showNewGame.value = true;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  await tick();
+  const cards = [...host.querySelectorAll('.lord-card')];
+  expect(cards.length).toBeGreaterThanOrEqual(5);
+  expect(cards[0]!.querySelector('img')).not.toBeNull();
+  expect(cards[0]!.querySelector('.lord-card-bar')).not.toBeNull();
+  // 点第一格 → 开局并关闭面板
+  (cards[0] as HTMLButtonElement).click();
+  await tick();
+  expect(showNewGame.value).toBe(false);
+  expect(game.value.phase).toBe('orders');
+  expect(game.value.factions.some((f) => f.isPlayer)).toBe(true);
+});
