@@ -594,3 +594,19 @@ it('FC 皮肤：窗口化边框与黑底金框生效', async () => {
   // 顶栏的月份徽标必须是「日期」样式（金色）
   expect(host.querySelector('.pill.date')).not.toBeNull();
 });
+
+it('城池面板带君主头像与「命令」指令窗，底部是消息窗', () => {
+  startNewGame(0 as FactionId, 1251);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  selectedCityId.value = pf.capitalId;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const lord = host.querySelector('[data-testid="city-lord-portrait"]');
+  expect(lord).not.toBeNull();
+  const win = host.querySelector('.cmd-window');
+  expect(win).not.toBeNull();
+  expect(win!.querySelector('.cmd-window-title')!.textContent).toContain('命令');
+  expect(win!.querySelectorAll('.tab').length).toBe(4);
+  expect(host.querySelector('[data-testid="message-window"]')).not.toBeNull();
+});

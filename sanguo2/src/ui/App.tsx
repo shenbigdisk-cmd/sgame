@@ -330,7 +330,13 @@ export function App() {
         {city && (
           <aside class="side-panel">
             <div class="city-head">
-              <div>
+              <img
+                class="portrait lord"
+                data-testid="city-lord-portrait"
+                src={getPortraitUrl(gov?.key ?? pf?.key ?? 'caocao')}
+                alt=""
+              />
+              <div class="city-head-main">
                 <h2>{cityDef ? localName(cityDef.name) : city.key}</h2>
                 <span
                   class="owner"
@@ -393,25 +399,28 @@ export function App() {
 
             {isMine ? (
               <div class="commands">
-                <div class="tabs">
-                  {(
-                    [
-                      ['govern', isZh ? '内政' : 'Govern'],
-                      ['army', isZh ? '军事' : 'Army'],
-                      ['store', isZh ? '仓库' : 'Store'],
-                      ['town', isZh ? '设施' : 'Town'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      class={`tab ${group.value === key ? 'active' : ''}`}
-                      onClick={() => {
-                        group.value = key;
-                        action.value = defaultAction(key);
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                <div class="cmd-window">
+                  <span class="cmd-window-title">{isZh ? '命令' : 'Command'}</span>
+                  <div class="tabs">
+                    {(
+                      [
+                        ['govern', isZh ? '内政' : 'Govern'],
+                        ['army', isZh ? '军事' : 'Army'],
+                        ['store', isZh ? '仓库' : 'Store'],
+                        ['town', isZh ? '设施' : 'Town'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        class={`tab ${group.value === key ? 'active' : ''}`}
+                        onClick={() => {
+                          group.value = key;
+                          action.value = defaultAction(key);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {idle.length === 0 ? (
@@ -897,12 +906,17 @@ export function App() {
         {s.flags.gameOver && <GameOverPanel />}
       </main>
 
-      <footer class="bottombar">
-        {lastEvents.value.length > 0
-          ? eventLine(lastEvents.value[lastEvents.value.length - 1]!)
-          : isZh
-            ? '点击地图上的城池开始；选择武将后下达指令。'
-            : 'Select a city to begin.'}
+      <footer class="bottombar" data-testid="message-window">
+        {(() => {
+          const lines = lastEvents.value.slice(-3).map(eventLine).filter(Boolean);
+          if (lines.length === 0)
+            return (
+              <span>
+                {isZh ? '点击地图上的城池开始；选择武将后下达指令。' : 'Select a city to begin.'}
+              </span>
+            );
+          return lines.map((line) => <span class="msg-line">{line}</span>);
+        })()}
       </footer>
     </div>
   );
