@@ -423,7 +423,15 @@ export function buildFighterSheet(chars: Chars, opts: { scale?: number } = {}): 
     }
   }
 
-  return { anims, flip, frameW: FRAME_W * scale, frameH: FRAME_H * scale, groundY: GROUND_Y * scale, centerX: CENTER_X * scale };
+  // Frame metrics must be whole pixels: fractional cell sizes corrupt the atlas.
+  return {
+    anims,
+    flip,
+    frameW: Math.round(FRAME_W * scale),
+    frameH: Math.round(FRAME_H * scale),
+    groundY: Math.round(GROUND_Y * scale),
+    centerX: Math.round(CENTER_X * scale),
+  };
 }
 
 export function scalePainter(p: Painter, s: number): Painter {
@@ -459,8 +467,12 @@ export function buildRiderSheet(chars: Chars): RiderSprites {
   const W = WEAPON_LEN[chars.weapon] ?? 0.85;
   const REST = WEAPON_REST[chars.weapon] ?? -0.9;
   const frameW = 150;
-  const frameH = 112;
-  const groundY = 104;
+  // The rider sits 46px above the horse's ground line, so the cell has to be
+  // tall enough for both: the horse is drawn further down instead of the rider
+  // being blitted at a negative offset (which is silently clipped).
+  const RIDE_RISE = 46;
+  const frameH = 112 + RIDE_RISE;
+  const groundY = 104 + RIDE_RISE;
   const centerX = 74;
 
   const draw = (legPhase: number, bodyBob: number, armFront: number, elbow: number, wa: number): Painter => {
@@ -481,17 +493,18 @@ export function buildRiderSheet(chars: Chars): RiderSprites {
       wl: W,
       action: 'ride',
     });
+    // Rider feet land on the saddle, i.e. RIDE_RISE above the horse's hooves.
     const rider = drawWarrior(chars, poseToDraw(pose), {
       frameW,
-      frameH,
-      groundY: groundY - 46 - bodyBob,
+      frameH: frameH - RIDE_RISE,
+      groundY: 104 - bodyBob,
       centerX,
       phase: legPhase,
       action: 'ride',
     });
     // ink the horse separately, then composite the rider on top
     drawHorse(p, centerX - 4, groundY, legPhase, bodyBob, chars.palette.armorDark, false);
-    p.blit(rider, 0, -46 - bodyBob);
+    p.blit(rider, 0, RIDE_RISE - 22);
     p.outline(0x0a0a10);
     return p;
   };

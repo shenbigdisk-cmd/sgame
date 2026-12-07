@@ -74,3 +74,22 @@ src/world/    camera (arena lock + shake), stage scripts, world simulation, VFX
 src/ui/       arcade HUD painter, title / select / stage card / overlays, loader
 tools/        headless dump, offline frame renderer, campaign simulator
 ```
+
+## Rendering notes
+
+* Canvas is a fixed **384x216** logical resolution, upscaled with integer steps
+  and nearest-neighbour sampling, so every sprite stays pixel-crisp.
+* Fighter sheets are packed into a runtime atlas (`src/art/SpriteBank.ts`) whose
+  cell size is the maximum real frame size, never the nominal one.
+* Chinese labels are rasterised with the browser canvas pipeline
+  (`src/ui/Label.ts`) and handed to Pixi as textures; the bundled
+  `public/fonts/` subset (Noto Sans SC 700, SIL OFL 1.1) only ships simplified
+  Chinese glyphs, so all in-game CJK text uses simplified characters.
+* `/tmp`-style headless checks live in `tools/`: `bootcheck.ts` drives the whole
+  boot -> select -> stage flow, `sim.ts` replays a stage, `render.ts` dumps a
+  PNG frame without a browser.
+
+## Dev hooks (dev server only)
+
+`window.__game` exposes `devWarp(stageIndex, toBoss)`, `devClear()` and `peek()`
+so a stage, boss fight, bonus round or ending can be inspected directly.

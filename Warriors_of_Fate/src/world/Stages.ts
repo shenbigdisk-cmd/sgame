@@ -38,7 +38,7 @@ export const STAGES: StageScript[] = [
   {
     id: 1,
     name: 'BATTLE OF BOWANG',
-    cn: '博望坡之戰',
+    cn: '博望坡之战',
     theme: 'forest',
     width: 2400,
     music: 'field',
@@ -66,7 +66,7 @@ export const STAGES: StageScript[] = [
   {
     id: 2,
     name: 'BOWANG BLAZE',
-    cn: '博望坡・火計',
+    cn: '博望坡 · 火计',
     theme: 'burning',
     width: 2500,
     music: 'field',
@@ -96,7 +96,7 @@ export const STAGES: StageScript[] = [
     width: 2500,
     music: 'battle',
     par: 140,
-    boss: { kind: 'xuchu', name: 'XU CHU', cn: '許褚', hp: 460, weapon: 'hammer', guards: 3 },
+    boss: { kind: 'xuchu', name: 'XU CHU', cn: '许褚', hp: 460, weapon: 'hammer', guards: 3 },
     horses: [],
     waves: [
       { lockAt: 120, enemies: [{ kind: 'soldier', count: 4 }] },
@@ -141,12 +141,12 @@ export const STAGES: StageScript[] = [
   {
     id: 5,
     name: 'CHANGBAN SLOPE',
-    cn: '長坂坡',
+    cn: '长坂坡',
     theme: 'slope',
     width: 2700,
     music: 'battle',
     par: 170,
-    boss: { kind: 'chunyu', name: 'CHUNYU DAO', cn: '淳于導', hp: 520, weapon: 'guandao', guards: 3 },
+    boss: { kind: 'chunyu', name: 'CHUNYU DAO', cn: '淳于导', hp: 520, weapon: 'guandao', guards: 3 },
     horses: [500, 1500],
     waves: [
       { lockAt: 120, enemies: [{ kind: 'soldier', count: 4 }] },
@@ -168,7 +168,7 @@ export const STAGES: StageScript[] = [
   {
     id: 6,
     name: 'CHANGBAN BRIDGE',
-    cn: '長坂橋',
+    cn: '长坂桥',
     theme: 'bridge',
     width: 2400,
     music: 'battle',
@@ -191,12 +191,12 @@ export const STAGES: StageScript[] = [
   {
     id: 7,
     name: 'RED CLIFFS I',
-    cn: '赤壁之戰・前',
+    cn: '赤壁之战 · 前',
     theme: 'ship',
     width: 2500,
     music: 'battle',
     par: 160,
-    boss: { kind: 'zhangliao', name: 'ZHANG LIAO', cn: '張遼', hp: 560, weapon: 'sword', guards: 3 },
+    boss: { kind: 'zhangliao', name: 'ZHANG LIAO', cn: '张辽', hp: 560, weapon: 'sword', guards: 3 },
     horses: [],
     waves: [
       { lockAt: 120, enemies: [{ kind: 'assassin', count: 2 }, { kind: 'soldier', count: 2 }] },
@@ -215,7 +215,7 @@ export const STAGES: StageScript[] = [
   {
     id: 8,
     name: 'RED CLIFFS II',
-    cn: '赤壁之戰・後',
+    cn: '赤壁之战 · 后',
     theme: 'palace',
     width: 2600,
     music: 'boss',
@@ -240,12 +240,12 @@ export const STAGES: StageScript[] = [
   {
     id: 9,
     name: 'HUARONG TRAIL',
-    cn: '華容道',
+    cn: '华容道',
     theme: 'road',
     width: 2600,
     music: 'boss',
     par: 190,
-    boss: { kind: 'lubu', name: 'LU BU', cn: '呂布', hp: 760, weapon: 'guandao', guards: 4 },
+    boss: { kind: 'lubu', name: 'LU BU', cn: '吕布', hp: 760, weapon: 'guandao', guards: 4 },
     // Historically Guan Yu lets the beaten Cao Cao walk away; the arcade makes
     // you chase him down under a timer instead.
     finale: { kind: 'caocao', name: 'CAO CAO', cn: '曹操', hp: 620, guards: 3, timeLimit: 2400 },

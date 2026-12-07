@@ -68,6 +68,9 @@ export class Input {
       e.preventDefault();
       if (['left', 'right', 'up', 'down'].includes(mapped)) {
         if (!this.down.has(e.code)) this.registerTap(mapped as DirTap['dir']);
+      } else if (!this.down.has(e.code)) {
+        // queue it: a tap shorter than one fixed step must still register
+        this.pendingPresses.add(mapped as Button);
       }
     }
     if (!this.down.has(e.code)) this.down.add(e.code);
@@ -162,6 +165,11 @@ export class Input {
       }
     }
     this.prevKeyHeld = new Set(this.heldButtons);
+    for (const b of this.pendingPresses) {
+      this.pressedThisFrame.add(b);
+      this.buffer.push({ button: b, frame: this.frame });
+    }
+    this.pendingPresses.clear();
 
     // gamepads
     let gx = 0;
@@ -222,6 +230,7 @@ export class Input {
     this.taps = this.taps.filter((t) => this.frame - t.frame <= 20);
   }
 
+  private pendingPresses = new Set<Button>();
   private prevKeyHeld = new Set<Button>();
   private prevDirDown = new Set<'left' | 'right' | 'up' | 'down'>();
 

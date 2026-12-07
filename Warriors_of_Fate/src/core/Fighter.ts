@@ -214,8 +214,13 @@ export class Fighter {
     this.flash = Math.max(this.flash, 2);
   }
 
+  /** Animation name for the current state; subclasses override. */
+  public animFor(): string {
+    return 'idle';
+  }
+
   /** Visual sync: screen position is (x, z - y). */
-  public syncVisual(): void {
+  public syncVisual(dt = 1 / 60): void {
     this.view.x = Math.round(this.x);
     this.view.y = Math.round(this.z - this.y);
     this.shadow.x = Math.round(this.x);
@@ -223,8 +228,9 @@ export class Fighter {
     const k = Math.max(0.45, 1 - this.y / 110);
     this.shadow.scale.set(k);
     if (this.sprite) {
+      this.sprite.setAnim(this.animFor());
+      this.sprite.update(dt, this.facing);
       this.sprite.setFlash(this.flash > 0);
-      this.sprite.container.scale.x = this.facing;
       this.sprite.container.visible = !this.isMounted;
     }
     if (this.riderView) {

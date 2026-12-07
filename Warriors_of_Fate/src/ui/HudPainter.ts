@@ -7,6 +7,7 @@ export interface HudState {
   hero: HeroId;
   stage: string;
   cn: string;
+  stageCn?: string;
   score: number;
   lives: number;
   hp: number;
@@ -15,6 +16,8 @@ export interface HudState {
   combo: number;
   boss: { name: string; cn: string; ratio: number; badge?: string } | null;
   go: boolean;
+  /** optional canvas-2D hook for CJK text, patched in by the HUD when available */
+  overlayCn?: (key: string, text: string, x: number, y: number, size: number, color: string, align?: 'left' | 'center' | 'right') => void;
   /** countdown in seconds, shown next to the boss bar (Cao Cao escape) */
   timer?: number | null;
   credit?: number;
@@ -77,6 +80,9 @@ export function drawHudToPainter(p: Painter, s: HudState): void {
   // ---------- stage label, along the bottom ----------
   if (!s.boss) {
     drawPixelText(p, s.stage, 4, p.h - 10, 0xf4f0e2, 1, { outline: 0x000000, shadow: 0x2a1010 });
+    if (s.stageCn && s.overlayCn) {
+      s.overlayCn('stage-cn', s.stageCn, 4 + pixelTextWidth(s.stage, 1) + 6, p.h - 12, 9, '#c8d6e8', 'left');
+    }
   }
 
   // ---------- GO arrow ----------
@@ -125,6 +131,9 @@ export function drawHudToPainter(p: Painter, s: HudState): void {
     p.blit(badge, bx - 30, by);
     bar(p, bx, by + 8, bw, 12, s.boss.ratio, 0xd8483a, 0x2a1214);
     drawPixelText(p, s.boss.name, bx + 1, by - 1, 0xfff2c9, 1, { outline: 0x000000 });
+    if (s.boss.cn && s.overlayCn) {
+      s.overlayCn('boss-name', s.boss.cn, bx + pixelTextWidth(s.boss.name, 1) + 7, by - 2, 9, '#ffd88a', 'left');
+    }
     if (s.timer !== undefined && s.timer !== null) {
       const t = `TIME ${String(Math.max(0, Math.ceil(s.timer))).padStart(2, '0')}`;
       drawPixelText(p, t, bx + bw - pixelTextWidth(t, 1) - 1, by - 1, s.timer <= 10 ? 0xff6a5a : 0xffe066, 1, { outline: 0x000000 });

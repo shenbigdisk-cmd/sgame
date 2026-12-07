@@ -174,6 +174,29 @@ export class Game {
     this.fixedUpdate();
   }
 
+  /** Dev hook (dev builds only): force the stage-clear flow (bonus/ending screens). */
+  public devClear(): void {
+    const isLast = this.stageIndex === STAGES.length - 1;
+    this.finishStage(isLast, false);
+  }
+
+  /** Dev hook (dev builds only): jump to a stage, optionally straight to its boss. */
+  public devWarp(stageIdx: number, toBoss = false): void {
+    this.stageIndex = Math.max(0, Math.min(STAGES.length - 1, stageIdx));
+    this.startStage();
+    this.state = 'PLAYING';
+    this.card.container.visible = false;
+    this.controlsPanel(false);
+    if (toBoss && this.world.player) {
+      const w = this.world as unknown as {
+        camera: { x: number };
+        jumpToBoss?: () => void;
+      };
+      void w;
+      (this.world as unknown as { skipToBoss: () => void }).skipToBoss();
+    }
+  }
+
   /** Test hook: peek at the state machine from the outside. */
   public peek(): {
     state: GameState;
@@ -415,7 +438,7 @@ export class Game {
     this.world.player.score = 0;
     this.hud.container.visible = true;
     this.hud.setHero(this.hero);
-    this.hud.setStage(`ROUND ${script.id}  ${script.name}`);
+    this.hud.setStage(`ROUND ${script.id}  ${script.name}`, script.cn);
     this.overlay.hide();
     this.card.show(this.stageIndex);
     this.controlsPanel(this.stageIndex === 0);
@@ -432,7 +455,7 @@ export class Game {
   private controlsPanel(show: boolean): void {
     if (this.hint) {
       this.hint.visible = show;
-      this.hintTimer = show ? 420 : 0;
+      this.hintTimer = show ? 320 : 0;
     }
   }
 
@@ -441,16 +464,16 @@ export class Game {
 
   private buildHints(): void {
     const c = new Container();
-    const p = new Painter(250, 30);
-    p.rect(0, 0, 250, 30, 0x080a10, 205);
-    p.rect(0, 0, 250, 1, 0x6d5730);
-    p.rect(0, 29, 250, 1, 0x6d5730);
-    drawPixelText(p, 'J ATTACK  K JUMP  L MUSOU  J+K DESPERATION', 4, 4, 0xffe066, 1, { outline: 0x000000 });
-    drawPixelText(p, 'WALK INTO A FOE TO GRAB  -  DOUBLE TAP TO DASH', 4, 14, 0xd9e2ef, 1, { outline: 0x000000 });
-    drawPixelText(p, 'WALK ONTO A HORSE TO RIDE  -  ESC PAUSES', 4, 23, 0x9fb6d4, 1, { outline: 0x000000 });
+    const W = 336;
+    const p = new Painter(W, 22);
+    p.rect(0, 0, W, 22, 0x080a10, 200);
+    p.rect(0, 0, W, 1, 0x6d5730);
+    p.rect(0, 21, W, 1, 0x6d5730);
+    drawPixelText(p, 'J ATTACK  K JUMP  L MUSOU  J+K DESPERATION', 4, 3, 0xffe066, 1, { outline: 0x000000 });
+    drawPixelText(p, 'WALK INTO A FOE TO GRAB - DOUBLE TAP DASH - HORSE RIDE', 4, 12, 0xd9e2ef, 1, { outline: 0x000000 });
     c.addChild(new Sprite(painterTexture(p)));
-    c.x = Math.round((VIEW_WIDTH - 250) / 2);
-    c.y = VIEW_HEIGHT - 96;
+    c.x = Math.round((VIEW_WIDTH - W) / 2);
+    c.y = 144;
     c.visible = false;
     this.hint = c;
     this.app.stage.addChild(c);
@@ -605,12 +628,24 @@ export class Game {
     fit();
     window.addEventListener('resize', fit);
     mount.appendChild(app.canvas);
+    // Let the bundled CJK subset finish loading before any Pixi Text is measured.
+    try {
+      if (document.fonts) {
+        await document.fonts.load('700 40px "Noto Sans SC"', '三國吞食天地赤壁之戰士命的選擇武將・');
+        await document.fonts.ready;
+      }
+    } catch {
+      /* fonts are optional */
+    }
     const game = new Game(app);
     void drawPixelText;
     void Painter;
     void Text;
     void TextStyle;
     void HEROES;
+    if (import.meta.env.DEV) {
+      (window as unknown as { __game: Game }).__game = game;
+    }
     return game;
   }
 }

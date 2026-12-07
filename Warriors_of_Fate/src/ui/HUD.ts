@@ -2,6 +2,7 @@ import { CanvasSource, Container, Sprite, Texture } from 'pixi.js';
 import { Painter } from '../art/Painter';
 import { drawHudToPainter, HudState } from './HudPainter';
 import { HeroId, VIEW_HEIGHT, VIEW_WIDTH } from '../core/types';
+import { Label } from './Label';
 
 /**
  * Arcade HUD. The whole overlay is painted with the pixel painter (so the live
@@ -18,6 +19,8 @@ export class HUD {
   private sprite: Sprite;
   private dirty = true;
   private cooldown = 0;
+  private cjkLayer = new Container();
+  private cjkSprites: Sprite[] = [];
 
   private state: HudState = {
     hero: 'guanyu',
@@ -46,7 +49,10 @@ export class HUD {
     this.texture = new Texture({ source });
     this.surface = new Painter(VIEW_WIDTH, VIEW_HEIGHT);
     this.sprite = new Sprite(this.texture);
-    this.container.addChild(this.sprite);
+    this.container.addChild(this.sprite, this.cjkLayer);
+    this.state.overlayCn = (key, text, x, y, size, color, align) => {
+      this.placeCjk(key, text, x, y, size, color, align);
+    };
   }
 
   public setHero(id: HeroId): void {
@@ -54,8 +60,9 @@ export class HUD {
     this.dirty = true;
   }
 
-  public setStage(label: string): void {
+  public setStage(label: string, cn = ''): void {
     this.state.stage = label;
+    this.state.stageCn = cn;
     this.dirty = true;
   }
 
@@ -114,6 +121,27 @@ export class HUD {
   public setFps(fps: number): void {
     void fps; // fps readout lives in the debug overlay, not on the arcade HUD
   }
+
+  /**
+   * CJK labels are drawn with the browser's canvas text pipeline (Pixi's own
+   * text rasteriser mangles the bundled subset) and positioned in HUD space.
+   */
+  private placeCjk(key: string, text: string, x: number, y: number, size: number, color: string, align: 'left' | 'center' | 'right' = 'left'): void {
+    let label = this.cjkLabels.get(key);
+    if (!label) {
+      label = new Label(text, { size, color, weight: 700, pad: 1, outline: '#0a0608', outlineWidth: 1, align: 'left' });
+      this.cjkLabels.set(key, label);
+      this.cjkSprites.push(label);
+      this.cjkLayer.addChild(label);
+    }
+    label.setText(text);
+    label.setColor(color);
+    label.x = x;
+    label.y = y;
+    label.anchor.set(align === 'center' ? 0.5 : align === 'right' ? 1 : 0, 0);
+  }
+
+  private cjkLabels = new Map<string, Label>();
 
   private repaint(): void {
     this.dirty = false;

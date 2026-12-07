@@ -159,8 +159,12 @@ export class World {
     // the hero is bound to the visible arena while a wave is locked
     const cam = this.camera;
     const stageMax = this.script.width - 18;
-    const left = cam.locked ? cam.x + 12 : 8;
-    const right = cam.locked ? cam.x + VIEW_WIDTH - 18 : stageMax;
+    // The hero may never walk off screen: without a locked arena the reachable
+    // band is the viewport itself, which is what keeps the camera following.
+    const viewLeft = cam.x + 12;
+    const viewRight = Math.min(stageMax, cam.x + VIEW_WIDTH - 22);
+    const left = cam.locked ? Math.max(viewLeft, cam.x + 12) : Math.max(8, viewLeft);
+    const right = cam.locked ? Math.min(viewRight, cam.x + VIEW_WIDTH - 18) : viewRight;
     this.player.x = Math.max(left, Math.min(right, this.player.x));
 
     // AI tokens: only 2 grunts may attack at once (bosses always get one)
@@ -230,8 +234,8 @@ export class World {
     this.vfx.update(dt);
 
     // sync visuals & depth sort
-    for (const e of this.enemies) e.syncVisual();
-    this.player.syncVisual();
+    for (const e of this.enemies) e.syncVisual(dt);
+    this.player.syncVisual(dt);
     this.camera.update(this.player.x, dt);
     this.syncLayers();
 
@@ -765,6 +769,19 @@ export class World {
       const z = Z_MIN + 10 + Math.random() * (Z_MAX - Z_MIN - 20);
       this.addEnemy(i % 2 === 0 ? 'soldier' : 'spearman', this.camera.x + VIEW_WIDTH + 20 + i * 24, z);
     }
+  }
+
+  /** Dev hook: teleport to the end of the stage and trigger the boss. */
+  public skipToBoss(): void {
+    if (!this.script) return;
+    this.waveIndex = this.script.waves.length;
+    this.waveLock = false;
+    this.camera.x = Math.max(0, this.script.width - VIEW_WIDTH);
+    if (this.player) {
+      this.player.x = this.camera.x + 60;
+      this.player.z = 176;
+    }
+    if (!this.bossSpawned) this.spawnBoss();
   }
 
   private syncLayers(): void {

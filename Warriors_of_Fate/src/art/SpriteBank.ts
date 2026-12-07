@@ -32,17 +32,21 @@ function sheetToRuntime(sheet: FighterSprites, prefix?: string): RuntimeSheet {
   for (const [name, arr] of Object.entries(sheet.anims)) {
     for (const f of arr) all.push({ name, painter: f });
   }
+  // Scaled frames can be a pixel wider/taller than the nominal frame size, so
+  // the cell size must be the real maximum or blits spill into the next cell.
+  const cellW = Math.max(sheet.frameW, ...all.map((e) => e.painter.w));
+  const cellH = Math.max(sheet.frameH, ...all.map((e) => e.painter.h));
   const cols = ATLAS_COLS;
   const rows = Math.ceil(all.length / cols);
-  const atlas = new Painter(cols * sheet.frameW, rows * sheet.frameH);
+  const atlas = new Painter(cols * cellW, rows * cellH);
   const frames: Record<string, Texture[]> = {};
   let tex: Texture | null = null;
   const pending: { name: string; rect: Rectangle }[] = [];
   all.forEach((entry, i) => {
-    const cx = (i % cols) * sheet.frameW;
-    const cy = Math.floor(i / cols) * sheet.frameH;
+    const cx = (i % cols) * cellW;
+    const cy = Math.floor(i / cols) * cellH;
     atlas.blit(entry.painter, cx, cy);
-    pending.push({ name: entry.name, rect: new Rectangle(cx, cy, sheet.frameW, sheet.frameH) });
+    pending.push({ name: entry.name, rect: new Rectangle(cx, cy, cellW, cellH) });
   });
   tex = painterToTexture(atlas);
   for (const p of pending) {
@@ -52,10 +56,10 @@ function sheetToRuntime(sheet: FighterSprites, prefix?: string): RuntimeSheet {
   void prefix;
   return {
     frames,
-    frameW: sheet.frameW,
-    frameH: sheet.frameH,
-    anchorX: sheet.centerX / sheet.frameW,
-    anchorY: sheet.groundY / sheet.frameH,
+    frameW: cellW,
+    frameH: cellH,
+    anchorX: sheet.centerX / cellW,
+    anchorY: sheet.groundY / cellH,
   };
 }
 
@@ -72,16 +76,18 @@ function riderToRuntime(sheet: RiderSprites): RiderRuntime {
   for (const [name, arr] of Object.entries(sheet.anims)) {
     for (const f of arr) all.push({ name, painter: f });
   }
+  const cellW = Math.max(sheet.frameW, ...all.map((e) => e.painter.w));
+  const cellH = Math.max(sheet.frameH, ...all.map((e) => e.painter.h));
   const cols = 4;
   const rows = Math.ceil(all.length / cols);
-  const atlas = new Painter(cols * sheet.frameW, rows * sheet.frameH);
+  const atlas = new Painter(cols * cellW, rows * cellH);
   const frames: Record<string, Texture[]> = {};
   const pending: { name: string; rect: Rectangle }[] = [];
   all.forEach((entry, i) => {
-    const cx = (i % cols) * sheet.frameW;
-    const cy = Math.floor(i / cols) * sheet.frameH;
+    const cx = (i % cols) * cellW;
+    const cy = Math.floor(i / cols) * cellH;
     atlas.blit(entry.painter, cx, cy);
-    pending.push({ name: entry.name, rect: new Rectangle(cx, cy, sheet.frameW, sheet.frameH) });
+    pending.push({ name: entry.name, rect: new Rectangle(cx, cy, cellW, cellH) });
   });
   const tex = painterToTexture(atlas);
   for (const p of pending) {
@@ -90,10 +96,10 @@ function riderToRuntime(sheet: RiderSprites): RiderRuntime {
   }
   return {
     frames,
-    anchorX: sheet.centerX / sheet.frameW,
-    anchorY: sheet.groundY / sheet.frameH,
-    frameW: sheet.frameW,
-    frameH: sheet.frameH,
+    anchorX: sheet.centerX / cellW,
+    anchorY: sheet.groundY / cellH,
+    frameW: cellW,
+    frameH: cellH,
   };
 }
 
@@ -104,7 +110,8 @@ export const ENEMY_IDS = [
   'yanming', 'xiahoujie', 'zhangliao', 'xuhuang', 'lubu', 'caocao',
 ];
 
-const FIGHTER_SCALE = 1.35;
+// Integer-ish upscale: frames land on a predictable grid and the atlas stays tidy.
+const FIGHTER_SCALE = 1.2;
 
 /**
  * Character sheets are expensive to rasterise (~0.7 s each), so they are built

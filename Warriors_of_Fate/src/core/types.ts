@@ -116,7 +116,7 @@ export const HEROES: HeroConfig[] = [
   {
     id: 'guanyu',
     name: 'GUAN YU',
-    cn: '關羽',
+    cn: '关羽',
     title: 'GOD OF WAR',
     hp: 210,
     walkSpeed: 92,
@@ -133,7 +133,7 @@ export const HEROES: HeroConfig[] = [
   {
     id: 'zhangfei',
     name: 'ZHANG FEI',
-    cn: '張飛',
+    cn: '张飞',
     title: 'FIERCE TIGER',
     hp: 244,
     walkSpeed: 84,
@@ -150,7 +150,7 @@ export const HEROES: HeroConfig[] = [
   {
     id: 'zhaoyun',
     name: 'ZHAO YUN',
-    cn: '趙雲',
+    cn: '赵云',
     title: 'SILVER DRAGON',
     hp: 192,
     walkSpeed: 112,

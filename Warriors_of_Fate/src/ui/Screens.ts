@@ -1,14 +1,13 @@
 import { Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
 import { Chars } from '../art/Chars';
-import { drawPixelText } from '../art/PixelFont';
+import { drawPixelText, pixelTextWidth } from '../art/PixelFont';
 import { Painter, P, dark, mix } from '../art/Painter';
 import { drawPortrait } from '../art/Portraits';
 import { buildFighterSheet } from '../art/FighterArt';
 import { painterTexture } from '../art/SpriteBank';
 import { HEROES, HeroId, VIEW_HEIGHT, VIEW_WIDTH } from '../core/types';
 import { STAGES } from '../world/Stages';
-
-const CN_FONT = '"Noto Serif CJK SC", "Songti SC", "SimSun", "MS Mincho", serif';
+import { Label } from './Label';
 
 function text(str: string, size: number, color = '#ffffff', align: 'left' | 'center' = 'left'): Text {
   const t = new Text({
@@ -27,17 +26,8 @@ function text(str: string, size: number, color = '#ffffff', align: 'left' | 'cen
   return t;
 }
 
-function cnText(str: string, size: number, color = '#ffe066'): Text {
-  return new Text({
-    text: str,
-    style: new TextStyle({
-      fontFamily: CN_FONT,
-      fontWeight: 'bold',
-      fontSize: size,
-      fill: color,
-      stroke: { color: '#12080a', width: Math.max(2, size * 0.16) },
-    }),
-  });
+function cnText(str: string, size: number, color = '#ffe066'): Label {
+  return new Label(str, { size, color, outlineWidth: Math.max(1, Math.min(2, size * 0.1)) });
 }
 
 /* ------------------------------------------------------------------ */
@@ -47,6 +37,9 @@ export class TitleScreen {
   public container = new Container();
   private phase = 0;
   private press!: Text;
+  private cnTitle!: Label;
+  private cnSub!: Label;
+  private fontsFixed = false;
 
   constructor() {
     const bg = new Sprite(painterTexture(buildTitleBackdrop()));
@@ -56,9 +49,8 @@ export class TitleScreen {
 
     // pixel-art logo, kept crisp at the native 640x360 render resolution
     const banner = new Sprite(painterTexture(buildTitleBanner()));
-    banner.scale.set(2);
-    banner.x = VIEW_WIDTH / 2 - (banner.width * 2) / 2;
-    banner.y = 14;
+    banner.x = Math.round((VIEW_WIDTH - 200) / 2);
+    banner.y = 28;
     this.container.addChild(banner);
 
     const press = text('PRESS  ENTER  /  J  /  COIN', 10, '#ffe066', 'center');
@@ -82,21 +74,30 @@ export class TitleScreen {
     credit.y = 196;
     this.container.addChild(credit);
 
-    const cn = cnText('三國吞食天地 II ・ 赤壁之戰', 15, '#ffffff');
-    cn.anchor.set(0.5, 0);
-    cn.x = VIEW_WIDTH / 2;
-    cn.y = 88;
-    this.container.addChild(cn);
+    this.cnTitle = cnText('三国吞食天地 II · 赤壁之战', 15, '#ffffff');
+    this.cnTitle.anchor.set(0.5, 0);
+    this.cnTitle.x = VIEW_WIDTH / 2;
+    this.cnTitle.y = 88;
+    this.container.addChild(this.cnTitle);
 
-    const cnSub = cnText('武 士 的 命 運', 8, '#ffd75e');
-    cnSub.anchor.set(0.5, 0);
-    cnSub.x = VIEW_WIDTH / 2;
-    cnSub.y = 108;
-    this.container.addChild(cnSub);
+    this.cnSub = cnText('武 士 的 命 运', 10, '#ffd75e');
+    this.cnSub.anchor.set(0.5, 0);
+    this.cnSub.x = VIEW_WIDTH / 2;
+    this.cnSub.y = 106;
+    this.container.addChild(this.cnSub);
   }
 
   public update(dt: number): void {
     this.phase += dt;
+    // The web fonts may still be loading when the screen is built; Pixi caches
+    // glyph metrics, so re-typeset once they are ready or CJK shows as boxes.
+    if (!this.fontsFixed && typeof document !== 'undefined' && document.fonts) {
+      if (document.fonts.status === 'loaded' || this.phase > 2) {
+        this.fontsFixed = true;
+        this.cnTitle.setText('三国吞食天地 II · 赤壁之战');
+        this.cnSub.setText('武 士 的 命 运');
+      }
+    }
     if (this.press) this.press.alpha = 0.35 + 0.65 * Math.abs(Math.sin(this.phase * 2.2));
   }
 }
@@ -110,7 +111,7 @@ export class SelectScreen {
   private portraits: Sprite[] = [];
   private frames: Graphics[] = [];
   private nameLabel: Text;
-  private cnLabel: Text;
+  private cnLabel: Label;
   private statBars: Graphics;
   private desc: Text;
   private animTime = 0;
@@ -127,7 +128,7 @@ export class SelectScreen {
     title.x = VIEW_WIDTH / 2;
     title.y = 6;
     this.container.addChild(title);
-    const sub = cnText('選擇武將', 9, '#ffd75e');
+    const sub = cnText('选择武将', 10, '#ffd75e');
     sub.anchor.set(0.5, 0);
     sub.x = VIEW_WIDTH / 2;
     sub.y = 22;
@@ -174,10 +175,10 @@ export class SelectScreen {
     this.nameLabel.y = 150;
     this.container.addChild(this.nameLabel);
 
-    this.cnLabel = cnText('', 16, '#ffffff');
+    this.cnLabel = cnText(this.candidateCn(0), 11, '#ffffff');
     this.cnLabel.anchor.set(0.5, 0);
     this.cnLabel.x = VIEW_WIDTH / 2;
-    this.cnLabel.y = 168;
+    this.cnLabel.y = 172;
     this.container.addChild(this.cnLabel);
 
     this.statBars = new Graphics();
@@ -185,10 +186,16 @@ export class SelectScreen {
 
     this.desc = text('', 7, '#cfd8e3', 'center');
     this.desc.x = VIEW_WIDTH / 2;
-    this.desc.y = 196;
+    this.desc.y = 200;
     this.container.addChild(this.desc);
 
     this.refresh();
+    // warm the CJK ranges for the whole roster (see Label.refresh)
+    HEROES.forEach((_, i) => {
+      const warm = cnText(this.candidateCn(i), 11, '#ffffff');
+      warm.visible = false;
+      this.container.addChild(warm);
+    });
   }
 
   public move(dir: number): void {
@@ -218,10 +225,16 @@ export class SelectScreen {
     });
   }
 
+  /** Pre-seed every roster name so their glyph ranges start downloading early. */
+  private candidateCn(i: number): string {
+    const h = HEROES[i] ?? HEROES[0];
+    return `${h.cn}　${h.title}`;
+  }
+
   private refresh(): void {
     const h = HEROES[this.cursor];
     this.nameLabel.text = h.name;
-    this.cnLabel.text = `${h.cn}  ·  ${h.title}`;
+    this.cnLabel.setText(`${h.cn}　${h.title}`);
     this.desc.text = h.specialName;
     const bars = this.statBars;
     bars.clear();
@@ -254,7 +267,7 @@ const VIDEO_W_MARGIN = 12;
 export class StageCard {
   public container = new Container();
   private label: Text;
-  private sub: Text;
+  private sub: Label;
   private life = 0;
 
   constructor() {
@@ -273,7 +286,7 @@ export class StageCard {
     this.label.x = VIEW_WIDTH / 2;
     this.label.y = 14;
     this.container.addChild(this.label);
-    this.sub = cnText('', 12, '#ffd75e');
+    this.sub = cnText('', 13, '#ffd75e');
     this.sub.anchor.set(0.5, 0);
     this.sub.x = VIEW_WIDTH / 2;
     this.sub.y = 34;
@@ -283,7 +296,7 @@ export class StageCard {
   public show(stageIdx: number): void {
     const s = STAGES[stageIdx];
     this.label.text = `ROUND ${s.id}  ${s.name}`;
-    this.sub.text = s.cn;
+    this.sub.setText(s.cn);
     this.life = 180;
     this.container.visible = true;
     this.container.alpha = 1;
@@ -472,22 +485,38 @@ function buildTitleBackdrop(): Painter {
   return p;
 }
 
+/**
+ * Title lockup, painted at the arcade resolution and blitted 1:1.
+ * "WARRIORS" at scale 2 is 8*5*2 + 7*2 = 94px, "OF FATE" is 7*5*3 + 6*3 = 123px,
+ * so a 200px plaque holds both with room for the studs.
+ */
 function buildTitleBanner(): Painter {
-  const p = new Painter(220, 44);
-  // ink-wash plaque
-  p.rect(0, 0, 220, 44, 0x101018);
-  for (let i = 0; i < 220; i += 3) p.rect(i, 0, 2, 44, 0x161a24, 120);
-  p.rect(0, 0, 220, 2, 0xf2c544);
-  p.rect(0, 42, 220, 2, 0xf2c544);
-  p.rect(2, 2, 216, 40, 0x8a1f1b);
-  p.rect(4, 4, 212, 36, 0x6b1512);
-  // vertical highlight bands for that lacquered look
-  p.rect(4, 4, 212, 2, 0xa8362a);
-  for (let x = 8; x < 212; x += 12) p.rect(x, 8, 1, 30, 0x5a1010, 120);
+  const W = 200;
+  const H = 50;
+  const p = new Painter(W, H);
+  p.rect(0, 0, W, H, 0x101018);
+  for (let i = 0; i < W; i += 3) p.rect(i, 0, 2, H, 0x161a24, 120);
+  p.rect(0, 0, W, 2, 0xf2c544);
+  p.rect(0, H - 2, W, 2, 0xf2c544);
+  p.rect(2, 2, W - 4, H - 4, 0x8a1f1b);
+  p.rect(5, 5, W - 10, H - 10, 0x6b1512);
+  // lacquer highlight + vertical grain
+  p.rect(5, 5, W - 10, 2, 0xa8362a);
+  for (let x = 10; x < W - 10; x += 12) p.rect(x, 9, 1, H - 18, 0x5a1010, 110);
   // gold corner studs
-  for (const [cx, cy] of [[8, 8], [208, 8], [8, 34], [208, 34]]) p.rect(cx - 1, cy - 1, 3, 3, 0xf2c544);
-  drawPixelText(p, 'WARRIORS', 18, 8, 0xffe066, 3, { outline: 0x2a0808, shadow: 0x2a0808, spacing: 1 });
-  drawPixelText(p, 'OF FATE', 40, 24, 0xf4f7ff, 3, { outline: 0x2a0808, shadow: 0x2a0808, spacing: 1 });
+  for (const [cx, cy] of [[9, 9], [W - 10, 9], [9, H - 10], [W - 10, H - 10]]) {
+    p.rect(cx - 1, cy - 1, 3, 3, 0xf2c544);
+  }
+  const w1 = pixelTextWidth('WARRIORS', 2);
+  const w2 = pixelTextWidth('OF FATE', 3);
+  drawPixelText(p, 'WARRIORS', Math.round((W - w1) / 2), 9, 0xffe066, 2, {
+    outline: 0x2a0808,
+    shadow: 0x2a0808,
+  });
+  drawPixelText(p, 'OF FATE', Math.round((W - w2) / 2), 26, 0xf4f7ff, 3, {
+    outline: 0x2a0808,
+    shadow: 0x2a0808,
+  });
   return p;
 }
 
