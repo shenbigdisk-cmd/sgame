@@ -10,9 +10,7 @@ export function generalWar(g: General): number {
 }
 
 export function cityGenerals(state: GameState, cityId: CityId): General[] {
-  return state.generals.filter(
-    (g) => g.status === 'active' && g.location.cityId === cityId,
-  );
+  return state.generals.filter((g) => g.status === 'active' && g.location.cityId === cityId);
 }
 
 export function factionGenerals(state: GameState, factionId: FactionId): General[] {
@@ -52,9 +50,7 @@ export function governorOf(state: GameState, cityId: CityId): General | undefine
 }
 
 export function freeGeneralsIn(state: GameState, cityId: CityId): General[] {
-  return state.generals.filter(
-    (g) => g.status === 'free' && g.location.cityId === cityId,
-  );
+  return state.generals.filter((g) => g.status === 'free' && g.location.cityId === cityId);
 }
 
 /** 现已登场、尚未出仕的武将 */
@@ -79,7 +75,10 @@ export function canRecruitMore(state: GameState, g: General): number {
 }
 
 export function highestVirtueGenerals(gens: General[], limit = 1): General[] {
-  return gens.slice().sort((a, b) => b.virtue - a.virtue).slice(0, limit);
+  return gens
+    .slice()
+    .sort((a, b) => b.virtue - a.virtue)
+    .slice(0, limit);
 }
 
 export function idleGenerals(gens: General[]): General[] {

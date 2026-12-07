@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState, START_SCENARIO } from '@content/load';
+import { grantTreasureItem, treasureItems } from '@core/commands';
 import {
   STRATAGEMS,
   TACTICS,
@@ -174,6 +175,32 @@ describe('原版 16 条计策齐备', () => {
       '奇门遁甲',
     ]) {
       expect(names).toContain(n);
+    }
+  });
+});
+
+describe('探索得宝物', () => {
+  it('名马 / 兵书只会换成更好的那件', () => {
+    const s = createInitialState(START_SCENARIO, 77);
+    const g = s.generals.find((x) => x.key === 'guanyu')!;
+    const red = treasureItems().find((i) => i.key === 'chitu')!;
+    const fake = treasureItems().find((i) => i.key === 'dilu')!;
+    // 第一条 0 号，必得赤兔
+    expect(grantTreasureItem(g, () => 0)?.key).toBe(red.key);
+    expect(g.horseId).toBe(red.id);
+    // 已有同档名马，不会再换：下一次只会给兵书，马保持不变
+    expect(fake.move).toBe(red.move);
+    expect(grantTreasureItem(g, () => 0)?.kind).toBe('book');
+    expect(g.horseId).toBe(red.id);
+    expect(g.bookId).toBeDefined();
+    // 两个槽位都拿满后不再产出
+    expect(grantTreasureItem(g, () => 0)).toBeUndefined();
+  });
+
+  it('宝物不可买卖，只在探索池里', () => {
+    for (const it of treasureItems()) {
+      expect(['horse', 'book']).toContain(it.kind);
+      expect(it.price).toBe(0);
     }
   });
 });

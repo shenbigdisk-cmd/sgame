@@ -11,8 +11,7 @@ export function nextRandom(g: RngHost): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-export const rngRange = (g: RngHost, a: number, b: number): number =>
-  a + (b - a) * nextRandom(g);
+export const rngRange = (g: RngHost, a: number, b: number): number => a + (b - a) * nextRandom(g);
 
 export const rngInt = (g: RngHost, a: number, b: number): number =>
   Math.floor(rngRange(g, a, b + 1));

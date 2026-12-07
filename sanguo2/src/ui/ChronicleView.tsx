@@ -67,6 +67,10 @@ export function ChronicleView() {
     const d = staticContent.cities[id];
     return d ? localName(d.name) : `城${id}`;
   };
+  const item = (id: number) => {
+    const d = staticContent.items[id];
+    return d ? localName(d.name) : `宝${id}`;
+  };
   const gen = (id: number) => {
     const d = staticContent.generals[id];
     return d ? localName(d.name) : `将${id}`;
@@ -84,7 +88,9 @@ export function ChronicleView() {
       case 'search':
         return ev.found === 'general'
           ? `${city(ev.cityId)}发现${gen(ev.targetId ?? 0)}`
-          : `${city(ev.cityId)}搜索：${ev.found === 'nothing' ? '无所得' : `${ev.found}+${ev.amount ?? ''}`}`;
+          : ev.found === 'item'
+            ? `${city(ev.cityId)}搜索得 ${item(ev.itemId ?? 0)}`
+            : `${city(ev.cityId)}搜索：${ev.found === 'nothing' ? '无所得' : `${ev.found}+${ev.amount ?? ''}`}`;
       case 'recruit':
         return ev.success ? `${gen(ev.targetId)}归顺` : `${gen(ev.targetId)}拒绝招揽`;
       case 'defect':

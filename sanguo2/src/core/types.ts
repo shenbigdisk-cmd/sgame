@@ -41,6 +41,10 @@ export interface General {
   location: GeneralLocation;
   weaponId?: number;
   armorId?: number;
+  /** 名马（探索所得宝物，战场移动 +move） */
+  horseId?: number;
+  /** 兵书（探索所得宝物，开局战术值 +tactics） */
+  bookId?: number;
   usedThisMonth: boolean;
   appearYear?: number;
   appearCityKey?: string;

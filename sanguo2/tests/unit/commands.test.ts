@@ -310,3 +310,24 @@ describe('赏赐宝物与没收装备', () => {
     expect(s.generals[t.id]!.loyalty).toBe(62);
   });
 });
+
+describe('探索宝物', () => {
+  it('多次探索中会出现名马或兵书（10% 分支）', () => {
+    const { s, city, gens } = setup(321);
+    const g = gens[0]!;
+    let found = 0;
+    for (let m = 0; m < 240 && found === 0; m++) {
+      g.usedThisMonth = false;
+      const r = dispatch(s, { type: 'search', cityId: city.id, generalId: g.id });
+      if (r.result.ok) {
+        const hit = r.events.find((e) => e.type === 'search' && e.found === 'item');
+        if (hit) {
+          found += 1;
+          expect(g.horseId !== undefined || g.bookId !== undefined).toBe(true);
+        }
+      }
+      startMonth(s, []);
+    }
+    expect(found).toBe(1);
+  });
+});

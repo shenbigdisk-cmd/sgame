@@ -53,6 +53,12 @@ export function GeneralDetail() {
     const armorTag = !atk && it.armorClass ? (it.armorClass === 'heavy' ? ' 重甲' : ' 轻甲') : '';
     return `${localName(it.name)} ${atk ? '攻' : '防'}+${bonus ?? 0}${armorTag}`;
   };
+  const treasureName = (itemId: number | undefined, stat: 'move' | 'tactics'): string => {
+    if (itemId === undefined) return '—';
+    const it = staticContent.items[itemId];
+    if (!it) return '—';
+    return `${localName(it.name)} ${stat === 'move' ? '移动' : '战术'}+${it[stat] ?? 0}`;
+  };
   const faction = g.factionId !== undefined ? s.factions[g.factionId] : undefined;
   const scenarioFaction = faction
     ? staticContent.scenarios[s.scenarioId]?.factions[faction.id]
@@ -82,6 +88,8 @@ export function GeneralDetail() {
     [isZh ? '状态' : 'Status', status],
     [isZh ? '武器' : 'Weapon', gearName(g.weaponId, true)],
     [isZh ? '防具' : 'Armor', gearName(g.armorId, false)],
+    [isZh ? '名马' : 'Horse', treasureName(g.horseId, 'move')],
+    [isZh ? '兵书' : 'Book', treasureName(g.bookId, 'tactics')],
     [isZh ? '擅长地形' : 'Terrain', (TERRAIN[g.terrain] ?? ['?', '?'])[isZh ? 0 : 1] ?? g.terrain],
     [isZh ? '首次登场' : 'Appears', `${g.appearYear}`],
   ];

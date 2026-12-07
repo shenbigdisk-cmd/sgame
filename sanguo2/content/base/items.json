@@ -422,5 +422,96 @@
     "weight": 7,
     "price": 999,
     "armorClass": "heavy"
+  },
+  {
+    "id": 32,
+    "key": "chitu",
+    "name": {
+      "zh": "赤兔",
+      "en": "Red Hare"
+    },
+    "kind": "horse",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "move": 1
+  },
+  {
+    "id": 33,
+    "key": "dilu",
+    "name": {
+      "zh": "的卢",
+      "en": "Dilu"
+    },
+    "kind": "horse",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "move": 1
+  },
+  {
+    "id": 34,
+    "key": "jueying",
+    "name": {
+      "zh": "绝影",
+      "en": "Jueying"
+    },
+    "kind": "horse",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "move": 1
+  },
+  {
+    "id": 35,
+    "key": "zhuahuang",
+    "name": {
+      "zh": "爪黄飞电",
+      "en": "Clawed Yellow"
+    },
+    "kind": "horse",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "move": 1
+  },
+  {
+    "id": 36,
+    "key": "sunzi",
+    "name": {
+      "zh": "孙子兵法",
+      "en": "Art of War"
+    },
+    "kind": "book",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "tactics": 3
+  },
+  {
+    "id": 37,
+    "key": "mengde",
+    "name": {
+      "zh": "孟德新书",
+      "en": "Mengde Manual"
+    },
+    "kind": "book",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "tactics": 2
+  },
+  {
+    "id": 38,
+    "key": "taiping",
+    "name": {
+      "zh": "太平要术",
+      "en": "Way of Peace"
+    },
+    "kind": "book",
+    "class": "none",
+    "weight": 1,
+    "price": 0,
+    "tactics": 2
   }
 ]

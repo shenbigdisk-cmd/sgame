@@ -16,9 +16,11 @@ export type GameEvent =
       type: 'search';
       cityId: CityId;
       generalId: GeneralId;
-      found: 'general' | 'gold' | 'rice' | 'treasure' | 'nothing';
+      found: 'general' | 'gold' | 'rice' | 'treasure' | 'item' | 'nothing';
       targetId?: GeneralId;
       amount?: number;
+      /** found === 'item' 时为所得名马/兵书的 item id */
+      itemId?: number;
     }
   | { type: 'recruit'; cityId: CityId; generalId: GeneralId; targetId: GeneralId; success: boolean }
   | { type: 'defect'; generalId: GeneralId; fromFactionId?: FactionId; toFactionId: FactionId }

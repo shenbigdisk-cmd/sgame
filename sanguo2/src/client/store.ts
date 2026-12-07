@@ -223,6 +223,8 @@ function summarize(ev: GameEvent, s: GameState): string {
       if (ev.found === 'gold') return `发现金 ${ev.amount}`;
       if (ev.found === 'rice') return `发现米 ${ev.amount}`;
       if (ev.found === 'treasure') return '发现宝物';
+      if (ev.found === 'item')
+        return `获得 ${staticContent.items[ev.itemId ?? 0]?.name.zh ?? '宝物'}！`;
       return '搜索无所获';
     }
     case 'recruit':

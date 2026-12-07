@@ -15,6 +15,30 @@ function itemById(id: number): ItemDef | undefined {
   return ITEMS.find((i) => i.id === id);
 }
 
+/** 特殊宝物：名马（战场移动）与兵书（战术值），不可买卖、只能探索或缴获 [推定] */
+export function treasureItems(): ItemDef[] {
+  return ITEMS.filter((i) => i.kind === 'horse' || i.kind === 'book');
+}
+
+/**
+ * 把一件名马/兵书装到武将身上；该槽位已有更好的就换下（旧物直接消失，和原版一样不可交易），
+ * 无可替换则返回 undefined。
+ */
+export function grantTreasureItem(g: General, roll: (n: number) => number): ItemDef | undefined {
+  const pool = treasureItems().filter((it) => {
+    const cur = g[it.kind === 'horse' ? 'horseId' : 'bookId'];
+    const better =
+      cur === undefined ? 0 : (itemById(cur)?.[it.kind === 'horse' ? 'move' : 'tactics'] ?? 0);
+    const mine = it.kind === 'horse' ? (it.move ?? 0) : (it.tactics ?? 0);
+    return mine > better;
+  });
+  if (pool.length === 0) return undefined;
+  const got = pool[Math.floor(roll(pool.length))]!;
+  if (got.kind === 'horse') g.horseId = got.id;
+  else g.bookId = got.id;
+  return got;
+}
+
 /** 武库等级 → 可购装备的攻/防上限 [V]：三级武库卖到顶，一级只卖普通货 */
 function weaponTierMax(tier: number): number {
   return tier >= 2 ? 20 : tier === 1 ? 13 : 7;
@@ -380,6 +404,7 @@ const searchHandler: Handler<Extract<Command, { type: 'search' }>> = {
       return;
     }
     const roll = nextRandom(s);
+    const rollItem = (n: number) => nextRandom(s) * n;
     if (roll < 0.45) {
       const amount = randInt(s, 100, 400);
       city.gold = clamp(city.gold + amount, 0, RULES.maxGold);
@@ -388,13 +413,31 @@ const searchHandler: Handler<Extract<Command, { type: 'search' }>> = {
       const amount = randInt(s, 200, 700);
       city.rice = clamp(city.rice + amount, 0, RULES.maxRice);
       ev.push({ type: 'search', cityId: city.id, generalId: g.id, found: 'rice', amount });
-    } else if (city.treasure < RULES.maxTreasure) {
-      city.treasure += 1;
-      ev.push({ type: 'search', cityId: city.id, generalId: g.id, found: 'treasure', amount: 1 });
+    } else if (roll < 0.9) {
+      if (city.treasure < RULES.maxTreasure) {
+        city.treasure += 1;
+        ev.push({ type: 'search', cityId: city.id, generalId: g.id, found: 'treasure', amount: 1 });
+      } else {
+        const amount = randInt(s, 100, 300);
+        city.gold = clamp(city.gold + amount, 0, RULES.maxGold);
+        ev.push({ type: 'search', cityId: city.id, generalId: g.id, found: 'gold', amount });
+      }
     } else {
-      const amount = randInt(s, 100, 300);
-      city.gold = clamp(city.gold + amount, 0, RULES.maxGold);
-      ev.push({ type: 'search', cityId: city.id, generalId: g.id, found: 'gold', amount });
+      // 探索偶得名马 / 兵书：直接装备在探索者身上 [推定]
+      const got = grantTreasureItem(g, rollItem);
+      if (got) {
+        ev.push({
+          type: 'search',
+          cityId: city.id,
+          generalId: g.id,
+          found: 'item',
+          itemId: got.id,
+        });
+      } else {
+        const amount = randInt(s, 100, 300);
+        city.gold = clamp(city.gold + amount, 0, RULES.maxGold);
+        ev.push({ type: 'search', cityId: city.id, generalId: g.id, found: 'gold', amount });
+      }
     }
   },
 };
@@ -547,7 +590,12 @@ const seizeGearHandler: Handler<Extract<Command, { type: 'seizeGear' }>> = {
     const t = targetInCity(s, r.ctx.city, c.targetId);
     if (!t) return { ok: false, reason: 'Invalid target' };
     if (t.id === c.generalId) return { ok: false, reason: 'Cannot seize your own gear' };
-    if (t.weaponId === undefined && t.armorId === undefined) {
+    if (
+      t.weaponId === undefined &&
+      t.armorId === undefined &&
+      t.horseId === undefined &&
+      t.bookId === undefined
+    ) {
       return { ok: false, reason: 'Target has no gear' };
     }
     return { ok: true };
@@ -555,7 +603,7 @@ const seizeGearHandler: Handler<Extract<Command, { type: 'seizeGear' }>> = {
   forecast(s, c) {
     const t = s.generals[c.targetId];
     if (!t) return invalid();
-    const names = [t.weaponId, t.armorId]
+    const names = [t.weaponId, t.armorId, t.horseId, t.bookId]
       .filter((id): id is number => id !== undefined)
       .map((id) => itemById(id)?.name.zh ?? '装备');
     return {
@@ -572,7 +620,7 @@ const seizeGearHandler: Handler<Extract<Command, { type: 'seizeGear' }>> = {
     const t = targetInCity(s, r.ctx.city, c.targetId);
     if (!t) return;
     const got: string[] = [];
-    for (const key of ['weaponId', 'armorId'] as const) {
+    for (const key of ['weaponId', 'armorId', 'horseId', 'bookId'] as const) {
       const id = t[key];
       if (id === undefined) continue;
       got.push(itemById(id)?.name.zh ?? '装备');

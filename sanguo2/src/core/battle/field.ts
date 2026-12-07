@@ -150,7 +150,7 @@ export function createBattle(
       r: 0,
       formation: 'snake',
       mix: troopMix(generalLevel(g)),
-      tacticPoints: Math.floor((g.int + generalLevel(g) * 4) / 8) + traitEffect(g).tactic,
+      tacticPoints: tacticPointsOf(g),
       moved: false,
       acted: false,
       stunned: 0,
@@ -179,7 +179,7 @@ export function createBattle(
         r: 0,
         formation: 'crane',
         mix: troopMix(generalLevel(g)),
-        tacticPoints: Math.floor((g.int + generalLevel(g) * 4) / 8) + traitEffect(g).tactic,
+        tacticPoints: tacticPointsOf(g),
         moved: false,
         acted: false,
         stunned: 0,
@@ -256,6 +256,24 @@ function terrainCost(b: FieldBattle, q: number, r: number): number {
   return 1;
 }
 
+/** 名马加成：战场移动力 +move [推定] */
+export function horseBonus(g: General | undefined): number {
+  if (!g || g.horseId === undefined) return 0;
+  return ITEMS[g.horseId]?.move ?? 0;
+}
+
+/** 兵书加成：开局战术值 +tactics [推定] */
+export function bookBonus(g: General | undefined): number {
+  if (!g || g.bookId === undefined) return 0;
+  return ITEMS[g.bookId]?.tactics ?? 0;
+}
+
+/** 开局战术值 = 智力与等级 + 特性 + 兵书 */
+export function tacticPointsOf(g: General | undefined): number {
+  if (!g) return 0;
+  return Math.floor((g.int + generalLevel(g) * 4) / 8) + traitEffect(g).tactic + bookBonus(g);
+}
+
 function movementAllowance(b: FieldBattle, u: BattleUnit, s: GameState): number {
   const g = s.generals[u.generalId];
   const level = g ? generalLevel(g) : 1;
@@ -268,7 +286,7 @@ function movementAllowance(b: FieldBattle, u: BattleUnit, s: GameState): number 
     (affinity === 'mountain' && (t === 'hill' || t === 'forest'))
       ? 1
       : 0;
-  return base + bonus + traitEffect(g).move;
+  return base + bonus + traitEffect(g).move + horseBonus(g);
 }
 
 /** 单步可达（不含「本日已移动」判定），供多步寻路复用 */

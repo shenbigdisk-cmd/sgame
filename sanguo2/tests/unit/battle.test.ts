@@ -3,7 +3,11 @@ import { createInitialState, START_SCENARIO } from '@content/load';
 import { startMonth } from '@core/turn/pipeline';
 import {
   attackUnit,
+  bookBonus,
+  canMoveTo,
   createBattle,
+  horseBonus,
+  tacticPointsOf,
   endDay,
   moveUnit,
   setFormation,
@@ -14,8 +18,12 @@ import {
   groupStratagems,
   usableStratagems,
 } from '@core/battle/field';
+import type { FieldBattle } from '@core/types';
 import { autoResolveFieldBattle } from '@core/battle/auto';
 import { cityGenerals, generalLevel, generalWar } from '@core/selectors';
+import { loadStaticContent } from '@content/load';
+
+const ITEMS = loadStaticContent().items;
 
 describe('战场', () => {
   it('进攻空城可获胜并占领', () => {
@@ -260,3 +268,62 @@ describe('计策分组', () => {
     expect(only[0]!.group).toBe('force');
   });
 });
+
+describe('名马与兵书', () => {
+  it('名马提升战场移动力，兵书提升开局战术值', () => {
+    const s = createInitialState(START_SCENARIO, 91);
+    startMonth(s, []);
+    const from = s.cities.find((c) => c.key === 'bingzhou')!;
+    const target = s.cities.find((c) => c.key === 'xianyang')!;
+    const gens = cityGenerals(s, from.id).slice(0, 2);
+    const makeBattle = () =>
+      createBattle(
+        s,
+        target.id,
+        from.id,
+        from.ownerId!,
+        gens.map((g) => g.id),
+        1000,
+        0,
+      );
+    const base = makeBattle();
+    const baseUnit = base.units.find((u) => u.generalId === gens[0]!.id)!;
+    const baseTactic = baseUnit.tacticPoints;
+
+    const g = s.generals[gens[0]!.id]!;
+    g.horseId = ITEMS.find((i) => i.key === 'chitu')!.id;
+    g.bookId = ITEMS.find((i) => i.key === 'sunzi')!.id;
+    expect(horseBonus(g)).toBe(1);
+    expect(bookBonus(g)).toBe(3);
+
+    const boosted = makeBattle();
+    const unit = boosted.units.find((u) => u.generalId === gens[0]!.id)!;
+    expect(unit.tacticPoints).toBe(baseTactic + 3);
+    expect(tacticPointsOf(g)).toBe(unit.tacticPoints);
+
+    // 移动力：把部队放进空地，检查可达范围变大
+    const spot = { q: unit.q, r: unit.r };
+    const plainReach = countReach(boosted, unit, s);
+    delete g.horseId;
+    const plainUnit = makeBattle().units.find((u) => u.generalId === gens[0]!.id)!;
+    plainUnit.q = spot.q;
+    plainUnit.r = spot.r;
+    expect(plainReach).toBeGreaterThan(countReach(boosted, plainUnit, s));
+  });
+});
+
+/** 计算某部队当前可达格数，用于比较移动力 */
+function countReach(
+  b: FieldBattle,
+  u: ReturnType<typeof createBattle>['units'][number],
+  s: ReturnType<typeof createInitialState>,
+): number {
+  let n = 0;
+  for (let q = 0; q < 13; q++)
+    for (let r = 0; r < 9; r++) {
+      const t = { q, r };
+      if (t.q === u.q && t.r === u.r) continue;
+      if (canMoveTo(b, u, t, s)) n += 1;
+    }
+  return n;
+}

@@ -6,11 +6,11 @@ import { commandBooksFor, levelForExp, effectiveWar, troopCapacity } from '@core
 import { cityGenerals, governorOf } from '@core/selectors';
 
 describe('content 完整性', () => {
-  it('载入 30 城、75 将、32 件装备', () => {
+  it('载入 30 城、76 将、39 件装备/宝物', () => {
     const c = loadStaticContent();
     expect(c.cities).toHaveLength(30);
     expect(c.generals).toHaveLength(76);
-    expect(c.items).toHaveLength(32);
+    expect(c.items).toHaveLength(39); // 32 装备 + 4 名马 + 3 兵书
     expect(c.roads.length).toBeGreaterThanOrEqual(40);
   });
 

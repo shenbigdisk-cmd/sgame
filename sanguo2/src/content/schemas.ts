@@ -62,12 +62,16 @@ export const ItemDefSchema = z.object({
   id: z.number().int().min(0),
   key: z.string().min(1),
   name: LocalizedNameSchema,
-  kind: z.enum(['weapon', 'armor']),
+  kind: z.enum(['weapon', 'armor', 'horse', 'book']),
   class: WeaponClassSchema,
   /** 防具轻重：轻甲闪避刀，重甲御矛（剑巧破重甲）[推定] */
   armorClass: ArmorClassSchema.optional(),
   atk: z.number().int().min(0).optional(),
   def: z.number().int().min(0).optional(),
+  /** 名马：战场移动力加成 [推定] */
+  move: z.number().int().min(0).optional(),
+  /** 兵书：开局战术值加成 [推定] */
+  tactics: z.number().int().min(0).optional(),
   weight: z.number().int().min(0),
   price: z.number().int().min(0),
 });
