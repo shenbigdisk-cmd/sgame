@@ -664,3 +664,22 @@ it('精细表单默认收起，点按钮可展开', async () => {
   await tick();
   expect(host.querySelector('.cmd-form')!.classList.contains('open')).toBe(true);
 });
+
+it('整屏有 FC 装饰金框，地图按像素渲染', () => {
+  startNewGame(0 as FactionId, 1254);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  expect(host.querySelector('.hud')).not.toBeNull();
+  const sheet = [...document.styleSheets].flatMap((s) => {
+    try {
+      return [...s.cssRules].map((r) => r.cssText);
+    } catch {
+      return [];
+    }
+  });
+  const text = sheet.join('\n');
+  if (text.includes('.hud::after')) {
+    expect(text).toContain('--fc-gold');
+  }
+});

@@ -662,3 +662,19 @@ body,
 .cmd-form-toggle {
   margin: 2px 0 0;
 }
+
+/* 整屏 FC 金框：包住地图与侧栏，像原版画面四边的装饰框 */
+#pixi-host {
+  image-rendering: pixelated;
+}
+.hud::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 3px var(--fc-gold),
+    inset 0 0 0 5px #000,
+    inset 0 0 0 6px var(--fc-gold-dim);
+}

@@ -18,12 +18,12 @@ export function createChinaMapTexture(): Texture {
   const H = 240;
   const [canvas, ctx] = createPixelCanvas(W, H);
 
-  // 1. Base ocean
-  ctx.fillStyle = '#0010b8';
+  // 1. Base ocean（FC 深蓝，带一格暗纹）
+  ctx.fillStyle = '#0a1a86';
   ctx.fillRect(0, 0, W, H);
 
   // Ocean pixel wave pattern
-  ctx.fillStyle = '#000060';
+  ctx.fillStyle = '#000a48';
   for (let y = 0; y < H; y += 6) {
     for (let x = y % 12 === 0 ? 0 : 4; x < W; x += 10) {
       ctx.fillRect(x, y, 4, 1);
@@ -58,15 +58,15 @@ export function createChinaMapTexture(): Texture {
   ctx.closePath();
   ctx.fill();
 
-  // Main land fill (rich FC olive-green)
-  ctx.fillStyle = '#60e520';
+  // Main land fill —— FC 版《霸王的大陆》地图是偏暗的草绿，只用 3 色分层
+  ctx.fillStyle = '#3a8f2a';
   ctx.beginPath();
   coast.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
   ctx.closePath();
   ctx.fill();
 
   // Subtle pixel grassland dithering
-  ctx.fillStyle = '#27a510';
+  ctx.fillStyle = '#2c6f1d';
   for (let y = 8; y < H - 8; y += 5) {
     for (let x = 8; x < 310; x += 7) {
       if ((x * 7 + y * 13) % 5 === 0) {
@@ -76,7 +76,7 @@ export function createChinaMapTexture(): Texture {
   }
 
   // Arid northwest steppe tint (Xiliang / Liangzhou)
-  ctx.fillStyle = '#e87810';
+  ctx.fillStyle = '#c46a12';
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(65, 0);
@@ -152,12 +152,12 @@ export function createChinaMapTexture(): Texture {
       ctx.fillRect(mx - dy, my + dy, dy * 2 + 1, 1);
     }
     // Highlight left slope
-    ctx.fillStyle = '#197700';
+    ctx.fillStyle = '#123f08';
     for (let dy = 1; dy < h; dy++) {
       ctx.fillRect(mx - dy + 1, my + dy, Math.max(1, dy - 1), 1);
     }
     // Snow / rocky peak
-    ctx.fillStyle = big ? '#50d51c' : '#269f0b';
+    ctx.fillStyle = big ? '#4f9a2c' : '#2f6a18';
     ctx.fillRect(mx, my, 1, 2);
     if (big) ctx.fillRect(mx - 1, my + 2, 3, 1);
   };

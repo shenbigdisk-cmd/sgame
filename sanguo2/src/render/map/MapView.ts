@@ -158,16 +158,17 @@ export class MapView {
         this.getCastleTexture(0x888888, castleVariant(def.terrain, def.base.pop)),
       );
       castleSprite.anchor.set(0.5);
-      castleSprite.scale.set(2);
+      castleSprite.scale.set(2.5);
 
       const plateBg = new Graphics();
       const label = new Text({
         text: localName(def.name),
         style: {
           fontFamily: '"Courier New", "Noto Sans SC", monospace',
-          fontSize: 13,
+          fontSize: 14,
           fontWeight: 'bold',
-          fill: 0xffffff,
+          fill: 0xf6efdc,
+          stroke: { color: 0x000000, width: 3 },
         },
       });
       label.anchor.set(0.5, 0);
@@ -177,7 +178,7 @@ export class MapView {
         text: '',
         style: {
           fontFamily: 'monospace',
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: 'bold',
           fill: 0xffe48f,
           stroke: { color: 0x0b1021, width: 3 },
@@ -223,9 +224,9 @@ export class MapView {
       const pw = Math.max(44, node.label.width + 10);
       node.plateBg.clear();
       node.plateBg
-        .rect(-pw / 2, 24, pw, 18)
-        .fill({ color: 0x0b1021 })
-        .stroke({ width: 1.5, color: faction ? color : 0xc8bfa8 });
+        .rect(-pw / 2, 24, pw, 19)
+        .fill({ color: 0x000000 })
+        .stroke({ width: 2, color: faction ? color : 0xc8bfa8 });
 
       const troops = cityGenerals(state, city.id).reduce((a, g) => a + g.troops, 0);
       const isFresh = recentCapture !== undefined && recentCapture === city.id;
@@ -302,10 +303,10 @@ export class MapView {
       text: labelText,
       style: {
         fontFamily: '"Courier New", "Noto Sans SC", monospace',
-        fontSize: 16,
+        fontSize: 17,
         fontWeight: 'bold',
         fill: color,
-        stroke: { color: 0x0b1021, width: 4 },
+        stroke: { color: 0x000000, width: 5 },
       },
     });
     txt.anchor.set(0.5, 1);
