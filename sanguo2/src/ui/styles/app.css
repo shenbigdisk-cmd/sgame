@@ -1018,3 +1018,15 @@ input[type='range'] {
   color: #ffd166;
   list-style: none;
 }
+
+/* 战场部队小人（16×16 点阵，按兵种与阵营色生成） */
+.cell .u-sprite {
+  width: 22px;
+  height: 22px;
+  image-rendering: pixelated;
+  margin-top: -2px;
+  filter: drop-shadow(1px 1px 0 #0008);
+}
+.cell .u-name {
+  line-height: 1;
+}

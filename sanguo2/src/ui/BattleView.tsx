@@ -32,6 +32,7 @@ import {
   staticContent,
 } from '@client/store';
 import { zh } from './format';
+import { dominantBranch, getUnitSpriteUrl } from '@render/units';
 
 let keysBound = false;
 
@@ -156,6 +157,16 @@ export function BattleView() {
                   )}
                   {unit && (
                     <>
+                      <img
+                        class="u-sprite"
+                        src={getUnitSpriteUrl(
+                          dominantBranch(unit.mix),
+                          unit.factionId !== undefined
+                            ? (s.factions[unit.factionId]?.color ?? 0x888888)
+                            : 0x888888,
+                        )}
+                        alt=""
+                      />
                       <span class="u-name">{gen ? shortName(gen.key) : '军'}</span>
                       <span class="u-troop">{unit.troops}</span>
                       {unit.commander && <span class="u-star">★</span>}
@@ -167,6 +178,12 @@ export function BattleView() {
           )}
         </div>
       </div>
+
+      <ul class="battle-log" data-testid="battle-log">
+        {battleLog.value.slice(0, 5).map((l) => (
+          <li>{l}</li>
+        ))}
+      </ul>
 
       <div class="battle-controls">
         {sel && selGen ? (
@@ -299,11 +316,6 @@ export function BattleView() {
         ) : (
           <div class="muted">{isZh ? '我军已无可用部队' : 'No units left'}</div>
         )}
-        <ul class="battle-log">
-          {battleLog.value.slice(0, 5).map((l) => (
-            <li>{l}</li>
-          ))}
-        </ul>
       </div>
     </div>
   );
