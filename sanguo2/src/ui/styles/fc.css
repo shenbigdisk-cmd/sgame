@@ -880,3 +880,16 @@ body,
   color: var(--fc-cream);
   font-size: 12px;
 }
+
+/* 键盘光标：与鼠标 hover 区分开的实心金色反白条 */
+.cmd-item.cursor:not(.on) {
+  background: #1b1405;
+  border-color: var(--fc-gold);
+  color: var(--fc-cream);
+}
+.cmd-item.cursor::before {
+  content: '▶';
+  color: var(--fc-gold);
+  margin-right: 2px;
+  animation: fc-blink 0.9s steps(2, start) infinite;
+}

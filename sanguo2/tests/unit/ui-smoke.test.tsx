@@ -793,3 +793,29 @@ it('月初军师主动进言，可听可拒且当月不再骚扰', async () => {
   showAdvisor.value = false;
   void turn;
 });
+
+it('键盘可在武将/指令菜单里移动并确认（↑↓ / Enter / Esc）', async () => {
+  startNewGame(0 as FactionId, 1260);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  selectedCityId.value = pf.capitalId;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  // 先回到武将阶段（信号是模块级的，前面用例可能停在指令页）
+  (host.querySelectorAll('.cmd-stage-tab')[0] as HTMLButtonElement).click();
+  await tick();
+  const menu = () => host.querySelector('[data-testid="officer-menu"] .cmd-item.cursor');
+  expect(menu()).not.toBeNull();
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+  await tick();
+  const cur1 = host.querySelectorAll('[data-testid="officer-menu"] .cmd-item')[1]!;
+  expect(cur1.classList.contains('cursor')).toBe(true);
+  // Enter 进入指令页
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  await tick();
+  expect(host.querySelector('[data-testid="order-menu"]')).not.toBeNull();
+  // Esc 退回武将页
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  await tick();
+  expect(host.querySelector('[data-testid="officer-menu"]')).not.toBeNull();
+});

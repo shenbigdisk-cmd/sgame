@@ -264,6 +264,15 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - 接线：点武将 → `cursor`，选指令 → `confirm`，逐行报结果每吐一行 → `type`，人物特写 → `spotlight`。
 - 新增 1 条测试：五种新音效在开 / 关音效下都不抛错。
 
+### 键盘全流程（FC 化第十六批）
+
+- 新增 `src/ui/menuKeys.ts`（纯函数）：`nextIndex` 环形光标、`stepStage`（Esc 退回武将页）、
+  `enterBehaviour`（武将页 Enter 进指令页、指令页 Enter 下单）。
+- `App.tsx` 新增 `useMenuKeys()`：无战场 / 无单挑 / 不在输入框时生效——
+  **↑↓** 移动光标（`.cursor` 实心金色反白条 + 闪烁 `▶`）、**Enter** 确认、**Esc** 退一级，
+  并配 `cursor / confirm / cancel` 音效；已行动武将自动跳过。
+- 新增 `tests/unit/menukeys.test.ts` 2 条 + 1 条 UI 测试（↓ 移光标 → Enter 进指令页 → Esc 退回）。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |

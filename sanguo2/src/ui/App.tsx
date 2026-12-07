@@ -60,6 +60,7 @@ import { zoomMap } from '@client/store';
 import { reasonText, zh } from './format';
 import { narratorLines, buildNarration } from './narrate';
 import { Spotlight, bindSpotlight } from './Spotlight';
+import { enterBehaviour, nextIndex, stepStage } from './menuKeys';
 import { BattleView } from './BattleView';
 import { DuelView } from './DuelView';
 import { ChronicleView } from './ChronicleView';
@@ -75,6 +76,8 @@ const cmdForm = signal(false);
 /** 原版式「逐行报结果」：最近一次指令的结果行 + 已显示的条数（打字机节奏） */
 const narration = signal<string[]>([]);
 const narrationShown = signal(0);
+/** FC 键盘光标：两级菜单里当前高亮的下标 */
+const menuCursor = signal(0);
 const selectedTargetCity = signal<CityId | null>(null);
 const paramKind = signal<'land' | 'industry' | 'pop'>('land');
 const paramItem = signal(2);
@@ -112,6 +115,7 @@ const captiveAction = signal<'recruit' | 'release' | 'execute'>('recruit');
 
 export function App() {
   useNarration();
+  useMenuKeys();
   bindSpotlight(() => lastEvents.value);
   const s = game.value;
   const city = selectedCity.value;
@@ -481,9 +485,9 @@ export function App() {
 
                       {cmdStage.value === 'officer' ? (
                         <div class="cmd-menu" data-testid="officer-menu">
-                          {myGens.map((g) => (
+                          {myGens.map((g, i) => (
                             <button
-                              class={`cmd-item ${g.usedThisMonth ? 'done' : ''} ${activeGen?.id === g.id ? 'on' : ''}`}
+                              class={`cmd-item ${g.usedThisMonth ? 'done' : ''} ${activeGen?.id === g.id ? 'on' : ''} ${menuCursor.value === i ? 'cursor' : ''}`}
                               title={`${nameGen(g.id)} 智${g.int} 德${g.virtue} 兵${g.troops}`}
                               onClick={() => {
                                 playUiSfx('cursor');
@@ -506,7 +510,7 @@ export function App() {
                         <div class="cmd-menu" data-testid="order-menu">
                           {ordersFor(group.value).map(([key, label], i) => (
                             <button
-                              class={`cmd-item ${action.value === key ? 'on' : ''}`}
+                              class={`cmd-item ${action.value === key ? 'on' : ''} ${menuCursor.value === i ? 'cursor' : ''}`}
                               data-order={key}
                               onClick={() => {
                                 playUiSfx('confirm');
@@ -1338,6 +1342,53 @@ function nameFaction(id: number): string {
   const def = f ? staticContent.scenarios[s.scenarioId]?.factions[f.id] : undefined;
   return def ? localName(def.name) : (f?.key ?? '');
 }
+
+/** FC 式键盘导航：↑↓ 移光标、Enter 确认、Esc 退回上一级（只在无战场 / 无弹窗时生效） */
+function useMenuKeys(): void {
+  if (menuKeysBound || typeof window === 'undefined') return;
+  menuKeysBound = true;
+  const onKey = (e: KeyboardEvent): void => {
+    if (activeBattle.value || activeDuel.value) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+    if (t?.classList?.contains('cmd-form')) return;
+    const isOfficer = cmdStage.value === 'officer';
+    const items: HTMLElement[] = isOfficer
+      ? [...document.querySelectorAll('[data-testid="officer-menu"] .cmd-item')].filter(
+          (el) => !el.classList.contains('done'),
+        ) as HTMLElement[]
+      : [...document.querySelectorAll('[data-testid="order-menu"] .cmd-item')] as HTMLElement[];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (items.length === 0) return;
+      e.preventDefault();
+      menuCursor.value = nextIndex(menuCursor.value, items.length, e.key === 'ArrowDown' ? 1 : -1);
+      playUiSfx('cursor');
+      return;
+    }
+    if (e.key === 'Enter') {
+      if (items.length === 0) return;
+      const el = items[Math.min(menuCursor.value, items.length - 1)]!;
+      e.preventDefault();
+      if (enterBehaviour(cmdStage.value) === 'to-orders') {
+        playUiSfx('cursor');
+        el.click();
+      } else {
+        playUiSfx('confirm');
+        el.click();
+      }
+      menuCursor.value = 0;
+      return;
+    }
+    if (e.key === 'Escape') {
+      playUiSfx('cancel');
+      cmdStage.value = stepStage(cmdStage.value);
+      menuCursor.value = 0;
+    }
+  };
+  window.addEventListener('keydown', onKey);
+}
+
+let menuKeysBound = false;
 
 /** 订阅最近一批事件，按 90ms 的节奏逐行吐字（原版「报告结果」感） */
 function useNarration(): void {
