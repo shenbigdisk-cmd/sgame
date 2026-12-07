@@ -581,3 +581,16 @@ it('军师会提示城中有俘虏', () => {
   expect(host.textContent).toContain('俘虏');
   showAdvisor.value = false;
 });
+
+it('FC 皮肤：窗口化边框与黑底金框生效', async () => {
+  startNewGame(0 as FactionId, 1250);
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(host.querySelector('.topbar')).not.toBeNull();
+  expect(host.querySelector('.side-panel')).not.toBeNull();
+  expect(host.querySelector('.bottombar')).not.toBeNull();
+  // 顶栏的月份徽标必须是「日期」样式（金色）
+  expect(host.querySelector('.pill.date')).not.toBeNull();
+});

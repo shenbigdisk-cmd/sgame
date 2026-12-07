@@ -17,6 +17,7 @@ import { Camera } from '@render/camera';
 import { MapView } from '@render/map/MapView';
 import { App, tryLoadAutosave } from '@ui/App';
 import '@ui/styles/app.css';
+import '@ui/styles/fc.css';
 
 async function bootstrap(): Promise<void> {
   const root = document.getElementById('app');

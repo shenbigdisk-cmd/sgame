@@ -136,6 +136,16 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - 音效与背景音乐都由 WebAudio 程序化合成（`src/client/sfx.ts`、`src/client/music.ts`，五声音阶循环），
   顶栏可分别开关「音效 / 乐」；不含任何音频素材。美术同样为程序绘制，不复刻原版素材。
 
+## 五之二、FC 界面皮肤
+
+- 新增 `src/ui/styles/fc.css`（在 `app.css` 之后加载）：把整套 UI 拉回红白机观感——纯黑底、
+  **金线双框窗口**（`inset box-shadow` 三层模拟 FC 的「框 + 内黑 + 细金线」）、直角无圆角、
+  点阵字栈（Zpix / Fusion Pixel / Courier New 回退）、金色标题与 `text-shadow` 硬投影。
+- 顶栏改为状态条（日期 / 命令书金框、据点数值黑框），按钮改为 FC 菜单项（悬停金边、选中金底），
+  数值条改成分格砖条（`repeating-linear-gradient`），城池面板 / 武将表 / 战报 / 朝廷表统一黑底金线。
+- 战场棋盘加金色外框与 1px 缝线，地形色取 FC 调色板（草绿 / 深林 / 土黄 / 深蓝 / 砖褐）。
+- 只改样式，不动任何类名与结构，故所有既有测试不需要改；新增 1 条冒烟测试校验 `.topbar/.side-panel/.bottombar/.pill.date` 存在。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |

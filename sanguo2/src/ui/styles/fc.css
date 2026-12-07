@@ -1,0 +1,437 @@
+/*
+ * FC（红白机）界面皮肤：黑底 + 金线双框窗口 + 点阵字。
+ * 只改变现，不动任何布局类名；app.css 的结构类全部保留。
+ */
+
+:root {
+  --fc-ink: #000000;
+  --fc-void: #05070a;
+  --fc-navy: #101a2c;
+  --fc-navy-2: #16233a;
+  --fc-line: #3a4a63;
+  --fc-gold: #e8c15c;
+  --fc-gold-dim: #8a6f2a;
+  --fc-cream: #f6efdc;
+  --fc-green: #3f8f4e;
+  --fc-red: #b8323a;
+  --fc-cyan: #7fd1ff;
+}
+
+html,
+body,
+#app {
+  background: var(--fc-void);
+  color: var(--fc-cream);
+  font-family: 'Zpix', 'Fusion Pixel', 'Courier New', 'Noto Sans SC', 'Microsoft YaHei', monospace;
+  letter-spacing: 0.4px;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+}
+
+.btn,
+.pill,
+.lord-chip,
+.chip,
+.stat,
+.cell,
+.portrait,
+.modal,
+.duel,
+.strat-group,
+.lord-card,
+.tab {
+  border-radius: 0 !important;
+}
+
+/* 窗口：黑底 + 双线金框 */
+.topbar,
+.side-panel,
+.modal,
+.duel,
+.unit-card,
+.bottombar {
+  background: var(--fc-ink);
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink),
+    inset 0 0 0 5px var(--fc-gold-dim);
+}
+.topbar {
+  border-bottom: 0;
+  padding: 7px 12px;
+}
+.side-panel {
+  border-right: 0;
+  padding: 10px 12px 16px;
+  background: linear-gradient(180deg, #000 0%, #05070a 100%);
+}
+.modal,
+.duel {
+  padding: 16px 18px;
+}
+.bottombar {
+  border-top: 0;
+  color: var(--fc-gold);
+  background: var(--fc-ink);
+  font-size: 12px;
+  padding: 6px 14px;
+}
+
+/* 顶栏 */
+.pill,
+.lord-chip {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-gold-dim);
+  color: var(--fc-cream);
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.pill b,
+.pill.date,
+.pill.books {
+  color: var(--fc-gold);
+}
+.pill.date {
+  border-color: var(--fc-gold);
+}
+.pill.books {
+  border-color: var(--fc-gold);
+  background: #1b1405;
+}
+
+/* 按钮 */
+.btn {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-line);
+  color: var(--fc-cream);
+  padding: 5px 10px;
+  font-weight: bold;
+  text-shadow: 1px 1px 0 #000;
+}
+.btn:hover:not(:disabled) {
+  background: var(--fc-navy);
+  border-color: var(--fc-gold);
+  color: #fff;
+}
+.btn.primary {
+  background: #14301c;
+  border-color: var(--fc-green);
+  color: #eaffee;
+}
+.btn.primary:hover:not(:disabled) {
+  background: #1d4a2a;
+  border-color: #7de08f;
+}
+.btn.danger {
+  border-color: var(--fc-red);
+  color: #ffd7d7;
+}
+.btn:disabled {
+  opacity: 0.4;
+  color: #8a8f99;
+  border-color: #2a3242;
+}
+
+.chip {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-line);
+  color: var(--fc-cream);
+  padding: 3px 8px;
+}
+.chip.on {
+  background: #221a06;
+  border-color: var(--fc-gold);
+  color: var(--fc-gold);
+  font-weight: bold;
+}
+.chip:disabled {
+  opacity: 0.4;
+}
+.chip.facility.on {
+  background: #101f13;
+  border-color: var(--fc-green);
+  color: #b9f0c4;
+}
+.tab {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-line);
+  color: #b9c6d8;
+}
+.tab.active {
+  background: #221a06;
+  border-color: var(--fc-gold);
+  color: var(--fc-gold);
+}
+.select {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-line);
+  color: var(--fc-cream);
+}
+
+/* 城池面板 */
+.city-head {
+  border-bottom: 2px solid var(--fc-gold-dim);
+}
+.city-head h2 {
+  color: var(--fc-gold);
+  text-shadow: 2px 2px 0 #000;
+}
+.stat {
+  background: #04070b;
+  border: 1px solid var(--fc-line);
+}
+.stat-label {
+  color: #9aa9bd;
+}
+.stat-value {
+  color: var(--fc-gold);
+}
+.bar {
+  height: 4px;
+  background: #10161f;
+  border: 1px solid #2a3242;
+}
+.bar > div {
+  background: repeating-linear-gradient(90deg, var(--fc-green) 0 4px, #000 4px 5px);
+}
+.commands {
+  border-top: 2px solid var(--fc-gold-dim);
+}
+.forecast {
+  background: #05090f;
+  border: 1px dashed var(--fc-line);
+}
+.fc-summary {
+  color: var(--fc-gold);
+}
+
+/* 武将一览 */
+.officers h3 {
+  color: var(--fc-gold);
+}
+.officers li {
+  background: #04070b;
+  border: 1px solid #1b2433;
+  border-left: 3px solid #2a3242;
+}
+.officers li.mine {
+  border-left-color: var(--fc-green);
+}
+.officers li.free {
+  border-left-color: var(--fc-cyan);
+}
+.officers li.cap {
+  border-left-color: var(--fc-red);
+}
+.gname {
+  color: var(--fc-cream);
+}
+.gloy,
+.glv {
+  color: #9aa9bd;
+}
+.gtroop {
+  color: var(--fc-gold);
+}
+.officers li.clickable:hover {
+  background: #0d1420;
+  border-color: var(--fc-gold);
+}
+.portrait {
+  border: 2px solid #2a3242;
+  background: #000;
+}
+
+/* 弹窗 / 列表 */
+.modal h2 {
+  color: var(--fc-gold);
+  text-shadow: 2px 2px 0 #000;
+}
+.modal header {
+  border-bottom: 2px solid var(--fc-gold-dim);
+  padding-bottom: 6px;
+}
+.x {
+  color: var(--fc-gold);
+}
+.help-grid section {
+  background: #05090f;
+  border: 1px solid var(--fc-line);
+}
+.help-grid h3 {
+  color: var(--fc-gold);
+}
+.help-grid p {
+  color: #cdd8e6;
+}
+.tips li {
+  background: #05090f;
+  border-left: 3px solid var(--fc-gold);
+}
+.saves li,
+.chronicle li {
+  background: #05090f;
+  border-left: 2px solid var(--fc-gold-dim);
+}
+.rank-table th {
+  color: var(--fc-gold-dim);
+  border-bottom: 2px solid var(--fc-gold-dim);
+}
+.rank-table td {
+  border-bottom: 1px solid #1b2433;
+}
+.rank-table tr.me td {
+  color: var(--fc-gold);
+  background: #121a10;
+}
+.swatch {
+  border: 1px solid var(--fc-cream);
+}
+.lord-card {
+  background: #05090f;
+  border: 2px solid var(--fc-line);
+}
+.lord-card:hover {
+  border-color: var(--fc-gold);
+  background: #12100a;
+}
+.intel {
+  background: #05090f;
+  border: 1px dashed var(--fc-line);
+}
+.toast {
+  background: var(--fc-ink);
+  border: 2px solid var(--fc-gold);
+  color: var(--fc-gold);
+  text-shadow: 1px 1px 0 #000;
+}
+.toast.error {
+  border-color: var(--fc-red);
+  color: #ffc9c9;
+}
+
+/* 战场 */
+.battle-overlay {
+  background: var(--fc-void);
+  padding: 10px 14px;
+}
+.battle-head {
+  background: var(--fc-ink);
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink);
+  padding: 6px 10px;
+}
+.battle-title {
+  color: var(--fc-gold);
+  text-shadow: 2px 2px 0 #000;
+}
+.battle-side {
+  color: #cdd8e6;
+}
+.battle-weather {
+  border: 2px solid var(--fc-line);
+  color: var(--fc-cyan);
+  padding: 2px 6px;
+}
+.battle-grid {
+  gap: 1px;
+  background: #000;
+  padding: 3px;
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 4px var(--fc-ink);
+}
+.cell {
+  border: 1px solid #000;
+  color: #fff;
+  font-size: 9px;
+}
+.cell.t-plain {
+  background: #4c7a3e;
+}
+.cell.t-forest {
+  background: #24512c;
+}
+.cell.t-hill {
+  background: #6b5a3c;
+}
+.cell.t-water {
+  background: #1f4a78;
+}
+.cell.t-city {
+  background: #5c4634;
+}
+.cell.t-road {
+  background: #8a7a52;
+}
+.cell.t-desert {
+  background: #a8905c;
+}
+.cell.mine {
+  background: #2a6f36;
+  border-color: #9ff0b0;
+}
+.cell.foe {
+  background: #7a2020;
+  border-color: #ff9a9a;
+}
+.cell.sel {
+  outline: 2px solid var(--fc-gold);
+  outline-offset: -2px;
+}
+.u-name {
+  text-shadow: 1px 1px 0 #000;
+}
+.u-troop {
+  color: #ffe9a3;
+  text-shadow: 1px 1px 0 #000;
+}
+.unit-card {
+  border: 0;
+  padding: 8px 10px;
+}
+.unit-card b {
+  color: var(--fc-gold);
+}
+.battle-log li {
+  color: #b9c6d8;
+}
+.strat-group {
+  border: 1px solid var(--fc-gold-dim);
+}
+.strat-group-label {
+  color: var(--fc-gold);
+}
+
+/* 单挑 */
+.duelist img,
+.portrait.big {
+  border: 2px solid var(--fc-gold);
+  background: #000;
+}
+.hpbar {
+  background: #10161f;
+  border: 1px solid #2a3242;
+}
+.hpbar > div {
+  background: repeating-linear-gradient(90deg, #d8b03c 0 5px, #000 5px 6px);
+}
+.hpbar > div.foe {
+  background: repeating-linear-gradient(90deg, #c8443c 0 5px, #000 5px 6px);
+}
+.vs-word {
+  color: var(--fc-gold);
+}
+
+/* 结局 */
+.game-over {
+  background: var(--fc-ink);
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 6px var(--fc-ink),
+    inset 0 0 0 8px var(--fc-gold-dim);
+}
+.go-sub {
+  color: var(--fc-gold);
+}
