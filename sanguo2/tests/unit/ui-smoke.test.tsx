@@ -424,3 +424,19 @@ it('设施建造指令可从界面发出', () => {
   expect(r.ok).toBe(true);
   expect(game.value.cities[city.id]!.facilities.school).toBe(true);
 });
+
+it('武将详情显示兵种配比', () => {
+  startNewGame(0 as FactionId, 1236);
+  const pf = game.value.factions.find((f) => f.isPlayer)!;
+  const city = game.value.cities.find((c) => c.ownerId === pf.id)!;
+  const g = cityGenerals(game.value, city.id)[0]!;
+  selectedCityId.value = city.id;
+  selectedDetailId.value = g.id;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const note = host.querySelector('.mix-note');
+  expect(note).not.toBeNull();
+  expect(note!.textContent).toContain('步');
+  selectedDetailId.value = null;
+});

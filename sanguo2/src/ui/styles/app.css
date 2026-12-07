@@ -907,3 +907,10 @@ input[type='range'] {
   font-size: 11px;
   color: #8aa0bd;
 }
+
+/* 兵种配比一行说明（武将详情） */
+.mix-note {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  letter-spacing: 0.4px;
+}

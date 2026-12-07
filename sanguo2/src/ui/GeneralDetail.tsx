@@ -1,5 +1,5 @@
 import { generalLevel, generalWar } from '@core/selectors';
-import { RULES, nextLevelExp } from '@core/rules';
+import { RULES, nextLevelExp, troopMix } from '@core/rules';
 import { TRAIT_EFFECTS } from '@core/traits';
 import { closeGeneralDetail, game, selectedDetailId, staticContent } from '@client/store';
 import { localName } from '@content/i18n';
@@ -84,6 +84,9 @@ export function GeneralDetail() {
     [isZh ? '擅长地形' : 'Terrain', (TERRAIN[g.terrain] ?? ['?', '?'])[isZh ? 0 : 1] ?? g.terrain],
     [isZh ? '首次登场' : 'Appears', `${g.appearYear}`],
   ];
+  // 兵种配比随等级变化，详情面板里给玩家一个直观的「步 / 弓 / 骑」
+  const mix = troopMix(lv);
+  const mixText = `${isZh ? '步' : 'Inf'} ${mix.inf} · ${isZh ? '弓' : 'Arc'} ${mix.archer} · ${isZh ? '骑' : 'Cav'} ${mix.cav}`;
 
   return (
     <div class="modal-backdrop" onClick={closeGeneralDetail}>
@@ -109,6 +112,8 @@ export function GeneralDetail() {
             ))}
           </div>
         </div>
+
+        <p class="muted mix-note">{mixText}</p>
 
         <div class="stat-grid detail-grid">
           {cells.map(([label, val]) => (
