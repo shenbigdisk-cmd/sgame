@@ -999,14 +999,22 @@ export function applyBattleOutcome(
   const atkKilled = Math.max(0, start.defender - defRemaining);
   const defKilled = Math.max(0, start.attacker - atkRemaining);
 
-  // 经验：每歼灭 100 兵 +1 [V]
+  // 经验：每歼灭 100 兵 +1 [V]；击败武将另加「其智力或武力 × 1%」[V]
+  const defeatedValue = (units: BattleUnit[]): number =>
+    units.reduce((a, u) => {
+      if (u.troops > 0) return a;
+      const g = s.generals[u.generalId];
+      return a + (g ? Math.max(g.int, g.war) : 0);
+    }, 0);
+  const atkBonus = defeatedValue(defUnits);
+  const defBonus = defeatedValue(atkUnits);
   for (const u of atkUnits) {
     const g = s.generals[u.generalId];
-    if (g) g.exp += Math.floor(atkKilled / 100);
+    if (g) g.exp += Math.floor(atkKilled / 100) + Math.round(atkBonus / 100);
   }
   for (const u of defUnits) {
     const g = s.generals[u.generalId];
-    if (g) g.exp += Math.floor(defKilled / 100);
+    if (g) g.exp += Math.floor(defKilled / 100) + Math.round(defBonus / 100);
   }
 
   const captured = { value: false };

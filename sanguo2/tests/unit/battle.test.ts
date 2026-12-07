@@ -162,3 +162,34 @@ describe('战伤与恢复', () => {
     expect(s.generals[g.id]!.hp).toBeGreaterThanOrEqual(80);
   });
 });
+
+it('击败敌将额外加经验，等级可随之提升', async () => {
+  const { createInitialState, START_SCENARIO } = await import('@content/load');
+  const { createBattle, applyBattleOutcome } = await import('@core/battle/field');
+  const { cityGenerals } = await import('@core/selectors');
+  const s = createInitialState(START_SCENARIO, 2024, 0 as never, 1);
+  const pf = s.factions.find((f) => f.isPlayer)!;
+  const from = s.cities[pf.capitalId]!;
+  const target = s.cities.find((c) => c.key === 'xianyang')!;
+  const b = createBattle(
+    s,
+    target.id,
+    from.id,
+    pf.id,
+    cityGenerals(s, from.id).map((g) => g.id),
+    1000,
+    0,
+  );
+  const myUnit = b.units.find((u) => u.side === 'attacker')!;
+  const g = s.generals[myUnit.generalId]!;
+  const expBefore = g.exp;
+  // 敌方全灭、我方基本无损 → 攻方胜
+  for (const u of b.units) {
+    if (u.side === 'defender') u.troops = 0;
+    if (u.side === 'attacker') u.troops = 800;
+  }
+  b.outcome = 'attacker';
+  const ev: never[] = [];
+  applyBattleOutcome(s, b, ev);
+  expect(s.generals[myUnit.generalId]!.exp).toBeGreaterThan(expBefore);
+});

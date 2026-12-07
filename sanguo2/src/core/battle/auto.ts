@@ -146,10 +146,12 @@ export function quickResolve(
   if (attackerWon) {
     city.ownerId = attackerFactionId;
     city.order = clamp(city.order - 8, 0, 100);
+    // 击败武将额外经验：败方「智/武」较高者 × 1% [V]
+    const defeatedBonus = defGens.reduce((a, g) => a + Math.round(Math.max(g.int, g.war) / 100), 0);
     for (const g of atkGens) {
       g.location = { kind: 'city', cityId: city.id };
       g.usedThisMonth = true;
-      g.exp += Math.floor(defLoss / 100);
+      g.exp += Math.floor(defLoss / 100) + defeatedBonus;
     }
     for (const g of defGens) {
       g.exp += Math.floor(atkLoss / 100);
@@ -186,12 +188,13 @@ export function quickResolve(
     });
     ev.push({ type: 'cityCaptured', cityId: city.id, factionId: attackerFactionId });
   } else {
+    const heldBonus = atkGens.reduce((a, g) => a + Math.round(Math.max(g.int, g.war) / 100), 0);
     for (const g of atkGens) {
       g.exp += Math.floor(defLoss / 100);
       g.location = { kind: 'city', cityId: fromCityId };
       g.usedThisMonth = true;
     }
-    for (const g of defGens) g.exp += Math.floor(atkLoss / 100);
+    for (const g of defGens) g.exp += Math.floor(atkLoss / 100) + heldBonus;
     // 攻方虽退，守方也伤元气：城防/统治度下降，长期围攻才能破城 [推定]
     city.order = clamp(city.order - (4 + Math.floor(nextRandom(s) * 4)), 0, 100);
     ev.push({
