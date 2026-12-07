@@ -107,6 +107,10 @@ export function closeGeneralDetail(): void {
 }
 
 export const showAdvisor = signal(false);
+/** 月初军师进言：待确认的邀约（原版每月初会问「要听军师进言吗」） */
+export const advisorInvite = signal(false);
+/** 玩家本月已拒绝过进言，本月不再骚扰 */
+let advisorDismissedTurn = -1;
 export const selectedGeneralId = signal<GeneralId | null>(null);
 export const selectedTargetId = signal<GeneralId | null>(null);
 export const undoDepth = signal(0);
@@ -189,6 +193,10 @@ export function issueCommand(cmd: Command): Result {
     undoDepth.value = undoStack.length;
     selectedGeneralId.value = null;
     selectedTargetId.value = null;
+    // 新月开始且没进战斗：军师主动进言（每回合最多问一次，玩家可拒绝）
+    if (!res.battle && next.phase === 'orders' && advisorDismissedTurn !== next.turnSerial) {
+      advisorInvite.value = true;
+    }
     return result;
   }
 
@@ -204,6 +212,18 @@ export function issueCommand(cmd: Command): Result {
   if (events.length > 0) showToast(summarize(events[0]!, next), 'info');
   selectedGeneralId.value = null;
   return result;
+}
+
+/** 接受军师进言 */
+export function acceptAdvisor(): void {
+  advisorInvite.value = false;
+  showAdvisor.value = true;
+}
+
+/** 拒绝本月进言，本回合不再询问 */
+export function dismissAdvisor(): void {
+  advisorInvite.value = false;
+  advisorDismissedTurn = game.value.turnSerial;
 }
 
 export function undoLastCommand(): void {

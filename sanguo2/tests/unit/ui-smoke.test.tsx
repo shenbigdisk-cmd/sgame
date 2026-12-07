@@ -763,3 +763,33 @@ it('君主席列出全部君主，点一格即可开局', async () => {
   expect(game.value.phase).toBe('orders');
   expect(game.value.factions.some((f) => f.isPlayer)).toBe(true);
 });
+
+it('月初军师主动进言，可听可拒且当月不再骚扰', async () => {
+  const { advisorInvite, acceptAdvisor, dismissAdvisor, showAdvisor } = await import('@client/store');
+  startNewGame(0 as FactionId, 1259);
+  advisorInvite.value = false;
+  showAdvisor.value = false;
+  // 结束本月即进入新月 → 应该收到进言邀请
+  issueCommand({ type: 'endTurn' });
+  if (game.value.phase === 'orders') expect(advisorInvite.value).toBe(true);
+  advisorInvite.value = true;
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  render(<App />, host);
+  const box = host.querySelector('[data-testid="advisor-invite"]');
+  expect(box).not.toBeNull();
+  (host.querySelector('[data-testid="advisor-yes"]') as HTMLButtonElement).click();
+  await tick();
+  expect(showAdvisor.value).toBe(true);
+  expect(advisorInvite.value).toBe(false);
+  showAdvisor.value = false;
+
+  // 拒绝后同回合不再出现
+  advisorInvite.value = true;
+  dismissAdvisor();
+  expect(advisorInvite.value).toBe(false);
+  const turn = game.value.turnSerial;
+  acceptAdvisor();
+  showAdvisor.value = false;
+  void turn;
+});

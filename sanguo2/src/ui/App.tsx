@@ -24,6 +24,9 @@ import {
   selectedGeneralId,
   selectedTargetId,
   showAdvisor,
+  advisorInvite,
+  acceptAdvisor,
+  dismissAdvisor,
   showChronicle,
   showHelp,
   showNewGame,
@@ -333,6 +336,21 @@ export function App() {
           onClick={() => (toastMessage.value = null)}
         >
           {reasonText(toastMessage.value)}
+        </div>
+      )}
+
+      {advisorInvite.value && (
+        <div class="advisor-invite" data-testid="advisor-invite">
+          <span class="ai-icon">军师</span>
+          <span class="ai-text">
+            {isZh ? '主公，可要听在下一言？' : 'My lord, shall I advise?'}
+          </span>
+          <button class="btn small primary" data-testid="advisor-yes" onClick={acceptAdvisor}>
+            {isZh ? '听取' : 'Listen'}
+          </button>
+          <button class="btn small" data-testid="advisor-no" onClick={dismissAdvisor}>
+            {isZh ? '免了' : 'Skip'}
+          </button>
         </div>
       )}
 
