@@ -1067,3 +1067,83 @@ body,
     transform: translate(-50%, -14px) scale(1);
   }
 }
+
+/* 月末结算单（第二十一批）：黑底金框，左右两栏「收 / 支」 */
+.ledger-backdrop {
+  z-index: 60;
+}
+.ledger {
+  width: min(420px, 92vw);
+  background: #000;
+  color: var(--fc-cream);
+  box-shadow:
+    inset 0 0 0 2px var(--fc-gold),
+    inset 0 0 0 5px #000,
+    inset 0 0 0 7px var(--fc-gold-dim);
+  padding: 12px 14px 10px;
+}
+.ledger-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-bottom: 2px solid var(--fc-line);
+  padding-bottom: 5px;
+  margin-bottom: 8px;
+}
+.ledger-title {
+  color: var(--fc-gold);
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+.ledger-date {
+  font-size: 11px;
+  color: #8fa0b8;
+}
+.ledger-rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+}
+.ledger-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  border-bottom: 1px dotted #2a333f;
+  padding-bottom: 2px;
+}
+.ledger-row.wide {
+  grid-column: 1 / -1;
+}
+.ledger-k {
+  color: #9aa9bd;
+}
+.ledger-v {
+  font-weight: bold;
+  color: var(--fc-cream);
+}
+.ledger-v.good,
+.ledger-row.good .ledger-v {
+  color: #9ff0b0;
+}
+.ledger-v.bad,
+.ledger-row.bad .ledger-v {
+  color: #ff9a9a;
+}
+.ledger-notes {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  background: #05070a;
+  box-shadow: inset 0 0 0 1px var(--fc-line);
+  font-size: 11px;
+  color: #b9c6d8;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ledger-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}

@@ -344,6 +344,22 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - 测试：`battleflow.test.tsx` 1 条（反复出手直到出现单向命中 → 断言 `.duelist.hurt` 只有一个、
   飘字为 `-数字` 且 `data-testid` 与受击方一致）→ 共 **228/228**。
 
+### 月末结算单（第二十一批）
+
+> 原版到月底会先弹一张「岁入 / 岁出」清单：本月进多少金米、折多少兵、丢/得哪座城。
+> 之前只把事件撒进战报，玩家得自己翻。
+
+- 新增 `src/client/ledger.ts`（纯函数）：`buildLedger(before, after, events)` →
+  `{ year, month, goldIn, riceIn, riceOut, troopDelta, cityDelta, worldTroopDelta, highlights }`。
+  收入直接累加 `economy` 事件；**耗粮用「收米 − 粮仓净变化」反推**，不依赖逐笔记账；
+  兵力/城池变化按玩家势力前后对比，`worldTroopDelta` 看全天下（AI 有没有被削）。
+  `ledgerIsQuiet()` 判断整月无事，UI 可直接不弹。
+- `store.issueCommand('endTurn')`：结算后生成清单存进 `monthlyLedger` 信号；
+  **若本月被 AI 拖进战场则不弹**（先打仗，别拿清单挡视线）。
+- 新增 `src/ui/LedgerView.tsx`：黑底金框卡，双栏「收 / 支」+ 天下兵力 + 最多 4 条摘要 + 「确认」，
+  `data-testid="ledger" / "ledger-ok"`；在 `App.tsx` 中仅当「无战场、无单挑」时渲染。
+- 测试：`tests/unit/ledger.test.tsx` 3 条（收支/耗粮/城池变化计算、安静判定、渲染与确认关闭）→ 共 **231/231**。
+
 ## 六、测试
 
 | 文件                             | 覆盖内容                                                                                                  |
@@ -366,6 +382,7 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 | `tests/unit/save.test.ts`        | 存档往返、列表排序、导出/导入、损坏与版本不兼容                                                           |
 | `tests/unit/ui-smoke.test.tsx`   | UI 渲染（happy-dom）、下拉切换、点击下达指令、势力一览与武将详情、出征进战场、战报按月回看、14 个月长跑   |
 | `tests/unit/terrain.test.ts`     | 七种战场地形底纹互异、水/林/山纹理特征、图例顺序与退化                                                    |
+| `tests/unit/ledger.test.tsx`     | 月末收金收米与耗粮反推、兵力/城池变化、安静判定、结算单渲染与关闭                                         |
 | `tests/unit/battlefx.test.ts`    | 伤害/治疗飘字格式、零伤害不显示、配色类名                                                                 |
 | `tests/unit/pixelart.test.ts`    | 城池外观选择（关隘>水城>人口）、四款变体布局互异、旗帜随势力色                                            |
 

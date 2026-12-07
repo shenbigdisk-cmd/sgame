@@ -64,6 +64,7 @@ import { Spotlight, bindSpotlight } from './Spotlight';
 import { enterBehaviour, nextIndex, stepStage } from './menuKeys';
 import { BattleView } from './BattleView';
 import { DuelView } from './DuelView';
+import { LedgerView } from './LedgerView';
 import { ChronicleView } from './ChronicleView';
 import { HelpView } from './HelpView';
 import { RankPanel } from './RankPanel';
@@ -1018,6 +1019,7 @@ export function App() {
 
         {activeBattle.value && <BattleView />}
         {activeDuel.value && <DuelView />}
+        {!activeBattle.value && !activeDuel.value && <LedgerView />}
         {showChronicle.value && <ChronicleView />}
         {showHelp.value && <HelpView />}
         {showAdvisor.value && <AdvisorPanel />}

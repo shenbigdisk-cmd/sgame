@@ -38,6 +38,7 @@ import type {
 } from '@core/types';
 import { createInitialState, loadStaticContent, START_SCENARIO } from '@content/load';
 import { localName, setLocale, type Locale } from '@content/i18n';
+import { buildLedger, ledgerIsQuiet, type Ledger } from './ledger';
 import { saveToSlot } from './save';
 import { playSfx, setSfxEnabled } from './sfx';
 import { applySoundSwitch, isMusicEnabled, toggleMusic } from './music';
@@ -92,6 +93,8 @@ function pushBattleFx(
   fxSeq += 1;
   battleFx.value = { kind, q, r, amount, seq: fxSeq };
 }
+/** 月末结算单（结束本月后弹出的「岁入/岁出」清单），玩家关掉前一直留着 */
+export const monthlyLedger = signal<Ledger | null>(null);
 export const showHelp = signal(true);
 export const showSaveModal = signal(false);
 export const showNewGame = signal(false);
@@ -198,11 +201,16 @@ export function issueCommand(cmd: Command): Result {
   if (cmd.type === 'endTurn') {
     const ev: GameEvent[] = [...events];
     const res = runPlayerEndTurn(next, ev);
+    const ledger = buildLedger(prev, next, ev);
     if (!res.battle) undoStack.length = 0;
     game.value = next;
     pushChronicle(ev, next);
     if (res.battle) enterBattleFromFlag(next);
-    else void saveToSlot('autosave', next);
+    else {
+      void saveToSlot('autosave', next);
+      // 没进战斗才弹结算单：进了战场先打完，别拿清单挡视线
+      monthlyLedger.value = ledgerIsQuiet(ledger) ? null : ledger;
+    }
     undoDepth.value = undoStack.length;
     selectedGeneralId.value = null;
     selectedTargetId.value = null;
