@@ -68,6 +68,24 @@ export function runLoyaltyPhase(s: GameState, ev: GameEvent[]): void {
 }
 
 /**
+ * 收成对民心/忠诚的影响 [推定]：原版里治下安定会慢慢收服人心。
+ * 4 月收金、10 月收米之后，统治度高（≥70）且君主德行好的城，武将忠诚缓慢上升。
+ */
+export function runHarvestGoodwill(s: GameState): void {
+  const month = s.date.month;
+  if (month !== RULES.goldHarvestMonth && month !== RULES.riceHarvestMonth) return;
+  for (const g of s.generals) {
+    if (g.status !== 'active' || g.factionId === undefined) continue;
+    const faction = s.factions[g.factionId];
+    const city = s.cities[g.location.cityId];
+    if (!faction || !city || city.ownerId !== g.factionId) continue;
+    const ruler = s.generals[faction.rulerId];
+    if (city.order < 70 || (ruler?.virtue ?? 0) < 60) continue;
+    g.loyalty = clamp(g.loyalty + 1, 0, 100);
+  }
+}
+
+/**
  * 负伤自然恢复 [推定]：战伤不会好，久伤不愈会让玩家长期被医院卡住；
  * 每月按体力恢复，达到八成体力即视为康复。
  */

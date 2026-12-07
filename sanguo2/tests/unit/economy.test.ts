@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState, START_SCENARIO } from '@content/load';
-import {
-  monthlyRiceUpkeep,
-  runDisasters,
-  runHarvest,
-  runUpkeep,
-} from '@core/turn/economy';
+import { monthlyRiceUpkeep, runDisasters, runHarvest, runUpkeep } from '@core/turn/economy';
 import { runRevolt } from '@core/turn/economy';
 import { RULES } from '@core/rules';
 import { factionCities } from '@core/selectors';
@@ -166,5 +161,38 @@ describe('忠诚与叛变', () => {
       }
     }
     expect(defects).toBeGreaterThan(0);
+  });
+});
+
+describe('收成与人心', () => {
+  it('4 月收金后，统治度高且君主有德的城忠诚微升', async () => {
+    const { createInitialState, START_SCENARIO } = await import('@content/load');
+    const { runHarvestGoodwill } = await import('@core/turn/loyalty');
+    const s = createInitialState(START_SCENARIO, 7171, 0 as never, 1);
+    const city = s.cities.find((c) => c.ownerId !== undefined)!;
+    const faction = s.factions[city.ownerId!]!;
+    const ruler = s.generals[faction.rulerId]!;
+    ruler.virtue = 80;
+    city.order = 90;
+    s.date.month = 4;
+    const g = s.generals.find(
+      (x) => x.status === 'active' && x.factionId === faction.id && x.id !== ruler.id,
+    );
+    if (!g) return;
+    g.location = { kind: 'city', cityId: city.id };
+    g.loyalty = 60;
+    runHarvestGoodwill(s);
+    expect(s.generals[g.id]!.loyalty).toBe(61);
+  });
+
+  it('非收成月份忠诚不变', async () => {
+    const { createInitialState, START_SCENARIO } = await import('@content/load');
+    const { runHarvestGoodwill } = await import('@core/turn/loyalty');
+    const s = createInitialState(START_SCENARIO, 7172, 0 as never, 1);
+    const g = s.generals.find((x) => x.status === 'active' && x.loyalty < 100)!;
+    const before = g.loyalty;
+    s.date.month = 6;
+    runHarvestGoodwill(s);
+    expect(s.generals[g.id]!.loyalty).toBe(before);
   });
 });
