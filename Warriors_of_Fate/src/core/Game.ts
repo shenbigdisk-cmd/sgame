@@ -546,13 +546,16 @@ export class Game {
   /** Boot the Pixi application and the game into the given container. */
   static async create(mount: HTMLElement): Promise<Game> {
     const app = new Application();
+    // Render at 2x the CPS1 resolution (768x432) while keeping one logical pixel
+    // = two device pixels, so the art stays crisp on any modern display.
+    const RENDER_SCALE = window.innerWidth * window.innerHeight > 700000 ? 3 : 2;
     await app.init({
       width: VIEW_WIDTH,
       height: VIEW_HEIGHT,
       background: 0x05070c,
       antialias: false,
       roundPixels: true,
-      resolution: Math.min(3, Math.max(1, window.devicePixelRatio || 1)),
+      resolution: RENDER_SCALE,
       autoDensity: true,
     });
     app.canvas.style.imageRendering = 'pixelated';
