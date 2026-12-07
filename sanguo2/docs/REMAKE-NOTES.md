@@ -138,30 +138,26 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 
 ## 六、测试
 
-| 文件                                     | 覆盖内容                                                                                                        |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `tests/unit/core.test.ts`                | 内容载入、命令消耗、征兵、月结算、AI 模拟                                                                       |
-| `tests/unit/commands.test.ts`            | 命令书耗尽、同月重复行动、非法参数不改状态、预估文本、越权指令、买装备扣金并装上、买不起拒绝                    |
-| `tests/unit/economy.test.ts`             | 4 月收金 / 10 月收米、驻军耗粮与逃兵、水旱灾月份、民变、忠诚漂移与叛变                                          |
-| `tests/unit/battle.test.ts`              | 攻城占城、逐日战斗、移动/攻击/战术/计策、守方不会被瞬破、等级成长                                               |
-| `tests/unit/battle.test.ts`（名马/兵书） | 名马 +1 移动、兵书 +3 战术值；可购列表不含宝物                                                                  |
-| `tests/unit/duel.test.ts`                | 三指令命中梯度、重量惩罚、劝降成功率随体力、必定分胜负、撤退判负；劝降归顺 / 撤退保命 / 被擒成俘 / 君主阵亡传位 |
-| `tests/unit/aisupply.test.ts`            | 前线调粮、内地不囤将、36 月内领土易手                                                                           |
-| `tests/unit/fieldai.test.ts`             | 玩家不动时 AI 逼近交战并分胜负、集火残兵、包围伤害、主将溃灭、战术持续、强弩射程、兵种×地形、伏兵               |
-| `tests/unit/battle.test.ts`（名马/兵书） | 名马 +1 移动、兵书 +3 战术值；可购列表不含宝物                                                                  |
-| `tests/unit/duel.test.ts`                | 命中三档、重量惩罚、劝降成功率、60 回合收束、撤退/投降、防具相克 ±8%                                            |
-| `tests/unit/skills.test.ts`              | 战术值随智力、战术消耗与拒绝、计策按地形/智力解锁、施计战果                                                     |
-| `tests/unit/aiattack.test.tsx`           | 困难难度 AI 主动来犯且玩家为守方；简单难度前 10 月不战                                                          |
-| `tests/unit/music.test.ts`               | 背景乐开关、toggle 返回值、无 AudioContext 时静默降级                                                           |
-| `tests/unit/sfx.test.ts`                 | 音效开关、无声环境降级、音名合法                                                                                |
-| `tests/unit/traits.test.ts`              | 特性中性值、飞将攻/单挑加成、智力称号加战术值、数值不越界                                                       |
-| `tests/unit/content.test.ts`             | 30 城 / 76 将 / 道路连通 / 七君主 / 登场年表 / JSON 往返                                                        |
-| `tests/unit/sim.test.ts`                 | 40 年（480 月）长跑不变量、任意城池 ≤ 10 将、208 赤壁剧本 AI 自行推进统一（240 月内）                           |
-| `tests/unit/battleflow.test.tsx`         | 出征 → 战场 → 待机/结束本日 → 撤退/自动作战 → 回内政；单挑往返；换阵重排；计策分组面板                          |
-| `tests/unit/save.test.ts`                | 存档往返、列表排序、导出/导入、损坏与版本不兼容                                                                 |
-| `tests/unit/ui-smoke.test.tsx`           | UI 渲染（happy-dom）、下拉切换、点击下达指令、势力一览与武将详情、出征进战场、战报按月回看、14 个月长跑         |
-
-| `tests/unit/pixelart.test.ts` | 城池外观选择（关隘>水城>人口）、四款变体布局互异、旗帜随势力色 |
+| 文件                             | 覆盖内容                                                                                                  |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `tests/unit/core.test.ts`        | 内容载入、命令消耗、征兵、月结算、AI 模拟                                                                 |
+| `tests/unit/commands.test.ts`    | 命令书耗尽、同月重复行动、非法参数不改状态、预估文本、越权指令、买装备扣金并装上、买不起拒绝              |
+| `tests/unit/economy.test.ts`     | 4 月收金 / 10 月收米、驻军耗粮与逃兵、水旱灾月份、民变、忠诚漂移与叛变                                    |
+| `tests/unit/battle.test.ts`      | 攻城占城、逐日战斗、移动/攻击/战术/计策、守方不会被瞬破、等级成长、名马 +1 移动、兵书 +3 战术值、包围落点 |
+| `tests/unit/aisupply.test.ts`    | 前线调粮、内地不囤将、36 月内领土易手                                                                     |
+| `tests/unit/fieldai.test.ts`     | 玩家不动时 AI 逼近交战并分胜负、集火残兵、包围伤害、主将溃灭、战术持续、强弩射程、兵种×地形、伏兵         |
+| `tests/unit/duel.test.ts`        | 命中三档、重量惩罚、劝降成功率、60 回合收束、撤退/投降、防具相克 ±8%                                      |
+| `tests/unit/skills.test.ts`      | 战术值随智力、战术消耗与拒绝、计策按地形/智力解锁、施计战果                                               |
+| `tests/unit/aiattack.test.tsx`   | 困难难度 AI 主动来犯且玩家为守方；简单难度前 10 月不战                                                    |
+| `tests/unit/music.test.ts`       | 背景乐开关、toggle 返回值、无 AudioContext 时静默降级                                                     |
+| `tests/unit/sfx.test.ts`         | 音效开关、无声环境降级、音名合法                                                                          |
+| `tests/unit/traits.test.ts`      | 特性中性值、飞将攻/单挑加成、智力称号加战术值、数值不越界                                                 |
+| `tests/unit/content.test.ts`     | 30 城 / 76 将 / 道路连通 / 七君主 / 登场年表 / JSON 往返                                                  |
+| `tests/unit/sim.test.ts`         | 40 年（480 月）长跑不变量、任意城池 ≤ 10 将、208 赤壁剧本 AI 自行推进统一（240 月内）                     |
+| `tests/unit/battleflow.test.tsx` | 出征 → 战场 → 待机/结束本日 → 撤退/自动作战 → 回内政；单挑往返；换阵重排；计策分组面板；包围命令          |
+| `tests/unit/save.test.ts`        | 存档往返、列表排序、导出/导入、损坏与版本不兼容                                                           |
+| `tests/unit/ui-smoke.test.tsx`   | UI 渲染（happy-dom）、下拉切换、点击下达指令、势力一览与武将详情、出征进战场、战报按月回看、14 个月长跑   |
+| `tests/unit/pixelart.test.ts`    | 城池外观选择（关隘>水城>人口）、四款变体布局互异、旗帜随势力色                                            |
 
 `happy-dom` 是新增的 devDependency，仅用于 UI 冒烟测试。
 
@@ -175,4 +171,5 @@ npm run content:lint   # 校验 content/ 下 JSON 的自洽性
 - 武将列表点击可打开**武将详情**（体力/武/智/德/忠 条、等级与经验、兵力、战术值、装备、擅长地形、特性词条、
   兵种配比「步 x · 弓 x · 骑 x」）。
 - **势力一览**表：各势力城数、将数、兵力、金、米，附天下城池总数。
-- 战场：11×8 六边形网格（以方格呈现）、移动 / 攻击 / 待机 / 撤退 / 阵法 / 战术 / 计策 / 结束本日 / 自动作战。
+- 战场：11×8 六边形网格（以方格呈现）、移动 / 攻击 / **包围（绕到侧翼补满贴身格）** / **前进** / 后退 / 待机 /
+  撤退或弃城 / 阵法 / 战术 / 计策 / 结束本日 / 自动作战。

@@ -6,6 +6,7 @@ import {
   bookBonus,
   canMoveTo,
   createBattle,
+  encircleSpot,
   horseBonus,
   tacticPointsOf,
   endDay,
@@ -18,6 +19,7 @@ import {
   groupStratagems,
   usableStratagems,
 } from '@core/battle/field';
+import { hexDist } from '@core/hex';
 import type { FieldBattle } from '@core/types';
 import { autoResolveFieldBattle } from '@core/battle/auto';
 import { cityGenerals, generalLevel, generalWar } from '@core/selectors';
@@ -327,3 +329,30 @@ function countReach(
     }
   return n;
 }
+
+describe('包围落点', () => {
+  it('优先补上敌军身边没人站的格子', () => {
+    const s = createInitialState(START_SCENARIO, 92);
+    startMonth(s, []);
+    const from = s.cities.find((c) => c.key === 'bingzhou')!;
+    const target = s.cities.find((c) => c.key === 'xianyang')!;
+    const gens = cityGenerals(s, from.id).slice(0, 2);
+    const b = createBattle(
+      s,
+      target.id,
+      from.id,
+      from.ownerId!,
+      gens.map((g) => g.id),
+      1000,
+      0,
+    );
+    const foe = b.units.find((u) => u.side !== 'attacker')!;
+    const u = structuredClone(b.units.find((x) => x.side === 'attacker')!);
+    // 把进攻方摆到敌军旁边，这时应该能直接站到贴身格
+    u.q = foe.q + 2;
+    u.r = foe.r;
+    const spot = encircleSpot(b, u, s);
+    expect(spot).toBeDefined();
+    expect(hexDist({ q: spot!.q, r: spot!.r }, foe)).toBe(1);
+  });
+});

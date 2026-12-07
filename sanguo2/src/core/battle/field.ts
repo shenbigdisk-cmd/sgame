@@ -299,6 +299,24 @@ function canStepTo(b: FieldBattle, u: BattleUnit, target: Hex, s: GameState): bo
   return hexDist(u, target) <= movementAllowance(b, u, s);
 }
 
+/**
+ * 包围落点 [V]：绕到最近敌军身边，优先补上还没人站的贴身格，
+ * 让「每个贴身友军 +8%」的包围加成尽快吃满。
+ */
+export function encircleSpot(b: FieldBattle, u: BattleUnit, s: GameState): Hex | undefined {
+  const foe = b.units
+    .filter((x) => x.side !== u.side && x.troops > 0)
+    .sort((a, c) => hexDist(u, a) - hexDist(u, c))[0];
+  if (!foe) return undefined;
+  const occupied = new Set(
+    b.units.filter((x) => x.troops > 0 && x.id !== u.id).map((x) => `${x.q},${x.r}`),
+  );
+  return hexNeighbors(foe)
+    .filter((h) => !occupied.has(`${h.q},${h.r}`))
+    .filter((h) => canMoveTo(b, u, h, s))
+    .sort((a, c) => hexDist(u, a) - hexDist(u, c))[0];
+}
+
 export function canMoveTo(b: FieldBattle, u: BattleUnit, target: Hex, s: GameState): boolean {
   if (u.moved) return false;
   return canStepTo(b, u, target, s);

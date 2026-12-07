@@ -6,6 +6,7 @@ import {
   canMoveTo,
   castStratagem,
   createBattle,
+  encircleSpot,
   endDay,
   moveUnit,
   setFormation,
@@ -404,7 +405,7 @@ export function battleAttackNearest(): void {
   if (enemy) battleClickHex({ q: enemy.q, r: enemy.r });
 }
 
-/** 包围（前进）：向最近敌军推进一格 [V] 原版战场命令 */
+/** 前进：向最近敌军推进一格 [V] 原版战场命令 */
 export function battleAdvanceSelected(): void {
   const b = activeBattle.value;
   if (!b) return;
@@ -423,6 +424,27 @@ export function battleAdvanceSelected(): void {
   const spot = options[0];
   if (!spot) {
     showToast('无法前进', 'info');
+    return;
+  }
+  moveUnit(next, u.id, spot, s);
+  game.value = s;
+  activeBattle.value = next;
+}
+
+/**
+ * 包围：绕到最近敌军旁边，优先补上「还没人占的贴身格」，
+ * 让包围加成（每个贴身友军 +8%）尽快吃满 [V] 原版战场命令
+ */
+export function battleEncircleSelected(): void {
+  const b = activeBattle.value;
+  if (!b) return;
+  const s = structuredClone(game.value);
+  const next = structuredClone(b);
+  const u = next.units.find((x) => x.id === selectedBattleUnitId.value);
+  if (!u) return;
+  const spot = encircleSpot(next, u, s);
+  if (!spot) {
+    showToast('无法包围', 'info');
     return;
   }
   moveUnit(next, u.id, spot, s);

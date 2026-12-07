@@ -17,6 +17,7 @@ import {
   startNewGame,
 } from '@client/store';
 import { cityGenerals } from '@core/selectors';
+import { hexDist } from '@core/hex';
 import type { FactionId } from '@core/types';
 
 function beginSiege(seed = 4242) {
@@ -301,4 +302,19 @@ it('计策面板按组渲染（有可用计策时出现分组标签）', async (
   const groups = [...wrap.querySelectorAll('.strat-group')];
   expect(groups.map((g) => g.getAttribute('data-group'))).toEqual(expected.map((g) => g.group));
   for (const g of groups) expect(g.querySelectorAll('.strat-group-label').length).toBe(1);
+});
+
+it('包围命令会贴到敌军身边，为包围加成铺路', async () => {
+  beginSiege(4311);
+  const store = await import('@client/store');
+  const b = store.activeBattle.value!;
+  const side = store.playerBattleSide.value;
+  const foe = b.units.find((u) => u.side !== side && u.troops > 0)!;
+  const u = b.units.find((x) => x.side === side && x.troops > 0)!;
+  store.selectedBattleUnitId.value = u.id;
+  const before = hexDist(u, foe);
+  store.battleEncircleSelected();
+  const after = store.activeBattle.value!.units.find((x) => x.id === u.id)!;
+  const foeAfter = store.activeBattle.value!.units.find((x) => x.id === foe.id)!;
+  expect(hexDist(after, foeAfter)).toBeLessThanOrEqual(before);
 });

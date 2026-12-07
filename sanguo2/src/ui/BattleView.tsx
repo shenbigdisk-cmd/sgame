@@ -12,6 +12,7 @@ import { localName } from '@content/i18n';
 import {
   activeBattle,
   battleAdvanceSelected,
+  battleEncircleSelected,
   battleAttackNearest,
   battleFx,
   battleFallbackSelected,
@@ -207,10 +208,17 @@ export function BattleView() {
               </button>
               <button
                 class="btn"
+                onClick={battleEncircleSelected}
+                title={isZh ? '绕到敌军侧翼，补满贴身格' : 'Encircle'}
+              >
+                {isZh ? '包围' : 'Encircle'}
+              </button>
+              <button
+                class="btn"
                 onClick={battleAdvanceSelected}
                 title={isZh ? '向敌推进一格' : 'Advance'}
               >
-                {isZh ? '包围' : 'Advance'}
+                {isZh ? '前进' : 'Advance'}
               </button>
               <button
                 class="btn"
