@@ -461,6 +461,7 @@ canvas {
 .victory-score > span { font-size: 9px; letter-spacing: .2em; color: #92a79b; }
 .victory-score strong { font: 500 28px 'Orbitron',sans-serif; }
 .victory-score small { font-size: 9px; color: #96ab9e; }
+.victory-payout { color: #e8c37c !important; letter-spacing: .14em; }
 .victory-choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; min-height: 0; }
 .victory-choice { display: flex; flex-direction: column; text-align: left; padding: clamp(16px,2vw,26px); min-height: 0; border-color: #c0dbd024; color: var(--reward-color); }
 .victory-choice.is-evolution { background: linear-gradient(160deg,#6455323d,#192626); border-color: #e8c37c70; }

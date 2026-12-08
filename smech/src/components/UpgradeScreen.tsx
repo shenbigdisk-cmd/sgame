@@ -1,5 +1,6 @@
 import { offerName } from '../game/upgrades';
 import type { CSSProperties } from 'react';
+import { stageClearBonus } from './StageClear';
 import type { HudState, UpgradeDef } from '../game/types';
 import { VEHICLES, WEAPON_INFO } from '../game/vehicles';
 import { Icon } from './Icons';
@@ -30,7 +31,15 @@ export default function UpgradeScreen({ hud, accent, onPick, onHover }: Props) {
             <h2 id="upgrade-heading"><span>{champion?.shortName ?? 'CHAMPION'}</span> PREVAILS.</h2>
             <p className="victory-copy">Choose one upgrade.</p>
           </div>
-          <div className="victory-score"><span>GLORY EARNED</span><strong style={{ color: accent }}>{hud.score.toLocaleString()}</strong><small>HULL {Math.ceil(hud.hp)}/{hud.maxHp} &nbsp; SHIELD {Math.ceil(hud.shield)}/{hud.shieldMax}</small></div>
+          {/* The winner framing carries into the draft: the champion banner
+              has just left, and the player should still be able to see what
+              this stage paid before spending the pick on it. */}
+          <div className="victory-score">
+            <span>GLORY EARNED</span>
+            <strong style={{ color: accent }}>{hud.score.toLocaleString()}</strong>
+            <small className="victory-payout">+{stageClearBonus(hud.wave).toLocaleString()} THIS STAGE</small>
+            <small>HULL {Math.ceil(hud.hp)}/{hud.maxHp} &nbsp; SHIELD {Math.ceil(hud.shield)}/{hud.shieldMax}</small>
+          </div>
         </div>
         <div className="victory-choices">
           {hud.offer.map((upgrade, index) => {
