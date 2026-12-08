@@ -10,7 +10,7 @@
  * jsdom has no GPU, so the GL context is a stub; what matters here is the
  * component's lifecycle, not any pixels.
  */
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import FactoryView from './FactoryView';
@@ -61,6 +61,8 @@ function installStubGL() {
           getShaderInfoLog: () => '',
           getAttribLocation: () => -1,
           getUniformLocation: () => null,
+          getActiveUniform: () => ({ name: 'u', type: 0x1406, size: 1 }),
+          getActiveAttrib: () => ({ name: 'a', type: 0x1406, size: 1 }),
           createTexture: () => ({}),
           createProgram: () => ({}),
           createShader: () => ({}),
@@ -101,6 +103,20 @@ function installStubGL() {
 let container: HTMLDivElement;
 let root: Root;
 
+/**
+ * The bay drives its own requestAnimationFrame loop, which keeps drawing after
+ * a test ends and throws inside three's shader setup. jsdom has no rAF, so the
+ * loop is parked here and every test flushes exactly one frame.
+ */
+const FRAME_MS = 1000 / 60;
+let rafQueue: FrameRequestCallback[] = [];
+
+const flushFrame = () => {
+  const due = rafQueue;
+  rafQueue = [];
+  for (const cb of due) cb(FRAME_MS);
+};
+
 const render = (accent: string, frame: string) => {
   const equipped = { ...STARTER_EQUIPPED, frame };
   act(() => {
@@ -113,12 +129,27 @@ const canvas = () => container.querySelector('canvas') as HTMLCanvasElement;
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   installStubGL();
+  // the studio schedules a frame, and the canvas resize observer fires
+  (globalThis as unknown as { requestAnimationFrame: (cb: FrameRequestCallback) => number }).requestAnimationFrame =
+    (cb: FrameRequestCallback) => rafQueue.push(cb);
+  (globalThis as unknown as { cancelAnimationFrame: (id: number) => void }).cancelAnimationFrame = () => {
+    rafQueue = [];
+  };
 });
 
 beforeEach(() => {
+  rafQueue = [];
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
+});
+
+afterEach(() => {
+  // unmounting stops the loop; the frame that was queued before teardown is
+  // dropped rather than allowed to run against a disposed scene
+  act(() => root.unmount());
+  rafQueue = [];
+  container.remove();
 });
 
 describe('hangar live bay', () => {
@@ -131,8 +162,10 @@ describe('hangar live bay', () => {
     expect(first.getAttribute('data-engine')).toMatch(/^three\.js/);
     expect(lostContexts.has(first)).toBe(false);
 
-    // pick a different chassis: the accent changes with it
+    // one drawn frame, then pick a different chassis: the accent changes
+    act(() => flushFrame());
     render('#e8915a', 'f_pyre');
+    act(() => flushFrame());
 
     // React reuses the element, so losing the context would be unrecoverable
     expect(canvas()).toBe(first);
