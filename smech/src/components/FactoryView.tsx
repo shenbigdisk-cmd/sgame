@@ -84,12 +84,35 @@ function createStudioEnvMap(renderer: THREE.WebGLRenderer, accentColor: THREE.Co
  */
 export default function FactoryView({ equipped, paint, accent, label, focusSlot, variant = 'forge' }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  /**
+   * The studio only reads the livery accent when it wires its lights, and it
+   * must not be rebuilt when that accent changes: `forceContextLoss()` on the
+   * cleanup poisons the very canvas React reuses for the next renderer, so a
+   * chassis swap used to leave an empty white bay. The accent is applied to
+   * materials separately (below) instead of tearing the studio down.
+   */
+  const accentRef = useRef(accent);
+  useEffect(() => {
+    accentRef.current = accent;
+  }, [accent]);
   const mechRef = useRef<THREE.Group | null>(null);
   const sceneRef = useRef<{
     renderer: THREE.WebGLRenderer;
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
     envTex: THREE.WebGLRenderTarget | null;
+    /** lights and rings that take the active chassis' livery accent */
+    tint: {
+      accent: THREE.Color;
+      rim: THREE.DirectionalLight;
+      underGlow: THREE.PointLight;
+      rings: THREE.MeshBasicMaterial[];
+      motes: THREE.PointsMaterial;
+      strips: THREE.MeshBasicMaterial[];
+      grid: THREE.GridHelper | null;
+      envTex: THREE.WebGLRenderTarget | null;
+      renderer: THREE.WebGLRenderer;
+    };
   } | null>(null);
 
   const [autoSpin, setAutoSpin] = useState(variant === 'hangar');
@@ -288,11 +311,13 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
     }
 
     // Keep the hangar hero view unobstructed; the Forge retains its gantry.
+    const gantryStrips: THREE.MeshBasicMaterial[] = [];
     if (variant === 'forge') {
       // Rear maintenance gantry columns & overhead truss framing the chassis
       const gantry = new THREE.Group();
       const pillarMat = new THREE.MeshStandardMaterial({ color: 0x162127, roughness: 0.48, metalness: 0.78 });
       const stripMat = new THREE.MeshBasicMaterial({ color: accentCol, transparent: true, opacity: 0.75 });
+      gantryStrips.push(stripMat);
       const pillarGeo = new THREE.BoxGeometry(0.46, 8.2, 0.54);
       const stripGeo = new THREE.PlaneGeometry(0.08, 6.4);
       for (const side of [-1, 1]) {
@@ -335,6 +360,7 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
     const motes = new THREE.Points(moteGeo, moteMat);
     scene.add(motes);
 
+    let gridHelper: THREE.GridHelper | null = null;
     if (variant === 'forge') {
       const floor = new THREE.Mesh(
         new THREE.CircleGeometry(14, 48),
@@ -351,10 +377,30 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
       gridMat.transparent = true;
       gridMat.opacity = 0.32;
       scene.add(grid);
+      gridHelper = grid;
     }
 
     scene.add(turntable);
-    sceneRef.current = { renderer, scene, camera, envTex };
+
+    const strips = gantryStrips;
+
+    sceneRef.current = {
+      renderer,
+      scene,
+      camera,
+      envTex,
+      tint: {
+        accent: accentCol,
+        rim,
+        underGlow,
+        rings: [outerGlowRing.material as THREE.MeshBasicMaterial, innerGlowRing.material as THREE.MeshBasicMaterial],
+        motes: moteMat,
+        strips,
+        grid: gridHelper,
+        envTex,
+        renderer,
+      },
+    };
 
     const resize = () => {
       const parent = canvas.parentElement;
@@ -529,7 +575,45 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
       renderer.dispose();
       sceneRef.current = null;
     };
-  }, [accent, variant]);
+    // The accent is deliberately *not* a dependency: it is re-tinted in
+    // place by the livery effect below. Rebuilding the studio here would
+    // force-context-loss the canvas that React reuses for the next renderer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variant]);
+
+  // ---------------------------------------------------------------- livery
+  /**
+   * Re-tint the live studio when the active chassis swaps.
+   *
+   * Everything that reads the accent lives here instead of in the scene
+   * effect's dependency list: rebuilding the studio would force-context-loss
+   * the canvas, and a lost canvas cannot be revived for the new renderer.
+   */
+  useEffect(() => {
+    const ctx = sceneRef.current;
+    if (!ctx) return;
+    const col = new THREE.Color(accent);
+    const tint = ctx.tint;
+    tint.accent.copy(col);
+    tint.rim.color.copy(col);
+    tint.underGlow.color.copy(col);
+    tint.motes.color.copy(col.clone().lerp(new THREE.Color(0xffe6c2), 0.45));
+    for (const ring of tint.rings) ring.color.copy(col);
+    for (const strip of tint.strips) strip.color.copy(col);
+    if (tint.grid) {
+      const gridColours = tint.grid.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+      if (gridColours) {
+        // GridHelper bakes its two colours into a vertex attribute
+        const mixed = col.clone().lerp(new THREE.Color(0x18282c), 0.5);
+        for (let i = 0; i < gridColours.count; i++) {
+          const isAccentLine = i % 2 === 0;
+          const c = isAccentLine ? col : mixed;
+          gridColours.setXYZ(i, c.r, c.g, c.b);
+        }
+        gridColours.needsUpdate = true;
+      }
+    }
+  }, [accent]);
 
   // ---------------------------------------------------------------- model
   useEffect(() => {
