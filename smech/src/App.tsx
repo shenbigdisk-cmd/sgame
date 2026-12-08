@@ -35,6 +35,12 @@ import {
   type SalvageItem,
 } from './game/campaign';
 import type { ControlMode, GameStats, VehicleType } from './game/types';
+import {
+  completeOnboarding,
+  loadOnboarding,
+  saveOnboarding,
+  type OnboardingState,
+} from './game/onboarding';
 
 type Screen = 'menu' | 'playing' | 'gameover' | 'campaign' | 'debrief' | 'forge';
 
@@ -57,6 +63,10 @@ export default function App() {
   const [setbackNotice, setSetbackNotice] = useState<CampaignSetback | null>(null);
   // Bonus credits earned by optional objectives in the sortie just flown.
   const [debriefBonus, setDebriefBonus] = useState(0);
+  // First-run coaching. `pending` until the guided sortie is played or skipped.
+  const [onboarding, setOnboarding] = useState<OnboardingState>(() => loadOnboarding());
+  /** true while the sortie on screen is the guided first run */
+  const [training, setTraining] = useState(false);
 
   // The built configuration must keep a stable identity: the simulation
   // rebuilds itself whenever it changes, and a fresh object every render
@@ -79,19 +89,31 @@ export default function App() {
     return manager;
   }, [settings]);
 
-  const start = useCallback((v: VehicleType, c: ControlMode, sd: string) => {
+  const start = useCallback((v: VehicleType, c: ControlMode, sd: string, guided = false) => {
     ensureAudio();
     setCampaignMission(null);
     setVehicle(v);
     setControls(c);
     setSeed(sd);
     setStats(null);
+    setTraining(guided);
     setSession((s) => s + 1);
     setScreen('playing');
   }, [ensureAudio]);
 
+  /** The guided first run is over, however it ended. */
+  const finishTraining = useCallback(() => {
+    setTraining(false);
+    setOnboarding((prev) => {
+      const next = completeOnboarding(prev);
+      saveOnboarding(next);
+      return next;
+    });
+  }, []);
+
   const startCampaignMission = useCallback((mission: CampaignMission) => {
     ensureAudio();
+    setTraining(false);
     const frame = frameOf(garage.equipped);
     setVehicle(frame);
     setControls('arcade');
@@ -170,6 +192,8 @@ export default function App() {
       <Menu
         onStart={start}
         onOpenCampaign={() => setScreen('campaign')}
+        onboardPending={onboarding.pending && !training}
+        onStartTraining={() => start('warden', 'arcade', '', true)}
         settings={settings}
         onSettings={updateSettings}
         records={records}
@@ -233,6 +257,8 @@ export default function App() {
           onGameOver={handleGameOver}
           onAbort={() => setScreen(campaignMission ? 'campaign' : 'menu')}
           campaignMission={campaignMission}
+          training={training}
+          onTrainingDone={finishTraining}
           pilotSkills={campaignMission ? campaign.skills : undefined}
           threat={campaignMission?.threatLevel}
           startHullMul={campaignMission ? redeployHullMul(campaign, campaignMission.id) : undefined}

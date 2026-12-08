@@ -1526,6 +1526,34 @@ export class Game {
    */
   private renderScale = 1;
   private fps = 60;
+  /**
+   * Frame-time telemetry for the optional readout.
+   *
+   * One FPS integer cannot say *which* half of the frame is slow, and this
+   * game now has three distinct regimes (simulation, GPU submission, and the
+   * still-frame skip). These buckets are maintained in the render loop and
+   * copied into the HUD snapshot; `submit` and `update` are milliseconds.
+   */
+  private frameStats = {
+    /** frames submitted to the GPU in the last second */
+    submit: 0,
+    /** of those, how many were full redraws rather than held stills */
+    awake: 0,
+    /** rolling p50 / p90 of CPU simulation time per frame */
+    updateP50: 0,
+    updateP90: 0,
+    /** rolling p50 / p90 of GPU submission time per frame */
+    submitP50: 0,
+    submitP90: 0,
+    /** how many sector draws / shadow casters the renderer would submit */
+    draws: 0,
+    casters: 0,
+  };
+  private updateSamples: number[] = [];
+  private submitSamples: number[] = [];
+  private statFrames = 0;
+  private statAwake = 0;
+  private statSince = 0;
   /** a skip-worthy still followed the last redraw: the next redraw is forced */
   private dirty = true;
   /**
@@ -1598,6 +1626,7 @@ export class Game {
         this.fpsFrames = 0;
       }
     }
+    const updateStart = performance.now();
     if ((!this.paused && !this.upgrading) || !this.alive) {
       // Fixed 50 ms sub-steps keep physics stable, but a stalled frame used to
       // run the *entire* simulation twice in one frame, which made a 50 ms
@@ -1614,6 +1643,7 @@ export class Game {
         if (this.upgrading && this.alive) break;
       }
     }
+    this.sampleFrameTime(performance.now() - updateStart, 0);
     // A still frame paints the same pixels as the last one: keep the last
     // presented frame and spend nothing on it. The step before a skip is
     // always a full redraw, so no shadow refresh is ever held back.
@@ -1632,9 +1662,47 @@ export class Game {
       }
       // paused frames never reach here; stills keep the previous estimate
       this.adaptRenderBudget(performance.now() - t0, raw);
+      this.sampleFrameTime(0, performance.now() - t0);
     }
+    if (!still) this.statAwake++;
     this.dirty = still;
   };
+
+  /**
+   * Maintain the readout's rolling window.
+   *
+   * Kept deliberately cheap: a push and, once a second, a sort of two small
+   * arrays. It runs even when the readout is hidden so the numbers are already
+   * warm the moment a player turns it on.
+   */
+  private sampleFrameTime(updateMs: number, submitMs: number) {
+    if (updateMs > 0) {
+      this.updateSamples.push(updateMs);
+      if (this.updateSamples.length > 240) this.updateSamples.shift();
+    }
+    if (submitMs > 0) {
+      this.submitSamples.push(submitMs);
+      if (this.submitSamples.length > 240) this.submitSamples.shift();
+    }
+    this.statFrames++;
+    const now = performance.now();
+    if (this.statSince === 0) this.statSince = now;
+    if (now - this.statSince < 1000) return;
+    this.statSince = now;
+    const pct = (list: number[], q: number) => {
+      if (!list.length) return 0;
+      const sorted = [...list].sort((a, b) => a - b);
+      return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+    };
+    this.frameStats.updateP50 = pct(this.updateSamples, 0.5);
+    this.frameStats.updateP90 = pct(this.updateSamples, 0.9);
+    this.frameStats.submitP50 = pct(this.submitSamples, 0.5);
+    this.frameStats.submitP90 = pct(this.submitSamples, 0.9);
+    this.frameStats.submit = this.statFrames;
+    this.frameStats.awake = this.statAwake;
+    this.statFrames = 0;
+    this.statAwake = 0;
+  }
 
   /**
    * Step the automatic preset down when sustained frames run long.
@@ -7364,6 +7432,7 @@ export class Game {
       musicOn: this.audio.isMusicOn(),
       expandAge: this.time - this.expandTime,
       fps: this.fps,
+      frameStats: { ...this.frameStats },
       overchargeCount: this.stats.overcharge > 0 ? 5 - (this.shotCounter % 5) : 0,
       buffs,
       drops: this.drops.map((d) => ({

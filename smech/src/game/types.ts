@@ -257,6 +257,26 @@ export interface HudState {
   expandAge: number;
   /** smoothed frames per second, for the optional performance readout */
   fps: number;
+  /**
+   * Frame-time breakdown for the detailed performance readout.
+   *
+   * FPS alone cannot say which half of the frame is slow, and this renderer
+   * has three distinct regimes (simulation, GPU submission, still-frame skip).
+   */
+  frameStats: FrameStats;
+}
+
+export interface FrameStats {
+  /** frames presented in the last second */
+  submit: number;
+  /** of those, how many were full redraws rather than held still frames */
+  awake: number;
+  /** rolling p50 / p90 of CPU simulation time per frame, milliseconds */
+  updateP50: number;
+  updateP90: number;
+  /** rolling p50 / p90 of GPU submission time per frame, milliseconds */
+  submitP50: number;
+  submitP90: number;
 }
 
 export interface GameStats {

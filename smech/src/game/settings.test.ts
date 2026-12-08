@@ -29,13 +29,13 @@ describe('settings normalisation', () => {
   });
 
   it('keeps valid values', () => {
-    const s = normaliseSettings({ sensitivity: 1.5, fov: 90, invertY: true, pitchAssist: false, quality: 'low', showFps: true, crosshair: false });
+    const s = normaliseSettings({ sensitivity: 1.5, fov: 90, invertY: true, pitchAssist: false, quality: 'low', perfReadout: 'detailed', crosshair: false });
     expect(s.sensitivity).toBe(1.5);
     expect(s.fov).toBe(90);
     expect(s.invertY).toBe(true);
     expect(s.pitchAssist).toBe(false);
     expect(s.quality).toBe('low');
-    expect(s.showFps).toBe(true);
+    expect(s.perfReadout).toBe('detailed');
     expect(s.crosshair).toBe(false);
   });
 

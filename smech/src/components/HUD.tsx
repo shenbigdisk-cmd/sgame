@@ -7,6 +7,7 @@ import type { HudBuff, HudState, HudWeapon, VehicleType, RadarBlip, WeaponId } f
 import { VEHICLES, WEAPON_INFO } from '../game/vehicles';
 import type { Settings } from '../game/settings';
 import type { ObjectiveWaypoint } from '../game/campaignWorld';
+import type { Tip } from '../game/onboarding';
 import { Icon } from './Icons';
 
 interface Props {
@@ -20,6 +21,8 @@ interface Props {
   onWeapon?: (id: WeaponId) => void;
   settings?: Settings;
   campaignTarget?: ObjectiveWaypoint;
+  /** first-run coaching card; absent once the player is on their own */
+  tip?: Tip | null;
 }
 
 const TWO_PI = Math.PI * 2;
@@ -549,13 +552,14 @@ export default function HUD({
   onUnstick,
   settings,
   campaignTarget,
+  tip,
 }: Props) {
   const accent = VEHICLES[vehicle].accent;
   // The overlay is buffered by the browser: skipping a frame where it is
   // pixel-identical costs nothing and saves a full HUD repaint.
   const revision = hudRevision(hud);
   const quiet = revision === lastQuietRevision.current;
-  const showFps = Boolean(settings?.showFps);
+  const perf = settings?.perfReadout ?? 'off';
   // Set after every commit, so a frame that did paint (update, load, hover)
   // can never be skipped just because its readouts happen to be unchanged.
   useEffect(() => {
@@ -703,11 +707,34 @@ export default function HUD({
           )}
         </div>
       )}
+      {tip && (
+        <aside className="cp-tip" role="note" aria-label={tip.title}>
+          <div className="cp-tip-head">
+            <i />
+            <span>{tip.title}</span>
+            {tip.keys && <kbd>{tip.keys}</kbd>}
+          </div>
+          <p>{tip.detail}</p>
+        </aside>
+      )}
       <footer className="cp-dock">
         <section className="flight-vitals" aria-label="Chassis instruments">
           <div className="flight-contact">
             <b style={{ color: alert }}>● {visibility}</b>
-            {showFps && <small className="cp-fps">{Math.round(hud.fps)} FPS</small>}
+            {perf !== 'off' && <small className="cp-fps">{Math.round(hud.fps)} FPS</small>}
+            {perf === 'detailed' && (
+              <small className="cp-perf" aria-label="Frame timing breakdown">
+                <span title="CPU simulation time per frame, 50th and 90th percentile">
+                  CPU {hud.frameStats.updateP50.toFixed(1)}/{hud.frameStats.updateP90.toFixed(1)}
+                </span>
+                <span title="GPU submission time per frame, 50th and 90th percentile">
+                  GPU {hud.frameStats.submitP50.toFixed(1)}/{hud.frameStats.submitP90.toFixed(1)}
+                </span>
+                <span title="Frames actually drawn out of frames presented; the rest were held still frames">
+                  DRAW {hud.frameStats.awake}/{hud.frameStats.submit}
+                </span>
+              </small>
+            )}
           </div>
           <div className="cp-vitals">
             {vitals.map((v) => {

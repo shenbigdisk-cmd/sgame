@@ -36,6 +36,10 @@ interface Props {
   garage: GarageState;
   onGarage: (garage: GarageState) => void;
   onOpenCampaign?: () => void;
+  /** the guided first run has not been played yet */
+  onboardPending?: boolean;
+  /** start the guided first run */
+  onStartTraining?: () => void;
 }
 const photos: Record<VehicleType, string> = { warden, pyre, glacier, gundam, type61, stryker };
 const roles: Record<VehicleType, string> = {
@@ -75,7 +79,7 @@ function Section({ n, children, aside }: { n: string; children: React.ReactNode;
   );
 }
 
-export default function Menu({ onStart, settings, onSettings, records, garage, onGarage, onOpenCampaign }: Props) {
+export default function Menu({ onStart, settings, onSettings, records, garage, onGarage, onOpenCampaign, onboardPending, onStartTraining }: Props) {
   const [page, setPage] = useState<Page>('Hangar');
   const [building, setBuilding] = useState(false);
   const [controls, setControls] = useState<ControlMode>('arcade');
@@ -162,6 +166,21 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
         </div>
       </header>
       <main className="op-main">
+        {onboardPending && onStartTraining && (
+          <aside className="op-onboard" aria-label="First sortie">
+            <div className="op-onboard-copy">
+              <b>NEW PILOT</b>
+              <p>
+                Fly a short guided sortie first: driving, gunnery and the Q/E ordnance racks,
+                explained in the cockpit as you go.
+              </p>
+            </div>
+            <button type="button" className="op-onboard-go" onClick={onStartTraining}>
+              <Icon name="radar" size={15} />
+              Start the guided sortie
+            </button>
+          </aside>
+        )}
         <div className="op-path">
           <span>
             COMMAND CENTER <i>/</i> <b>{page.toUpperCase()}</b>
