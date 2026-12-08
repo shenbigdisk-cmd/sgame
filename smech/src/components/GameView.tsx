@@ -17,6 +17,7 @@ import { TIPS, TRAINING_WAVES, tipFor, type Tip, type TipId } from '../game/onbo
 /** How long a coaching card stays up before it counts as read. */
 const TIP_SECONDS = 6;
 import UpgradeScreen from './UpgradeScreen';
+import StageClear, { stageClearBonus } from './StageClear';
 import SettingsPanel from './SettingsPanel';
 import { VEHICLES, type VehicleConfig } from '../game/vehicles';
 import * as THREE from 'three';
@@ -437,6 +438,19 @@ export default function GameView({
         />
       )}
       {touch && <TouchControls game={game} accent={accent} enabled={!!hud?.alive && !hud.offer && !loading} />}
+      {/*
+        The champion stage: the beat between the last kill and the draft. It is
+        deliberately not modal and not blurred — the mech underneath is doing
+        its victory gesture, and covering that up would waste it.
+      */}
+      {hud && !hud.offer && hud.victoryCountdown > 0 && !hud.salvageWindow && hud.alive && (
+        <StageClear
+          wave={hud.wave}
+          champion={(VEHICLES[vehicle].shortName || VEHICLES[vehicle].name).toUpperCase()}
+          bonus={stageClearBonus(hud.wave)}
+          accent={accent}
+        />
+      )}
       {hud?.offer && <UpgradeScreen hud={hud} accent={accent} onPick={(i) => gameRef.current?.pickUpgrade(i)} onHover={() => audio.playUiHover()} />}
       {loading && (
         <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-5 bg-[#070d0f] text-center" role="status" aria-live="polite">

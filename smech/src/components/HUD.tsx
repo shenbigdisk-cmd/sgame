@@ -246,7 +246,9 @@ function Notice({
         Linking {hud.relay.name} · {Math.floor(hud.relay.progress * 100)}%
       </>
     );
-  if (hud.victoryCountdown > 0) return <>Stage clear · draft in {Math.ceil(hud.victoryCountdown)}s</>;
+  // Deliberately no "stage clear, draft in Ns" line here: the champion banner
+  // (StageClear) announces the same beat with the same countdown, and two
+  // copies of it in two fonts over a victory gesture is noise.
   if (hud.dropInbound)
     return (
       <>
