@@ -391,6 +391,7 @@ const WEAPON_COMPONENTS: ComponentDef[] = [
   { id: 'x_mortar', slot: 'specialQ', name: 'INCENDIARY MORTARS', desc: 'Marks an area for burning mortar shells.', cost: 560, icon: 'mortar', weight: 3.4, power: 24, powerInterval: WEAPON_INFO.mortar.cooldown, weapon: 'mortar' },
   { id: 'x_overdrive', slot: 'specialQ', name: 'OVERDRIVE VENT', desc: 'Vent the reactor: speed, reload and a burn nova.', cost: 600, icon: 'overdrive', weight: 2.4, power: 45, powerInterval: WEAPON_INFO.overdrive.cooldown, weapon: 'overdrive' },
   { id: 'x_swarm', slot: 'specialQ', name: 'SWARM POD', desc: 'A wider salvo of cheaper rockets.', cost: 520, icon: 'missile', model: 'swarm', weight: 2.6, power: 20, powerInterval: WEAPON_INFO.missiles.cooldown, weapon: 'missiles' },
+  { id: 'x_beam_cannon', slot: 'specialQ', name: 'MINOVSKY BEAM CANNON', desc: 'A piercing Minovsky lance. Punches through every hull on the line and detonates at the far end.', cost: 720, icon: 'target', weight: 3.6, power: 60, powerInterval: WEAPON_INFO.beamcannon.cooldown, weapon: 'beamcannon' },
   { id: 'x_nova', slot: 'specialQ', name: 'STASIS NOVA', desc: 'A 26 m freezing pulse that locks enemies in place.', cost: 580, icon: 'nova', weight: 2.8, power: 50, powerInterval: WEAPON_INFO.nova.cooldown, weapon: 'nova' },
 ];
 
@@ -475,7 +476,7 @@ export const STARTER_EQUIPPED: Record<ComponentSlot, string> = {
 export const SLOT_WEAPONS: Record<'primary' | 'secondary' | 'special', WeaponId[]> = {
   primary: ['autocannon', 'scatter', 'coil'],
   secondary: ['cannon', 'cryoball', 'flame', 'cryo', 'emp'],
-  special: ['missiles', 'turret', 'orbital', 'cinder', 'mines', 'smoke', 'rail', 'mortar', 'overdrive', 'nova'],
+  special: ['missiles', 'turret', 'orbital', 'cinder', 'mines', 'smoke', 'rail', 'beamcannon', 'mortar', 'overdrive', 'nova'],
 };
 
 /* ------------------------------------------------------------------ *
@@ -548,8 +549,8 @@ export const PRESETS: Preset[] = [
       frame: 'f_gundam',
       primary: 'p_beam_rifle',
       secondary: 's_star_shield',
-      specialQ: 'x_rail',
-      specialE: 'x_overdrive',
+      specialQ: 'x_swarm',
+      specialE: 'x_beam_cannon',
       armour: 'h_luna_armor',
       reactor: 'c_minovsky',
       drive: 'd_mobile_suit',

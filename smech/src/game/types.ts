@@ -35,6 +35,7 @@ export type WeaponId =
   | 'mortar'
   | 'overdrive'
   | 'rail'
+  | 'beamcannon'
   | 'nova';
 export type Rarity = 'common' | 'rare' | 'epic';
 

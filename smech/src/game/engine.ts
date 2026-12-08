@@ -72,6 +72,27 @@ const TWO_PI = Math.PI * 2;
  */
 const STILL_HOLD = 0.5;
 
+/**
+ * The RX-78's Minovsky beam cannon.
+ *
+ * Balance target: it is a limited-charge special, so one clean shot should be
+ * worth roughly a third of a heavy hostile's health and still be worth firing
+ * into a crowd. Piercing keeps the damage honest — the falloff per extra hull
+ * stops a lucky line-up from erasing a whole wave.
+ */
+const BEAM_CANNON = {
+  damage: 190,
+  range: 320,
+  /** half-width of the lance core, in metres */
+  width: 1.1,
+  blastRadius: 13,
+  /** damage lost for each additional hull the lance crosses */
+  falloff: 0.22,
+  minFalloff: 0.34,
+  /** metres of shove applied to a survivor */
+  knockback: 2.6,
+};
+
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const wrapAngle = (a: number) => {
@@ -481,7 +502,7 @@ export class Game {
   private taken = new Map<string, number>();
   private perkList: { name: string; icon: string }[] = [];
   private owned = new Set<WeaponId>();
-  private weaponCd: Record<WeaponId, number> = { autocannon: 0, cannon: 0, scatter: 0, coil: 0, flame: 0, cryo: 0, cryoball: 0, emp: 0, cinder: 0, orbital: 0, mines: 0, smoke: 0, missiles: 0, turret: 0, mortar: 0, overdrive: 0, rail: 0, nova: 0 };
+  private weaponCd: Record<WeaponId, number> = { autocannon: 0, cannon: 0, scatter: 0, coil: 0, flame: 0, cryo: 0, cryoball: 0, emp: 0, cinder: 0, orbital: 0, mines: 0, smoke: 0, missiles: 0, turret: 0, mortar: 0, overdrive: 0, rail: 0, beamcannon: 0, nova: 0 };
   private shieldHp = 0;
   private shieldDelay = 0;
   /** stored reactor energy in kilojoules */
@@ -741,6 +762,8 @@ export class Game {
    * Lazily created because tests drive these methods on a bare prototype.
    */
   private fcsTmp?: THREE.Vector3;
+  /** scratch for beam-cannon knockback */
+  private fwdTmp = new THREE.Vector3();
   private tmpA = new THREE.Vector3();
   private tmpB = new THREE.Vector3();
   private tmpC = new THREE.Vector3();
@@ -3561,6 +3584,9 @@ export class Game {
     } else if (id === 'rail') {
       this.weaponCd.rail = this.weaponCooldown('rail');
       this.fireRail();
+    } else if (id === 'beamcannon') {
+      this.weaponCd.beamcannon = this.weaponCooldown('beamcannon');
+      this.fireBeamCannon();
     } else if (id === 'turret') {
       this.weaponCd.turret = this.weaponCooldown('turret');
       this.deployTurret();
@@ -3885,6 +3911,121 @@ export class Game {
     this.makeNoise(130);
     this.shake = Math.max(this.shake, 0.12);
     this.addFeed(this.evolved('rail') ? 'CHAIN REACTION - RAIL DISCHARGED' : 'RAILGUN DISCHARGED');
+  }
+
+  /**
+   * The RX-78's Minovsky beam cannon — the "white devil" shot.
+   *
+   * Unlike the Longbow railgun this does not stop at the first thing it
+   * touches: the lance punches through everything on the line (damage falls
+   * off with each hull it crosses), detonates a Minovsky shockwave at the far
+   * end, and throws whatever survives it backwards. That is what makes it the
+   * heavy button on the mobile suit rather than a second sniper rifle.
+   */
+  private fireBeamCannon() {
+    this.camera.updateMatrixWorld();
+    const muzzle = this.camera.localToWorld(this.muzzleLocal('utility').clone());
+    const { origin, dir: baseDir, camBackSkip } = this.getAimSightline();
+    const dir = baseDir.clone();
+    const assist = this.assistTarget(origin, dir, BEAM_CANNON.range, camBackSkip);
+    if (assist) dir.copy(this.enemyCenter(assist)).sub(origin).normalize();
+    const limit = this.traceCover(origin, dir, BEAM_CANNON.range);
+
+    // Every hostile whose centre lies within the lance's core radius is hit,
+    // nearest first, and the beam keeps going.
+    const pierced: { enemy: Enemy; at: number }[] = [];
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      const to = this.enemyCenter(enemy).sub(origin);
+      const along = to.dot(dir);
+      if (along <= 0 || along >= limit) continue;
+      const sideSq = to.lengthSq() - along * along;
+      const core = enemy.radius + BEAM_CANNON.width;
+      if (sideSq > core * core) continue;
+      pierced.push({ enemy, at: along });
+    }
+    pierced.sort((a, b) => a.at - b.at);
+
+    // the lance still stops on terrain / buildings, but barrels are fair game
+    let barrel: ExplosiveBarrel | null = null;
+    for (const item of this.explosiveBarrels) {
+      if (item.destroyed) continue;
+      const to = item.pos.clone().sub(origin);
+      const along = to.dot(dir);
+      if (along <= 0 || along >= limit) continue;
+      if (to.lengthSq() - along * along < 2.4) { barrel = item; break; }
+    }
+    const end = pierced.length
+      ? origin.clone().addScaledVector(dir, Math.min(limit, pierced[pierced.length - 1].at + 6))
+      : origin.clone().addScaledVector(dir, limit);
+
+    this.weaponFx.minovskyBeam(muzzle, end);
+    this.flashLight(end, 260);
+    this.muzzleLight.position.copy(this.muzzleLocal('utility'));
+    this.muzzleLight.intensity = 520;
+
+    const base = BEAM_CANNON.damage * this.stats.railDmgMul;
+    for (let i = 0; i < pierced.length; i++) {
+      const { enemy } = pierced[i];
+      const falloff = Math.max(BEAM_CANNON.minFalloff, 1 - i * BEAM_CANNON.falloff);
+      const damage = base * falloff;
+      this.elementBurst(this.enemyCenter(enemy), 'electric', 18);
+      this.damageEnemy(enemy, damage);
+      if (enemy.alive) this.knockback(enemy, dir, BEAM_CANNON.knockback * falloff);
+      // each hull the beam crosses throws its own secondary arc
+      if (i > 0) {
+        const previous = this.enemyCenter(pierced[i - 1].enemy);
+        this.weaponFx.beam(previous, this.enemyCenter(enemy), 0x9df4ff, 0.1, 0.34, true);
+      }
+      if (this.evolved('rail') && i === 0) {
+        const used = new Set<Enemy>([enemy]);
+        let previous = this.enemyCenter(enemy);
+        for (const multiplier of [0.55, 0.35]) {
+          const next = this.linkTarget(previous, used, 30);
+          if (!next) break;
+          used.add(next);
+          const destination = this.enemyCenter(next);
+          this.weaponFx.beam(previous, destination, 0x95edff, 0.09, 0.42, true);
+          this.elementBurst(destination, 'electric', 16);
+          this.damageEnemy(next, damage * multiplier);
+          previous = destination;
+        }
+      }
+    }
+    if (barrel) this.damageBarrel(barrel, base);
+
+    // the far end of the shot opens a real hole in the battlefield
+    const blast = BEAM_CANNON.blastRadius;
+    this.weaponFx?.shockwave(end, blast * 1.5, 0xcdf8ff, 0.55);
+    this.explosion(end, 1.6, false);
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || pierced.some((p) => p.enemy === enemy)) continue;
+      const d = enemy.pos.distanceTo(end);
+      if (d < blast) this.damageEnemy(enemy, base * 0.4 * (1 - d / blast));
+    }
+
+    this.audio.playBeamCannon();
+    this.makeNoise(170);
+    this.shake = Math.max(this.shake, 0.4);
+    this.addFeed(
+      pierced.length > 1
+        ? `MINOVSKY LANCE - ${pierced.length} HULLS PIERCED`
+        : 'MINOVSKY LANCE DISCHARGED',
+    );
+    this.wakeRender();
+  }
+
+  /** Shove a surviving hostile away from a beam impact. */
+  private knockback(enemy: Enemy, dir: THREE.Vector3, force: number) {
+    if (force <= 0) return;
+    const push = this.fwdTmp.copy(dir).setY(0);
+    if (push.lengthSq() < 1e-4) return;
+    push.normalize().multiplyScalar(force);
+    enemy.pos.x += push.x;
+    enemy.pos.z += push.z;
+    enemy.pos.y = heightAt(enemy.pos.x, enemy.pos.z);
+    const cfg = enemy.cfg;
+    if (cfg) enemy.lockTimer = Math.max(enemy.lockTimer, 0.35);
   }
 
   private makeStrikeMarker() {
