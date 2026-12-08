@@ -533,11 +533,20 @@ class Pool {
 // ---------------------------------------------------------------------------
 // Map builder
 // ---------------------------------------------------------------------------
+/**
+ * A cluster of fuel drums.
+ *
+ * Drums are pure decoration once placed: every cluster in the sector shares
+ * one instanced draw per part instead of six, and blowing one up hides its
+ * instance rather than tearing a scene-graph branch down.
+ */
 export interface ExplosiveBarrel {
   group: THREE.Group;
   pos: THREE.Vector3;
   hp: number;
   destroyed: boolean;
+  /** hide this cluster's drums after they detonate */
+  hide?: () => void;
 }
 
 interface FieldRelay {
@@ -560,12 +569,19 @@ export interface MapResult {
   setBoundaryVisible: (visible: boolean) => void;
   /** per-frame animation (turbines, radar dishes, fence shimmer) */
   animate: (dt: number, t: number) => void;
+  /**
+   * World positions of props that keep moving on their own (turbine rotors,
+   * radar dishes, relay beacons). The render loop uses them to decide whether
+   * a frame with a parked mech can still change on screen.
+   */
+  motionPoints: THREE.Vector3[];
 }
 
 export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWreck: () => THREE.Group, layout: Layout): MapResult {
   const theme = layout.theme;
   const fires: THREE.Vector3[] = [];
   const barrels: ExplosiveBarrel[] = [];
+  const motionPoints: THREE.Vector3[] = [];
   const animators: ((dt: number, t: number) => void)[] = [];
   resetColliderGrid();
   const structures = new StructureField(obstacles,heightAt);
@@ -975,30 +991,64 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     const y = baseY(x, z, len / 2);
     if (berms.add(x, y + 0.95, z, len, 1.9, 2.4, rot, 0, 0, sandbagColor)) addBox(x, z, len / 2, 1.2, 1.9, rot, y);
   };
-  const addBarrel = (x: number, z: number) => {
-    const group = new THREE.Group();
-    const body = new THREE.Mesh(barrelGeo, barrelMat);
-    body.position.y = 1.05;
-    const band = new THREE.Mesh(bandGeo, bandMat);
-    band.position.y = 1.05;
-    group.add(body, band);
-    const y = heightAt(x, z);
-    group.position.set(x, y, z);
-    setShadows(group);
-    parent.add(group);
-    barrels.push({ group, pos: new THREE.Vector3(x, y + 1.05, z), hp: 20, destroyed: false });
-  };
+  // The whole sector's fuel drums share two instanced draws (body + band).
+  // A cluster is still one explosive obstacle, and it hides its drums on
+  // detonation like the old per-cluster groups did.
   const barrelGeo = new THREE.CylinderGeometry(0.68, 0.72, 2.1, 18);
   const bandGeo = new THREE.CylinderGeometry(0.73, 0.73, 0.2, 18);
   const barrelMat = new THREE.MeshStandardMaterial({ color: 0xac392a, roughness: 0.55, metalness: 0.55 });
   enhanceObstacleMaterial(barrelMat, { wearAmount: 0.7, rustAmount: 0.6 });
   const bandMat = new THREE.MeshStandardMaterial({ color: 0xe8bd62, roughness: 0.7, emissive: 0x4b2109, emissiveIntensity: 0.3 });
+  const BARREL_CAP = 96;
+  const barrelBodies = new THREE.InstancedMesh(barrelGeo, barrelMat, BARREL_CAP);
+  const barrelBands = new THREE.InstancedMesh(bandGeo, bandMat, BARREL_CAP);
+  for (const mesh of [barrelBodies, barrelBands]) {
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+  }
+  let barrelCount = 0;
+  const barrelPlaceholder = new THREE.Group();
+  const addBarrel = (x: number, z: number) => {
+    const y = heightAt(x, z);
+    // A cluster owns up to four drums: the barrels placed within one
+    // `barrelCluster` call are hidden together when the cluster is destroyed.
+    const slot = barrelCount;
+    if (slot >= BARREL_CAP) return;
+    const o = barrelPlaceholder.clone();
+    o.position.set(x, y, z);
+    o.updateMatrix();
+    barrelBodies.setMatrixAt(slot, o.matrix);
+    barrelBands.setMatrixAt(slot, o.matrix);
+    barrelCount++;
+    barrelBodies.count = barrelCount;
+    barrelBands.count = barrelCount;
+    const cluster = barrels[barrels.length - 1];
+    if (!cluster) return;
+    // group.center stays at the cluster origin; the drums are the instances
+    cluster.hide = () => {
+      const dead = new THREE.Matrix4().makeScale(0, 0, 0);
+      barrelBodies.setMatrixAt(slot, dead);
+      barrelBands.setMatrixAt(slot, dead);
+      barrelBodies.instanceMatrix.needsUpdate = true;
+      barrelBands.instanceMatrix.needsUpdate = true;
+    };
+  };
   const barrelCluster = (x: number, z: number, n: number) => {
+    const group = barrelPlaceholder.clone();
+    const y = Math.min(heightAt(x, z), heightAt(x + 1.6, z), heightAt(x - 1.6, z), heightAt(x, z + 1.6), heightAt(x, z - 1.6));
+    group.position.set(x, y, z);
+    const cluster: ExplosiveBarrel = { group, pos: new THREE.Vector3(x, y + 1.05, z), hp: 20, destroyed: false };
+    barrels.push(cluster);
+    const before = barrelCount;
     for (let i = 0; i < n; i++) {
       const bx = x + rand(-2.4, 2.4);
       const bz = z + rand(-2.4, 2.4);
       if (!inWater(bx, bz) && free(bx, bz, 0.8, 0.8, 0, 1.4)) addBarrel(bx, bz);
     }
+    if (barrelCount === before) barrels.pop();
   };
   const wreckBatch = new WreckBatch(parent, makeWreck);
   const statueBatch = new WreckBatch(parent, makeWreck, true);
@@ -1566,6 +1616,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
       parent.add(g);
       addCircle(rx, rz, 1.3, 7, y);
       radarDishes.push(dishPivot);
+      motionPoints.push(new THREE.Vector3(rx, y + 5, rz));
     }
     barrelCluster(d.x + rand(-8, 8), d.z + rand(-8, 8), 4);
     for (let i = 0; i < 6; i++) {
@@ -1946,6 +1997,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     animators.push((dt) => {
       rotor.rotation.z += dt * speed;
     });
+    motionPoints.push(new THREE.Vector3(x, y + 30, z));
     made++;
   }
   // pylon lines with sagging cables between far-apart districts
@@ -2072,6 +2124,7 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
         structures.register(addBox(wx,wz,5.4,1.1,high,facing,wy),screen,'RELAY SCREEN',75);
       }
       relays.push({marker, reward, charge: 0, claimed: false});
+      motionPoints.push(new THREE.Vector3(x, y + 6, z));
       break;
     }
   }
@@ -2085,6 +2138,75 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   // ---- pack the parked wrecks into instanced draws -----------------------
   wreckBatch.flush();
   statueBatch.flush();
+
+  // ---- weld the static dressing into per-material draws -------------------
+  // Any subtree that never moves in a frame — buildings, tanks, cranes,
+  // gantries, bridges, the plaza — is drawn once per material instead of once
+  // per model part. Animated props (turbine rotors, radar dishes, relay
+  // beacons) and interactive props (fuel drums, breach collars, doors, fence
+  // posts) are left untouched. castShadow/receiveShadow are part of a mesh's
+  // draw state, so parts are only merged with parts that share both flags.
+  parent.updateMatrixWorld(true);
+  const weldGroups = new Map<string, { material: THREE.Material; cast: boolean; receive: boolean; parts: { geo: THREE.BufferGeometry; local: THREE.Matrix4 }[] }>();
+  {
+    const animated = new Set<THREE.Object3D>();
+    for (const prop of [...radarDishes, ...animators]) {
+      if (prop && (prop as THREE.Object3D).isObject3D) {
+        for (let cur: THREE.Object3D | null = prop as THREE.Object3D; cur; cur = cur.parent) animated.add(cur);
+      }
+    }
+    const isAnimated = (o: THREE.Object3D) => {
+      for (let cur: THREE.Object3D | null = o; cur; cur = cur.parent) if (animated.has(cur)) return true;
+      return false;
+    };
+    const interactive = new Set(['breach-band', 'barrel', 'door']);
+    const bucket = (mesh: THREE.Mesh, key: string) => {
+      const src = weldGroups.get(key);
+      if (src) src.parts.push({ geo: mesh.geometry, local: mesh.matrixWorld.clone() });
+      else weldGroups.set(key, {
+        material: mesh.material as THREE.Material,
+        cast: mesh.castShadow,
+        receive: mesh.receiveShadow,
+        parts: [{ geo: mesh.geometry, local: mesh.matrixWorld.clone() }],
+      });
+    };
+    parent.traverse((o) => {
+      const m = o as THREE.Mesh & { isInstancedMesh?: boolean };
+      if (!m.isMesh || m.isInstancedMesh) return;
+      if (Array.isArray(m.material) || m.material.transparent) return;
+      if (interactive.has(m.name)) return;
+      if (isAnimated(m)) return;
+      const key = `${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${m.material.uuid}`;
+      bucket(m, key);
+    });
+  }
+  const weldedMeshes: THREE.Mesh[] = [];
+  const inverseRoot = new THREE.Matrix4().copy(parent.matrixWorld).invert();
+  for (const [, group] of weldGroups) {
+    if (group.parts.length < 2) continue;
+    const geometry = weldParts(group.parts);
+    if (!geometry) continue;
+    geometry.applyMatrix4(inverseRoot);
+    const mesh = new THREE.Mesh(geometry, group.material);
+    mesh.castShadow = group.cast;
+    mesh.receiveShadow = group.receive;
+    mesh.name = 'welded-static';
+    weldedMeshes.push(mesh);
+  }
+  if (weldedMeshes.length) {
+    // Hide exactly the parts that went into a weld; everything a weld could
+    // not digest stays visible and keeps drawing as before.
+    parent.traverse((o) => {
+      const m = o as THREE.Mesh & { isInstancedMesh?: boolean };
+      if (!m.isMesh || m.isInstancedMesh) return;
+      if (Array.isArray(m.material) || m.material.transparent) return;
+      const key = `${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${m.material.uuid}`;
+      const group = weldGroups.get(key);
+      if (!group || group.parts.length < 2) return;
+      m.visible = false;
+    });
+    for (const mesh of weldedMeshes) parent.add(mesh);
+  }
 
   // ---- shadow budget ------------------------------------------------------
   // The sun's shadow map covers the whole sector, so at that texel density a
@@ -2103,5 +2225,5 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     if (r < MIN_CASTER_RADIUS) m.castShadow = false;
   });
 
-  return { structures, relays, fires, barrels, waterTexture, setRadius, setBoundaryVisible, animate };
+  return { structures, relays, fires, barrels, waterTexture, setRadius, setBoundaryVisible, animate, motionPoints };
 }

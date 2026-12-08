@@ -14,6 +14,10 @@ type Harness = {
   scene: THREE.Scene;
   craters: Crater[];
   wrecks: unknown[];
+  /** crater stamping announces a redraw, so the wake flag has to exist */
+  wakeRender: () => void;
+  dirty: boolean;
+  frameAwake: boolean;
 };
 
 function harness(): { game: Harness; disposed: () => number; watch: () => void } {
@@ -22,6 +26,9 @@ function harness(): { game: Harness; disposed: () => number; watch: () => void }
     scene: new THREE.Scene(),
     craters: [],
     wrecks: [],
+    wakeRender: () => undefined,
+    dirty: false,
+    frameAwake: false,
   };
   let count = 0;
   const watch = () => {

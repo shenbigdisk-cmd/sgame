@@ -86,7 +86,7 @@ describe('sector resources', () => {
     });
     expect(small).toEqual([]);
     // The landmark props still cast; only the small dressing is skipped.
-    expect(casters).toBeGreaterThan(200);
+    expect(casters).toBeGreaterThan(160);
     disposeSectorTextures();
   });
 });

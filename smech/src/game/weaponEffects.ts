@@ -1005,6 +1005,19 @@ export class WeaponEffects {
     this.casingMesh.visible = false;
   }
 
+  /** Whether any effect is still animating (used to detect a still frame). */
+  busy() {
+    return (
+      this.activeLances.length > 0 ||
+      this.activeRings.length > 0 ||
+      this.activeArcs.length > 0 ||
+      this.activeDomes.length > 0 ||
+      this.lightnings.length > 0 ||
+      this.scorchClock > 0 ||
+      this.casingClock > 0
+    );
+  }
+
   dispose() {
     while (this.lightnings.length) this.removeLightning(0);
     for (const l of [...this.activeLances.map((a) => a.mesh), ...this.freeLances]) {

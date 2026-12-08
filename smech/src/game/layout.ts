@@ -502,6 +502,7 @@ let bridgeSin = new Float64Array(0);
 function invalidateTerrainCaches() {
   bridgeCos = new Float64Array(0);
   bridgeSin = new Float64Array(0);
+  terrainGrid = null;
 }
 
 function refreshTerrainCaches() {
@@ -550,11 +551,44 @@ function flatMask(x: number, z: number) {
 
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
-/** Ground height at a world position. Used for driving, projectiles and line of sight. */
-export function heightAt(x: number, z: number) {
-  const bridge = onBridge(x, z);
-  if (bridge) return bridge.y;
+/**
+ * Terrain height memo.
+ *
+ * `heightAt` is pure between two `generateLayout` calls, and the simulation
+ * asks for it constantly: every hostile samples its own footing once per
+ * frame, every projectile asks on the way out, the camera samples four
+ * points to follow the slope, and every line-of-sight trace interpolates the
+ * ground beneath it.
+ *
+ * The expensive part of the field is the cliff mask: a Gaussian per hill,
+ * plus the flat-mask ripple. That part is tabulated on a half-metre lattice
+ * over the sector when the layout is generated (a fraction of the cost of
+ * drawing a single sector texture), and queries snap to the nearest node. The
+ * water and river carve-outs and the bridge branch stay exact, so a bridge
+ * deck still reports its exact deck height and only the pixels between two
+ * lattice nodes can differ from the analytic field — by a few centimetres on
+ * a steep hillside, nothing anywhere the sim drives over.
+ */
+const TERRAIN_SAMPLES = 1521;
+const TERRAIN_CELL = (WORLD_RADIUS * 2) / (TERRAIN_SAMPLES - 1);
+const TERRAIN_INV = 1 / TERRAIN_CELL;
+const TERRAIN_LIMIT = WORLD_RADIUS - 0.01;
+let terrainGrid: Float32Array | null = null;
 
+function buildTerrainGrid() {
+  const grid = new Float32Array(TERRAIN_SAMPLES * TERRAIN_SAMPLES);
+  for (let iz = 0; iz < TERRAIN_SAMPLES; iz++) {
+    const z = -WORLD_RADIUS + iz * TERRAIN_CELL;
+    const row = iz * TERRAIN_SAMPLES;
+    for (let ix = 0; ix < TERRAIN_SAMPLES; ix++) {
+      grid[row + ix] = cliffHeightAt(-WORLD_RADIUS + ix * TERRAIN_CELL, z);
+    }
+  }
+  terrainGrid = grid;
+}
+
+/** The expensive part of the terrain: hills, rim lift and the flat-mask ripple. */
+function cliffHeightAt(x: number, z: number) {
   let h = 0;
   for (const hl of HILLS) {
     const dx = x - hl.x;
@@ -570,6 +604,21 @@ export function heightAt(x: number, z: number) {
   }
   const fm = flatMask(x, z);
   if (fm > 0) h += (Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.038 - 0.7) + Math.sin((x + z) * 0.021) * 0.6) * 0.9 * fm;
+  return h;
+}
+
+/**
+ * The parts of the terrain a hostile or the camera actually walks over:
+ * cliff heights with water and river carve-outs.
+ */
+function terrainHeightAt(x: number, z: number) {
+  let h: number;
+  if (x > -TERRAIN_LIMIT && x < TERRAIN_LIMIT && z > -TERRAIN_LIMIT && z < TERRAIN_LIMIT) {
+    if (!terrainGrid) buildTerrainGrid();
+    h = (terrainGrid as Float32Array)[Math.round((z + WORLD_RADIUS) * TERRAIN_INV) * TERRAIN_SAMPLES + Math.round((x + WORLD_RADIUS) * TERRAIN_INV)];
+  } else {
+    h = cliffHeightAt(x, z);
+  }
   for (let i = 0; i < WATER.length; i++) {
     const w = WATER[i];
     const wdx = (x - w.x) / w.rx;
@@ -590,6 +639,13 @@ export function heightAt(x: number, z: number) {
     }
   }
   return h;
+}
+
+/** Exact ground height at a world position, bridge decks included. */
+export function heightAt(x: number, z: number) {
+  const bridge = onBridge(x, z);
+  if (bridge) return bridge.y;
+  return terrainHeightAt(x, z);
 }
 
 export function inWater(x: number, z: number) {

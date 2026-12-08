@@ -7,10 +7,12 @@ describe('render quality budget', () => {
   it('synchronizes resolution and disables shadows at the lowest tier', () => {
     const harness = {
       quality: 2,
+      renderScale: 1,
       softwareRenderer: false,
       settings: { ...DEFAULT_SETTINGS },
       renderer: { setPixelRatio: vi.fn(), shadowMap: { enabled: true } },
       onResize: vi.fn(),
+      basePixelRatio: Game.prototype['basePixelRatio' as never],
     };
     const setQuality = (Game.prototype as unknown as { setRenderQuality: (tier: number) => void }).setRenderQuality;
     setQuality.call(harness, 1);
@@ -22,6 +24,40 @@ describe('render quality budget', () => {
     harness.softwareRenderer = true;
     setQuality.call(harness, 0);
     expect(harness.renderer.setPixelRatio).toHaveBeenLastCalledWith(0.65);
+    // the adaptive scale multiplies whatever the tier asks for
+    harness.renderScale = 0.7;
+    setQuality.call(harness, 0);
+    expect(harness.renderer.setPixelRatio).toHaveBeenLastCalledWith(0.65 * 0.7);
+  });
+
+  it('scales render resolution before dropping bloom or shadows', () => {
+    const harness = {
+      quality: 2, renderScale: 1, softwareRenderer: false,
+      settings: { ...DEFAULT_SETTINGS },
+      renderer: { setPixelRatio: vi.fn(), shadowMap: { enabled: true } },
+      onResize: vi.fn(),
+      perfSamples: 0, perfSlow: 0, paused: false, upgrading: false,
+      setRenderScale: vi.fn(),
+      setRenderQuality: vi.fn(),
+      sun: null,
+      basePixelRatio: Game.prototype['basePixelRatio' as never],
+      ...{},
+    };
+    const loopHarness = harness as unknown as {
+      perfSamples: number; perfSlow: number;
+      setRenderScale: ReturnType<typeof vi.fn>;
+      setRenderQuality: ReturnType<typeof vi.fn>;
+    };
+    const adapt = Game.prototype['adaptRenderBudget' as never] as unknown as (frameMs: number, raw: number) => void;
+    // thirty long frames (about a second of stutter) earn the first step
+    for (let i = 0; i < 30; i++) adapt.call(loopHarness, 40, 0.03);
+    expect(loopHarness.setRenderScale).toHaveBeenCalledWith(0.85);
+    expect(loopHarness.setRenderQuality).not.toHaveBeenCalled();
+    harness.renderScale = 0.7;
+    loopHarness.perfSamples = 0;
+    loopHarness.perfSlow = 0;
+    for (let i = 0; i < 30; i++) adapt.call(loopHarness, 40, 0.03);
+    expect(loopHarness.setRenderQuality).toHaveBeenCalledWith(1);
   });
 
   it('only resets adaptive quality when the quality setting actually changes', () => {
