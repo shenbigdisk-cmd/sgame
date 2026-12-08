@@ -5,6 +5,8 @@
 
 export type QualityMode = 'auto' | 'high' | 'medium' | 'low';
 
+export type PerfReadout = 'off' | 'fps' | 'detailed';
+
 export interface Settings {
   /** Mouse / touch look sensitivity multiplier. */
   sensitivity: number;
@@ -22,8 +24,14 @@ export interface Settings {
   volume: number;
   /** Music volume, 0..1. */
   music: number;
-  /** Draw a frame-time / FPS readout in the HUD. */
-  showFps: boolean;
+  /**
+   * Performance readout detail.
+   *
+   * `off` draws nothing, `fps` is the old single number, and `detailed` adds
+   * the frame-time percentiles and how many of the frames were real redraws
+   * versus held still frames.
+   */
+  perfReadout: PerfReadout;
   /** Draw the cockpit crosshair. */
   crosshair: boolean;
 }
@@ -37,7 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weather: false,
   volume: 0.75,
   music: 0.6,
-  showFps: false,
+  perfReadout: 'off',
   crosshair: true,
 };
 
@@ -61,7 +69,13 @@ export function normaliseSettings(raw: unknown): Settings {
   if (typeof src.invertY === 'boolean') out.invertY = src.invertY;
   if (typeof src.pitchAssist === 'boolean') out.pitchAssist = src.pitchAssist;
   if (typeof src.weather === 'boolean') out.weather = src.weather;
-  if (typeof src.showFps === 'boolean') out.showFps = src.showFps;
+  if (src.perfReadout === 'off' || src.perfReadout === 'fps' || src.perfReadout === 'detailed') {
+    out.perfReadout = src.perfReadout;
+  } else {
+    // migrate the old boolean: it meant the single-number readout
+    const legacy = (src as { showFps?: unknown }).showFps;
+    if (typeof legacy === 'boolean') out.perfReadout = legacy ? 'fps' : 'off';
+  }
   if (typeof src.crosshair === 'boolean') out.crosshair = src.crosshair;
   if (src.quality === 'auto' || src.quality === 'high' || src.quality === 'medium' || src.quality === 'low') out.quality = src.quality;
   out.sensitivity = clamp(out.sensitivity, 0.25, 3);

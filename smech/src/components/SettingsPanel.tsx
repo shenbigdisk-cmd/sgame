@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { DEFAULT_SETTINGS, type QualityMode, type Settings } from '../game/settings';
+import { DEFAULT_SETTINGS, type PerfReadout, type QualityMode, type Settings } from '../game/settings';
 
 interface Props {
   settings: Settings;
@@ -11,6 +11,12 @@ interface Props {
 
 const DISPLAY = "'Orbitron', 'Share Tech Mono', monospace";
 const MONO = "'Share Tech Mono', 'Courier New', monospace";
+
+const PERF_LABEL: Record<PerfReadout, string> = {
+  off: 'OFF',
+  fps: 'FPS',
+  detailed: 'DETAILED',
+};
 
 const QUALITY_LABEL: Record<QualityMode, string> = { auto: 'AUTO', low: 'LOW', medium: 'MEDIUM', high: 'HIGH' };
 
@@ -157,7 +163,19 @@ export default function SettingsPanel({ settings, onChange, accent = '#8fdbe1', 
       </div>
       <div className="settings-row">
         <span className="settings-label">PERFORMANCE READOUT</span>
-        <Toggle on={settings.showFps} onChange={(v) => patch({ showFps: v })} label="Show performance readout" />
+        <div className="settings-choice" role="group" aria-label="Performance readout detail">
+          {(Object.keys(PERF_LABEL) as PerfReadout[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={settings.perfReadout === mode}
+              className={settings.perfReadout === mode ? 'active' : ''}
+              onClick={() => patch({ perfReadout: mode })}
+            >
+              {PERF_LABEL[mode]}
+            </button>
+          ))}
+        </div>
       </div>
 
       <p className="settings-note" style={{ fontFamily: MONO }}>

@@ -1659,3 +1659,57 @@
   .is-hangar .op-hero-copy p { display: none; }
   .is-hangar .op-recon { height: 42px; }
 }
+
+/*
+ * First-sortie invitation.
+ *
+ * Shown on the hangar only until the guided run has been played once. It is
+ * deliberately above the hero rather than a modal: it must not block a player
+ * who already knows what they are doing from going straight to Story Mode.
+ */
+.op-onboard {
+  display: flex;
+
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: linear-gradient(90deg, rgba(192, 239, 115, 0.12), rgba(192, 239, 115, 0.02));
+  border: 1px solid rgba(192, 239, 115, 0.34);
+  border-left: 3px solid var(--lime);
+}
+.op-onboard-copy b {
+  display: block;
+  font: 11px var(--mono);
+  letter-spacing: 0.18em;
+  color: var(--lime);
+  margin-bottom: 4px;
+}
+.op-onboard-copy p {
+  margin: 0;
+  max-width: 54ch;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #c2cbbd;
+}
+.op-onboard-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  font: 11px var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #101b12;
+  background: var(--lime);
+  border: none;
+  white-space: nowrap;
+}
+.op-onboard-go:hover,
+.op-onboard-go:focus-visible {
+  filter: brightness(1.1);
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}

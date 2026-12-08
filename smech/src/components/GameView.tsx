@@ -12,6 +12,10 @@ import type { SoundtrackDirector } from '../game/soundtrack';
 import HUD from './HUD';
 import CampaignHUD from './CampaignHUD';
 import TouchControls from './TouchControls';
+import { TIPS, TRAINING_WAVES, tipFor, type Tip, type TipId } from '../game/onboarding';
+
+/** How long a coaching card stays up before it counts as read. */
+const TIP_SECONDS = 6;
 import UpgradeScreen from './UpgradeScreen';
 import SettingsPanel from './SettingsPanel';
 import { VEHICLES, type VehicleConfig } from '../game/vehicles';
@@ -40,6 +44,10 @@ interface Props {
   onGameOver: (s: GameStats) => void;
   onAbort: () => void;
   campaignMission?: CampaignMission | null;
+  /** first-run coaching is active for this sortie */
+  training?: boolean;
+  /** the player finished (or dismissed) the guided run */
+  onTrainingDone?: () => void;
   /** earned campaign skill ranks; wired into the sim only while a mission runs */
   pilotSkills?: PilotSkillRanks;
   /** mission threat rating, scaled into hostile hull and damage */
@@ -72,6 +80,8 @@ export default function GameView({
   onGameOver,
   onAbort,
   campaignMission,
+  training = false,
+  onTrainingDone,
   pilotSkills,
   threat,
   startHullMul,
@@ -166,6 +176,28 @@ export default function GameView({
   }, [paint]);
   const touch = useMemo(() => isTouchDevice(), []);
 
+  /**
+   * First-run coaching.
+   *
+   * Kept in refs and folded into a single state value, because the tip is
+   * derived from the HUD snapshot roughly every 66 ms and re-rendering the
+   * whole cockpit (or worse, restarting the engine effect) on every update
+   * would undo the frame work. The engine effect must not depend on any of it.
+   */
+  const [tip, setTip] = useState<Tip | null>(null);
+  const trainingRef = useRef<{
+    hasMoved: boolean;
+    hasFired: boolean;
+    hasUsedOrdnance: boolean;
+    wave: number;
+    seen: Partial<Record<TipId, boolean>>;
+    /** when the current tip appeared, so it can retire itself */
+    shownAt?: number;
+    /** rack charges the moment training started, to detect a spent charge */
+    ordnanceStart?: number;
+    ordnanceStartE?: number;
+  }>({ hasMoved: false, hasFired: false, hasUsedOrdnance: false, wave: 0, seen: {} });
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -202,6 +234,40 @@ export default function GameView({
           },
           onHud: (nextHud) => {
             setHud(nextHud);
+            if (training) {
+              const t = trainingRef.current;
+              if (Math.abs(nextHud.speed) > 0.4) t.hasMoved = true;
+              if (nextHud.priReady < 0.999) t.hasFired = true;
+              const q = nextHud.weapons[2]?.charges;
+              const e = nextHud.weapons[3]?.charges;
+              // the first sighting of live racks is the baseline; a later drop
+              // means a charge was actually spent
+              if (t.ordnanceStart === undefined && q !== undefined) t.ordnanceStart = q;
+              if (t.ordnanceStartE === undefined && e !== undefined) t.ordnanceStartE = e;
+              if (q !== undefined && t.ordnanceStart !== undefined && q < t.ordnanceStart) t.hasUsedOrdnance = true;
+              if (e !== undefined && t.ordnanceStartE !== undefined && e < t.ordnanceStartE) t.hasUsedOrdnance = true;
+              t.wave = Math.max(t.wave, nextHud.wave);
+              const next = tipFor({
+                wave: t.wave,
+                hasMoved: t.hasMoved,
+                hasFired: t.hasFired,
+                hasUsedOrdnance: t.hasUsedOrdnance,
+                crateInbound: nextHud.drops.length > 0,
+                seen: t.seen,
+              });
+              setTip((prev) => (prev?.id === next ? prev : next ? TIPS[next] : null));
+              // a shown tip retires itself once the player has had time to read
+              // it; retiring on show would flash it for a single frame
+              if (next && t.shownAt === undefined) t.shownAt = nextHud.time;
+              if (next && t.shownAt !== undefined && nextHud.time - t.shownAt > TIP_SECONDS) {
+                t.seen[next] = true;
+                t.shownAt = undefined;
+              } else if (!next) {
+                t.shownAt = undefined;
+              }
+              // the guided run hands over once the first few waves are cleared
+              if (t.wave > TRAINING_WAVES) onTrainingDone?.();
+            }
             const now = performance.now();
             const engine = campaignEngineRef.current;
             const currentSoundtrack = soundtrackRef.current;
@@ -288,6 +354,9 @@ export default function GameView({
       gameRef.current = null;
       setGame(null);
     };
+    // Deliberately *not* depending on `training` or `onTrainingDone`: a tip
+    // firing or retiring must never tear down and rebuild the whole engine.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vehicle, config, stepWeight, mechName, controls, seed, audio, touch, onLoot, campaignMission]);
 
   // live cockpit preferences are pushed into the running simulation
@@ -327,6 +396,7 @@ export default function GameView({
           onExtract={() => gameRef.current?.extractNow()}
           onWeapon={(id) => gameRef.current?.useWeapon(id)}
           campaignTarget={campaignMission ? campaignTarget : undefined}
+          tip={training && hud?.alive ? tip : null}
         />
       )}
       {campaignMission && (

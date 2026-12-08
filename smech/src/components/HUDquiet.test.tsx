@@ -87,6 +87,7 @@ function hud(overrides: Partial<HudState> = {}): HudState {
     expandIn: 2,
     expandAge: 9,
     fps: 60,
+    frameStats: { submit: 60, awake: 60, updateP50: 0.4, updateP90: 0.9, submitP50: 2, submitP90: 3 },
     overchargeCount: 0,
     buffs: [],
     drops: [],
