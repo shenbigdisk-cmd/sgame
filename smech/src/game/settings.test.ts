@@ -1,5 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, loadSettings, normaliseSettings, saveSettings } from './settings';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_SETTINGS,
+  SETTINGS_STORAGE_KEY,
+  defaultSettings,
+  loadSettings,
+  normaliseSettings,
+  prefersMobileQuality,
+  saveSettings,
+} from './settings';
 
 if (typeof localStorage === 'undefined' || typeof localStorage.clear !== 'function') {
   const store = new Map<string, string>();
@@ -67,5 +75,57 @@ describe('settings persistence', () => {
   it('survives a corrupted entry', () => {
     localStorage.setItem(SETTINGS_STORAGE_KEY, '{ not json');
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe('device defaults', () => {
+  const withPointer = (coarse: boolean) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: coarse && query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('starts a touch-first device at medium instead of auto', () => {
+    withPointer(true);
+    expect(prefersMobileQuality()).toBe(true);
+    expect(defaultSettings().quality).toBe('medium');
+    // everything else still the desktop default
+    expect(defaultSettings()).toEqual({ ...DEFAULT_SETTINGS, quality: 'medium' });
+  });
+
+  it('leaves a mouse-driven desktop on auto', () => {
+    withPointer(false);
+    expect(prefersMobileQuality()).toBe(false);
+    expect(defaultSettings()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('falls back to desktop defaults without matchMedia', () => {
+    vi.stubGlobal('matchMedia', undefined);
+    expect(prefersMobileQuality()).toBe(false);
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('never overrides a quality the player already chose', () => {
+    withPointer(true);
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ quality: 'high' }));
+    expect(loadSettings().quality).toBe('high');
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ quality: 'auto' }));
+    // 'auto' stored explicitly is still a choice, not an absent value
+    expect(loadSettings().quality).toBe('auto');
+  });
+
+  it('gives a phone with no stored settings medium on first run', () => {
+    withPointer(true);
+    localStorage.clear();
+    expect(loadSettings().quality).toBe('medium');
   });
 });

@@ -772,6 +772,9 @@ export class Game {
   constructor(opts: GameOptions) {
     const buildStart = performance.now();
     this.opts = opts;
+    // Adopt the cockpit's preferences before the renderer is sized: the first
+    // frames must already be at the right tier, not adapt down to it.
+    this.settings = { ...DEFAULT_SETTINGS, ...opts.settings };
     this.pilot = pilotEffects(opts.pilotSkills);
     this.baseSeed = opts.seed && opts.seed.trim() ? opts.seed.trim().toUpperCase() : randomSeedCode();
     this.seedCode = this.baseSeed;

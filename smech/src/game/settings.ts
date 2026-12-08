@@ -51,6 +51,24 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const SETTINGS_STORAGE_KEY = 'steel-horizon:settings:v1';
 
+/**
+ * Detect a phone or tablet, where "auto" starts at the top tier and then spends
+ * the first seconds of the first sortie stepping down — visible stutter at the
+ * exact moment a player is judging whether the game runs well.
+ *
+ * `pointer: coarse` is the honest signal: it means the primary input is touch,
+ * so a touchscreen laptop with a mouse stays on desktop defaults. It is absent
+ * in jsdom and in old browsers, which correctly reads as "not mobile".
+ */
+export function prefersMobileQuality(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  try {
+    return window.matchMedia('(pointer: coarse)').matches;
+  } catch {
+    return false;
+  }
+}
+
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
 /** Merge stored values over the defaults, ignoring anything malformed. */
@@ -85,14 +103,31 @@ export function normaliseSettings(raw: unknown): Settings {
   return out;
 }
 
+/**
+ * Defaults for *this* device.
+ *
+ * A phone starts at medium instead of auto: auto begins at the full bloom tier
+ * and only steps down once frames are already late, so the first minute of the
+ * first sortie stutters while the ladder catches up. Medium is the tier auto
+ * was going to settle on anyway.
+ */
+export function defaultSettings(): Settings {
+  return prefersMobileQuality()
+    ? { ...DEFAULT_SETTINGS, quality: 'medium' }
+    : { ...DEFAULT_SETTINGS };
+}
+
 export function loadSettings(): Settings {
-  if (typeof localStorage === 'undefined') return { ...DEFAULT_SETTINGS };
+  const fallback = defaultSettings();
+  if (typeof localStorage === 'undefined') return fallback;
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) return fallback;
+    // A stored blob is an explicit player choice — including 'auto'. Never
+    // second-guess it, or a phone that had already adapted would jump back up.
     return normaliseSettings(JSON.parse(raw));
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return fallback;
   }
 }
 
