@@ -589,7 +589,18 @@ let terrainGrid: Float32Array | null = null;
  * golden-seed test pins.
  */
 const HILL_BUCKET = 96;
+
+/**
+ * Hill evaluations the last terrain tabulation performed.
+ *
+ * Exported for tests: wall-clock budgets depend on CI hardware, but the number
+ * of Gaussian evaluations is a property of the algorithm, so this is what a
+ * regression should assert against.
+ */
+export let terrainSampleCount = 0;
+
 function buildTerrainGrid() {
+  terrainSampleCount = 0;
   const grid = new Float32Array(TERRAIN_SAMPLES * TERRAIN_SAMPLES);
 
   // bucket hills by the coarse cells their support (2r) can reach
@@ -645,6 +656,7 @@ function buildTerrainGrid() {
           if (visible[hi]) continue;
           visible[hi] = 1;
           const hl = HILLS[hi];
+          terrainSampleCount++;
           const dx = x - hl.x;
           const dz = z - hl.z;
           const d2 = (dx * dx + dz * dz) / (hl.r * hl.r);

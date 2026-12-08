@@ -87,7 +87,16 @@ function hud(overrides: Partial<HudState> = {}): HudState {
     expandIn: 2,
     expandAge: 9,
     fps: 60,
-    frameStats: { submit: 60, awake: 60, updateP50: 0.4, updateP90: 0.9, submitP50: 2, submitP90: 3 },
+    frameStats: {
+      submit: 60,
+      awake: 60,
+      updateP50: 0.4,
+      updateP90: 0.9,
+      submitP50: 2,
+      submitP90: 3,
+      draws: 190,
+      casters: 88,
+    },
     overchargeCount: 0,
     buffs: [],
     drops: [],
@@ -147,5 +156,29 @@ describe('cockpit quiet frames', () => {
     const view = mount(hud());
     view.update(hud({ fps: 12 }));
     expect(view.silent()).toBe(true);
+  });
+});
+
+describe('detailed performance readout', () => {
+  it('reports the scene cost next to the frame timings', async () => {
+    // @ts-expect-error React act environment flag
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <HUD
+          hud={hud({ fps: 58 })}
+          vehicle="warden"
+          settings={{ fov: 70, volume: 0.7, music: 0.5, sensitivity: 1, invertY: false, pitchAssist: true, quality: 'auto', weather: false, perfReadout: 'detailed', crosshair: true }}
+
+        />,
+      ),
+    );
+    const readout = container.querySelector('.cp-perf')!;
+    expect(readout.textContent).toContain('DRAW 60/60');
+    // draw calls / shadow casters, so a slow sector can be diagnosed live
+    expect(readout.textContent).toContain('SCN 190/88');
+    await act(async () => root.unmount());
   });
 });

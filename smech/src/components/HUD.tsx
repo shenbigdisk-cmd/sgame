@@ -733,6 +733,11 @@ export default function HUD({
                 <span title="Frames actually drawn out of frames presented; the rest were held still frames">
                   DRAW {hud.frameStats.awake}/{hud.frameStats.submit}
                 </span>
+                <span
+                  title={`${hud.frameStats.casters} shadow casters in this sector; ${hud.frameStats.draws} draw calls in the last frame`}
+                >
+                  SCN {hud.frameStats.draws}/{hud.frameStats.casters}
+                </span>
               </small>
             )}
           </div>

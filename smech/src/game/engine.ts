@@ -1729,6 +1729,28 @@ export class Game {
     this.frameStats.awake = this.statAwake;
     this.statFrames = 0;
     this.statAwake = 0;
+    // What the sector costs to submit, measured rather than estimated: the
+    // renderer's own counters for the last drawn frame, and the shadow casters
+    // the shadow pass will walk. Both are what the detailed readout shows when
+    // a player is trying to work out why a sector is slow.
+    const info = this.renderer.info.render;
+    this.frameStats.draws = info.calls;
+    this.frameStats.casters = this.countShadowCasters();
+  }
+
+  /**
+   * Meshes that still cast shadows in the current sector.
+   *
+   * Counted once a second off the same traversal the shadow pass makes, not
+   * per frame, so the readout cannot become the thing it is measuring.
+   */
+  private countShadowCasters() {
+    let casters = 0;
+    this.scene.traverseVisible((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.castShadow) casters++;
+    });
+    return casters;
   }
 
   /**

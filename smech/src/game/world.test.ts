@@ -16,6 +16,7 @@ import {
   stageSeedCode,
   zoneRadius,
 } from './world';
+import { HILLS, terrainSampleCount } from './layout';
 
 describe('sector seeds', () => {
   it('produces codes in the documented shape', () => {
@@ -177,17 +178,26 @@ describe('sector build cost', () => {
    * Terrain tabulation used to walk every hill for all 2.3 M lattice nodes —
    * ~118 M Gaussian evaluations and ~350 ms of blocking main-thread work before
    * a sortie could start. Hills are bucketed by the cells their support can
-   * reach now, which is a 2.7x reduction with a bit-identical field (the golden
-   * test above pins the values).
+   * reach now (a 2.7x reduction, with a bit-identical field that the golden
+   * test above pins).
    *
-   * The budget is deliberately loose: it is here to catch a return to the old
-   * all-pairs loop, not to police jitter on CI hardware.
+   * The regression is expressed as *work*, not milliseconds: the eval count is
+   * a property of the algorithm, while a wall-clock budget just encodes how
+   * fast the machine that wrote the test happened to be. (It encoded this
+   * sandbox's: 138 ms here, 268 ms on CI, which failed the old 260 ms budget
+   * on a change that made the build faster.)
    */
-  it('stays well under the old all-pairs tabulation', () => {
+  it('no longer evaluates every hill at every node', () => {
     generateLayout('WARM-UP'); // pay JIT and first-call costs outside the window
-    const started = performance.now();
+    const hills = HILLS.length;
+    const nodes = 1521 * 1521;
     generateLayout('IRON-9');
-    const elapsed = performance.now() - started;
-    expect(elapsed).toBeLessThan(260);
+    // Old all-pairs: every node x every hill. The bucket grid must be a large
+    // fraction below that, with plenty of margin for seed-to-seed variation.
+    const allPairs = nodes * HILLS.length;
+    expect(terrainSampleCount).toBeLessThan(allPairs * 0.5);
+    // and still a real number of samples: the field is not being skipped
+    expect(terrainSampleCount).toBeGreaterThan(nodes * 2);
+    expect(hills).toBeGreaterThan(0);
   });
 });

@@ -1771,3 +1771,49 @@
 .op-confirm-go:focus-visible {
   background: #301a15;
 }
+
+/* Post-training nudges. Quiet by design: advice, not an alert. */
+.op-nudges {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.op-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 14px;
+  background: rgba(192, 239, 115, 0.05);
+  border: 1px solid rgba(192, 239, 115, 0.22);
+  border-left: 2px solid var(--lime);
+}
+.op-nudge b {
+  display: block;
+  font: 700 10px var(--display);
+  letter-spacing: 0.16em;
+  color: var(--lime);
+  margin-bottom: 3px;
+}
+.op-nudge p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #b9c4b4;
+}
+.op-nudge-go {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  font: 10px var(--mono);
+  letter-spacing: 0.12em;
+  color: var(--lime);
+  background: transparent;
+  border: 1px solid rgba(192, 239, 115, 0.4);
+  cursor: pointer;
+}
+.op-nudge-go:hover,
+.op-nudge-go:focus-visible {
+  color: #10160f;
+  background: var(--lime);
+  outline: none;
+}

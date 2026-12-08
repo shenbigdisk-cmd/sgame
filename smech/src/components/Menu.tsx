@@ -22,6 +22,7 @@ import type61 from '../assets/type61.jpg';
 import stryker from '../assets/stryker.jpg';
 import { Icon } from './Icons';
 import SettingsPanel from './SettingsPanel';
+import { TIPS, menuNudges, type TipId } from '../game/onboarding';
 import MechBuilder from './MechBuilder';
 import FactoryView from './FactoryView';
 import ThreatViewer from './ThreatViewer';
@@ -42,6 +43,9 @@ interface Props {
   onStartTraining?: () => void;
   /** wipe every save; the caller reloads its own state afterwards */
   onResetProgress?: () => void;
+  /** the first run is done and there is somewhere else worth going next */
+  nudgeCampaign?: boolean;
+  nudgeForge?: boolean;
 }
 const photos: Record<VehicleType, string> = { warden, pyre, glacier, gundam, type61, stryker };
 const roles: Record<VehicleType, string> = {
@@ -92,6 +96,8 @@ export default function Menu({
   onboardPending,
   onStartTraining,
   onResetProgress,
+  nudgeCampaign = false,
+  nudgeForge = false,
 }: Props) {
   const [page, setPage] = useState<Page>('Hangar');
   const [building, setBuilding] = useState(false);
@@ -100,6 +106,12 @@ export default function Menu({
   const [legend, setLegend] = useState(false);
   // a reset is destructive and cannot be undone, so it asks first
   const [confirmReset, setConfirmReset] = useState(false);
+  /**
+   * After the guided sortie a player knows how to fight but not what the rest
+   * of the terminal is for. These two hints are the only pointing the menu
+   * does, and they retire the moment the player has used either feature.
+   */
+  const nudges: TipId[] = onboardPending ? [] : menuNudges(true, nudgeCampaign, nudgeForge);
   const [loadoutExpanded, setLoadoutExpanded] = useState(false);
   const [liveBay, setLiveBay] = useState(true);
   const [selectedThreat, setSelectedThreat] = useState<EnemyKind>('mech');
@@ -195,6 +207,25 @@ export default function Menu({
               Start the guided sortie
             </button>
           </aside>
+        )}
+        {page === 'Hangar' && nudges.length > 0 && (
+          <div className="op-nudges" aria-label="What to do next">
+            {nudges.map((id) => {
+              const tip = TIPS[id];
+              const go = id === 'campaign' ? onOpenCampaign : () => setBuilding(true);
+              return (
+                <aside className="op-nudge" key={id}>
+                  <div>
+                    <b>{tip.title}</b>
+                    <p>{tip.detail}</p>
+                  </div>
+                  <button type="button" className="op-nudge-go" onClick={go}>
+                    GO <span aria-hidden="true">→</span>
+                  </button>
+                </aside>
+              );
+            })}
+          </div>
         )}
         <div className="op-path">
           <span>

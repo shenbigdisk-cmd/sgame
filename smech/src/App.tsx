@@ -214,6 +214,10 @@ export default function App() {
         onOpenCampaign={() => setScreen('campaign')}
         onResetProgress={handleResetProgress}
         onboardPending={onboarding.pending && !training}
+        // the campaign hint retires once a mission is in the books; the forge
+        // hint once the player has mounted anything beyond the starter kit
+        nudgeCampaign={campaign.completedMissionIds.length > 0 || campaign.activeMissionId !== null}
+        nudgeForge={garage.customMechs.length > 0 || garage.blueprints.length > 0}
         onStartTraining={() => start('warden', 'arcade', '', true)}
         settings={settings}
         onSettings={updateSettings}
