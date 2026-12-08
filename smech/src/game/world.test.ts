@@ -171,3 +171,23 @@ describe('terrain sampler caches', () => {
     }
   });
 });
+
+describe('sector build cost', () => {
+  /**
+   * Terrain tabulation used to walk every hill for all 2.3 M lattice nodes —
+   * ~118 M Gaussian evaluations and ~350 ms of blocking main-thread work before
+   * a sortie could start. Hills are bucketed by the cells their support can
+   * reach now, which is a 2.7x reduction with a bit-identical field (the golden
+   * test above pins the values).
+   *
+   * The budget is deliberately loose: it is here to catch a return to the old
+   * all-pairs loop, not to police jitter on CI hardware.
+   */
+  it('stays well under the old all-pairs tabulation', () => {
+    generateLayout('WARM-UP'); // pay JIT and first-call costs outside the window
+    const started = performance.now();
+    generateLayout('IRON-9');
+    const elapsed = performance.now() - started;
+    expect(elapsed).toBeLessThan(260);
+  });
+});
