@@ -167,7 +167,8 @@ const DROP_WEIGHTS: [DropKind, number][] = [
   ['repair', 30], ['shield', 17], ['overcharge', 16], ['rapid', 13], ['emp', 9], ['score', 7], ['coins', 22], ['aegis', 9],
 ];
 
-const PALETTES: Record<EnemyKind | 'wreck', Palette> = {
+/** Wreck palettes also dress the parked hulks a prebuilt sector scatters. */
+export const PALETTES: Record<EnemyKind | 'wreck', Palette> = {
   tank: { hull: 0x6e3b2c, dark: 0x2a2a2e, glow: 0xff3b1f, glowIntensity: 2.5 },
   mech: { hull: 0x4e5a68, dark: 0x23262b, glow: 0xff2a2a, glowIntensity: 3 },
   heavy: { hull: 0x3c3843, dark: 0x1d1c21, glow: 0xff8a1f, glowIntensity: 3 },
@@ -421,6 +422,13 @@ export interface GameOptions {
   startHullMul?: number;
   /** Campaign only: Raven Squad call-ins charged by kills. */
   squadCallins?: boolean;
+  /**
+   * An arena already assembled off-thread of the deploy click (the briefing
+   * screen builds it across frames). The engine adopts it instead of building
+   * its own, and frees it again if this run is torn down without starting.
+   */
+  prebuilt?: MapResult;
+  /** Skipped when `prebuilt` is supplied. */
   /** Called whenever a hostile is removed, including non-awarded self-detonations. */
   onEnemyKilled?: (e: { kind: EnemyKind; pos: { x: number; z: number }; boss?: boolean; elite?: boolean }) => void;
   onCheckInstallationHit?: (start: THREE.Vector3, end: THREE.Vector3, damage: number, splash: number) => boolean;
@@ -778,7 +786,12 @@ export class Game {
     this.pilot = pilotEffects(opts.pilotSkills);
     this.baseSeed = opts.seed && opts.seed.trim() ? opts.seed.trim().toUpperCase() : randomSeedCode();
     this.seedCode = this.baseSeed;
-    this.layout = generateLayout(this.seedCode);
+    // A prebuilt arena was generated from a layout the caller had to make
+    // first; regenerating here would re-roll the seed and build against a
+    // different sector than the one already assembled.
+    this.layout = opts.prebuilt?.layout ?? generateLayout(this.seedCode);
+    this.seedCode = this.layout.code;
+    this.baseSeed = this.layout.code;
     this.condition = conditionFor(this.seedCode);
     if (opts.campaignMode) {
       this.arenaR = WORLD_RADIUS - 10;
@@ -903,8 +916,19 @@ export class Game {
   // -------------------------------------------------------------------------
   private buildWorld() {
     this.buildEnvironment();
-    // procedural terrain, districts, roads, cover and set dressing
-    const map = buildMap(this.worldRoot, this.obstacles, () => createTankMesh(PALETTES.wreck).group, this.layout);
+    // procedural terrain, districts, roads, cover and set dressing. A briefing
+    // screen may already have assembled this sector across several frames; it
+    // is generated from the same seed and is adopted as-is.
+    const prebuilt = this.opts.prebuilt;
+    this.opts.prebuilt = undefined;
+    const map =
+      prebuilt ?? buildMap(this.worldRoot, this.obstacles, () => createTankMesh(PALETTES.wreck).group, this.layout);
+    if (prebuilt) {
+      this.worldRoot.add(prebuilt.root);
+      // The prebuilt sector brought its own obstacle list; hand it to the
+      // simulation so collisions match the visual world.
+      this.obstacles.push(...prebuilt.obstacles);
+    }
     this.mapApi = map;
     if (this.opts.campaignMode) map.setBoundaryVisible(false);
     this.fireSpots = map.fires;

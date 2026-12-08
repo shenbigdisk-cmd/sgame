@@ -610,6 +610,14 @@ interface FieldRelay {
 }
 
 export interface MapResult {
+  /** The object every mesh of the sector hangs from; a prebuilt arena is
+   *  attached to the engine's world root as a whole. */
+  root: THREE.Object3D;
+  /** What the sector blocks movement with, so a prebuilt arena can hand the
+   *  simulation its collisions rather than being rebuilt to get them. */
+  obstacles: Obstacle[];
+  /** The sector description the arena was built from. */
+  layout: Layout;
   structures: StructureField;
   relays: FieldRelay[];
   /** persistent fires (burning oil, wrecks) – the engine emits particles here */
@@ -630,7 +638,21 @@ export interface MapResult {
   motionPoints: THREE.Vector3[];
 }
 
-export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWreck: () => THREE.Group, layout: Layout): MapResult {
+/**
+ * The arena builder, as a resumable sequence of stages.
+ *
+ * The whole thing is one function so the seeded RNG sees the same call order it
+ * always did; `yield` marks the boundaries between independent stages, which a
+ * caller may pause on. Building a sector costs ~200ms, and the briefing screen
+ * wants those milliseconds spread over a few frames instead of landing in one
+ * unresponsive block before the first frame.
+ */
+function* buildMapSteps(
+  parent: THREE.Object3D,
+  obstacles: Obstacle[],
+  makeWreck: () => THREE.Group,
+  layout: Layout,
+): Generator<void, MapResult, void> {
   const theme = layout.theme;
   const fires: THREE.Vector3[] = [];
   const barrels: ExplosiveBarrel[] = [];
@@ -700,6 +722,8 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   ground.receiveShadow = true;
   parent.add(ground);
 
+  // a safe point to hand the frame back; see buildMapCooperative
+  yield;
   // ---- water -------------------------------------------------------------
   const waterCanvas = document.createElement('canvas');
   waterCanvas.width = waterCanvas.height = 256;
@@ -759,6 +783,8 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     parent.add(riverMesh);
   }
 
+  // a safe point to hand the frame back; see buildMapCooperative
+  yield;
   // ---- roads -------------------------------------------------------------
   if (layout.roads.length) {
     const rp: number[] = [];
@@ -800,6 +826,8 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     parent.add(road);
   }
 
+  // a safe point to hand the frame back; see buildMapCooperative
+  yield;
   // ---- distant mountains & industrial flare stacks ----------------------
   const mGeo = new THREE.CylinderGeometry(0.14, 1, 1, 18, 3);
   {
@@ -847,6 +875,8 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     beacons.add(x, y0 + 54, z, 1, 1, 1);
   }
 
+  // a safe point to hand the frame back; see buildMapCooperative
+  yield;
   // ---- perimeter fence & catenary power cables ---------------------------
   const FENCE_SEG = 168;
   const fenceGeo = new THREE.BufferGeometry();
@@ -955,6 +985,8 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     cables.visible = visible;
   };
 
+  // a safe point to hand the frame back; see buildMapCooperative
+  yield;
   // ---- shared materials & instanced pools -------------------------------
   const propNormal = getBrushedMetalNormalTexture();
   const concrete = new THREE.MeshStandardMaterial({ color: 0x8b857a, roughness: 0.88 });
@@ -1009,6 +1041,8 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
   const containerColors = [0x8a3324, 0x2f5f8a, 0x3f6e3a, 0xb8642a, 0x6b6b6b, 0x7a2f4f, 0x2a7070].map((c) => new THREE.Color(c));
   const sandbagColor = new THREE.Color(0xffffff);
 
+  // a safe point to hand the frame back; see buildMapCooperative
+  yield;
   // ---- helpers -----------------------------------------------------------
   const FOOT: [number, number][] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
   /** Is a candidate footprint free (with margin), off the roads and inside the map? */
@@ -1130,6 +1164,8 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     if (burning) fires.push(new THREE.Vector3(x, y + 2.2, z));
   };
 
+  // a safe point to hand the frame back; see buildMapCooperative
+  yield;
   // ---- buildings ----------------------------------------------------------
   const roofMatShared = enhanceBoxFilletMaterial(new THREE.MeshStandardMaterial({ color: 0x55524c, roughness: 0.94 }), 0.14);
   const buildBuilding = (x: number, z: number, w: number, d: number, h: number, forceRuin = false, style: ArchitectureStyle = 'brutalist') => {
@@ -2200,10 +2236,14 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     for (const d of radarDishes) d.rotation.y += dt * 0.9;
   };
 
+  // a safe point to hand the frame back; see buildMapCooperative
+  yield;
   // ---- pack the parked wrecks into instanced draws -----------------------
   wreckBatch.flush();
   statueBatch.flush();
 
+  // a safe point to hand the frame back; see buildMapCooperative
+  yield;
   // ---- weld the static dressing into per-material draws -------------------
   // Any subtree that never moves in a frame — buildings, tanks, cranes,
   // gantries, bridges, the plaza — is drawn once per material instead of once
@@ -2273,6 +2313,8 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     for (const mesh of weldedMeshes) parent.add(mesh);
   }
 
+  // a safe point to hand the frame back; see buildMapCooperative
+  yield;
   // ---- shadow budget ------------------------------------------------------
   // The sun's shadow map covers the whole sector, so at that texel density a
   // prop under a metre across is smaller than a couple of shadow texels: its
@@ -2290,5 +2332,48 @@ export function buildMap(parent: THREE.Object3D, obstacles: Obstacle[], makeWrec
     if (r < MIN_CASTER_RADIUS) m.castShadow = false;
   });
 
-  return { structures, relays, fires, barrels, waterTexture, setRadius, setBoundaryVisible, animate, motionPoints };
+  return { root: parent, obstacles, layout, structures, relays, fires, barrels, waterTexture, setRadius, setBoundaryVisible, animate, motionPoints };
+}
+
+/**
+ * Build the sector in one synchronous block (engine boot, tests).
+ *
+ * Everything downstream of `Game`'s constructor expects the arena to exist by
+ * the time the constructor returns, so this path must stay synchronous.
+ */
+export function buildMap(
+  parent: THREE.Object3D,
+  obstacles: Obstacle[],
+  makeWreck: () => THREE.Group,
+  layout: Layout,
+): MapResult {
+  const steps = buildMapSteps(parent, obstacles, makeWreck, layout);
+  let next = steps.next();
+  while (!next.done) next = steps.next();
+  return next.value;
+}
+
+/**
+ * Build the sector across animation frames (the deploy/briefing screen).
+ *
+ * Runs the exact same generator as `buildMap` — same RNG order, same output —
+ * but hands the frame back at each stage boundary, so the loading screen keeps
+ * painting while the arena assembles. Returns null if `shouldAbort` turns true
+ * between stages (the player left before the sector was ready); the half-built
+ * object graph is parented to `parent`, which the caller owns and can discard.
+ */
+export async function buildMapCooperative(
+  parent: THREE.Object3D,
+  obstacles: Obstacle[],
+  makeWreck: () => THREE.Group,
+  layout: Layout,
+  shouldAbort: () => boolean = () => false,
+): Promise<MapResult | null> {
+  const steps = buildMapSteps(parent, obstacles, makeWreck, layout);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+    if (shouldAbort()) return null;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
 }
