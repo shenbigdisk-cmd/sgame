@@ -16,6 +16,20 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * The active chassis' accent.
+ *
+ * This was referenced sixteen times in this file but never defined anywhere —
+ * not in :root, not by any component. An undefined custom property makes the
+ * whole declaration invalid at computed-value time, so `background:
+ * var(--chassis-accent)` fell back to transparent while the text stayed dark,
+ * which is why some phones showed unreadable buttons while others happened to
+ * render a readable fallback. Menu sets it per chassis; this is the default.
+ */
+:root {
+  --chassis-accent: #c0ef73;
+}
+
 .hangar {
   position: relative;
   height: 100dvh;

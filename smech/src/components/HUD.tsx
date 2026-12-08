@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { SIGHT_SIZE } from '../game/aimRing';
 import Canopy from './Canopy';
 import type { CSSProperties } from 'react';
@@ -466,6 +467,77 @@ function SpecialWeapon({
   );
 }
 
+/** Fields that reload the cockpit every frame even when nothing on it changed. */
+const LIVE_FIELDS: (keyof HudState)[] = [
+  'messageAge', 'hitMarkerAge', 'damageFlash', 'streakAge', 'critAge', 'killAge',
+  'expandAge', 'ambushAge', 'victoryCountdown', 'waveCountdown',
+  // the performance readout ticks several times a second on its own; it must
+  // never be the reason a pixel-identical cockpit is repainted
+  'fps',
+];
+
+/**
+ * One integer that changes whenever the cockpit's pixels could change.
+ *
+ * Readouts that fade out over time (kill markers, damage flashes, floating
+ * damage numbers, the comfeed) are quantised to a few dozen buckets, so a
+ * frame that only nudges one of their ages by 16 ms usually hashes the same
+ * as the last one. The overlay uses that to skip work on frames where it is
+ * pixel-identical to the previous one — most of them, between waves.
+ */
+function hudRevision(hud: HudState): number {
+  const parts: (string | number)[] = [];
+  for (const [k, v] of Object.entries(hud) as [keyof HudState, unknown][]) {
+    if (k === 'fps' || LIVE_FIELDS.includes(k)) continue;
+    switch (k) {
+      case 'damageFlash':
+      case 'messageAge':
+      case 'hitMarkerAge':
+      case 'streakAge':
+      case 'critAge':
+      case 'killAge':
+      case 'expandAge':
+      case 'ambushAge':
+        continue;
+      case 'floaters': {
+        // survive long enough to be read, but not per-frame
+        for (const f of hud.floaters) parts.push(f.id, Math.floor((f.age / Math.max(0.01, f.maxAge)) * 24));
+        continue;
+      }
+      case 'damageDirs': {
+        for (const d of hud.damageDirs) parts.push(d.angle.toFixed(3), Math.floor(d.age * 8));
+        continue;
+      }
+      case 'feed': {
+        for (const f of hud.feed) parts.push(f.text, Math.floor(f.age * 8));
+        continue;
+      }
+      case 'mobility': {
+        const mob = hud.mobility;
+        if (mob) parts.push(mob.mode, Math.round(mob.fuel * 50), mob.active ? 1 : 0, Math.round(mob.altitude * 4));
+        continue;
+      }
+      default:
+        if (typeof v === 'number') parts.push(Math.round(v * 100));
+        else parts.push(String(v));
+    }
+  }
+  // FNV-1a over the quantised readouts: a frame that only moves a faded
+  // readout by one bucket still lands on a different revision, but identical
+  // frames (or a change too small to show) collapse to the same integer.
+  let hash = 0x811c9dc5;
+  for (const part of parts) {
+    const text = typeof part === 'number' ? String(part) : part;
+    for (let i = 0; i < text.length; i++) hash = (hash ^ text.charCodeAt(i)) * 0x01000193;
+    hash = (hash ^ 0x2c) * 0x01000193;
+  }
+  return hash >>> 0;
+}
+
+/** Revision of the last cockpit that was painted; module scope so the effect
+ *  can update it after the frame without re-rendering. */
+const lastQuietRevision = { current: NaN };
+
 export default function HUD({
   hud,
   vehicle,
@@ -479,6 +551,16 @@ export default function HUD({
   campaignTarget,
 }: Props) {
   const accent = VEHICLES[vehicle].accent;
+  // The overlay is buffered by the browser: skipping a frame where it is
+  // pixel-identical costs nothing and saves a full HUD repaint.
+  const revision = hudRevision(hud);
+  const quiet = revision === lastQuietRevision.current;
+  const showFps = Boolean(settings?.showFps);
+  // Set after every commit, so a frame that did paint (update, load, hover)
+  // can never be skipped just because its readouts happen to be unchanged.
+  useEffect(() => {
+    lastQuietRevision.current = revision;
+  });
   const visibility = hud.seenBy ? 'Exposed' : hud.detected ? 'Hunted' : 'Undetected';
   const alert = hud.seenBy ? '#ff9179' : hud.detected ? '#f2cb7a' : '#9bc8a9';
   const vitals = [
@@ -487,7 +569,7 @@ export default function HUD({
   ];
   const incoming = hud.damageDirs.at(-1);
   return (
-    <div className="cp-overlay" style={{ '--cp-accent': accent } as CSSProperties}>
+    <div className={`cp-overlay${quiet ? ' is-quiet' : ''}`} style={{ '--cp-accent': accent } as CSSProperties}>
       <div
         aria-hidden
         className="cp-glass"
@@ -625,7 +707,7 @@ export default function HUD({
         <section className="flight-vitals" aria-label="Chassis instruments">
           <div className="flight-contact">
             <b style={{ color: alert }}>● {visibility}</b>
-            {settings?.showFps && <small>{Math.round(hud.fps)} FPS</small>}
+            {showFps && <small className="cp-fps">{Math.round(hud.fps)} FPS</small>}
           </div>
           <div className="cp-vitals">
             {vitals.map((v) => {

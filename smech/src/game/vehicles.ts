@@ -251,7 +251,7 @@ export const VEHICLES: Record<VehicleType, VehicleConfig> = {
     style: 'Stay mobile in 3rd-person or cockpit view. Snap beam-rifle shots on the move, block and counter with the Star Shield cannon, and ignite Overdrive verniers to dominate sightlines.',
     accent: '#ffd24c',
     armorColor: 0xeef3f8,
-    loadout: { primary: 'coil', secondary: 'cannon', abilityQ: 'rail', abilityE: 'overdrive' },
+    loadout: { primary: 'coil', secondary: 'cannon', abilityQ: 'missiles', abilityE: 'beamcannon' },
     maxHp: 160,
     shield: 110,
     maxSpeed: 20.5,
@@ -413,6 +413,7 @@ export const WEAPON_INFO: Record<
   mortar: { name: 'INCENDIARY MORTARS', short: 'MORTARS', description: 'Marks an area for burning mortar shells.', cooldown: 13, icon: 'mortar', key: 'Q' },
   overdrive: { name: 'OVERDRIVE VENT', short: 'OVERDRIVE', description: 'Vent the reactor: speed, reload and a burn nova.', cooldown: 14, icon: 'overdrive', key: 'E' },
   rail: { name: 'LONGBOW RAILGUN', short: 'RAILGUN', description: 'An instant lightning beam. Lethal precision.', cooldown: 6, icon: 'target', key: 'Q' },
+  beamcannon: { name: 'MINOVSKY BEAM CANNON', short: 'BEAM CANNON', description: 'A piercing Minovsky lance. Punches through every hull on the line and detonates at the far end.', cooldown: 9, icon: 'target', key: 'E' },
   nova: { name: 'STASIS NOVA', short: 'STASIS NOVA', description: 'A freezing pulse that locks enemies in place.', cooldown: 10, icon: 'nova', key: 'E' },
 };
 

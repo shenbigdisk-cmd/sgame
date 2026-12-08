@@ -405,6 +405,26 @@ export class AudioManager {
     this.T(d, { type: 'sine', f0: 115 * pitch, f1: 45, dur: 0.2, gain: 0.32 });
   }
 
+  /**
+   * The Minovsky beam cannon: a charged capacitor dump rather than a rail
+   * crack — a rising whine, then a fat low-frequency slam with a long tail.
+   */
+  playBeamCannon() {
+    const d = this.route(0, 0.6);
+    const pitch = rr(0.96, 1.04);
+    // charge-up whine
+    this.T(d, { type: 'sawtooth', f0: 120 * pitch, f1: 1500, dur: 0.26, gain: 0.12 });
+    this.T(d, { type: 'sine', f0: 60 * pitch, f1: 900, dur: 0.26, gain: 0.16 });
+    // the discharge: broadband crack over a deep body
+    this.N(d, { dur: 0.14, type: 'highpass', f0: 5200, f1: 1400, gain: 0.55, delay: 0.24 });
+    this.T(d, { type: 'sine', f0: 160 * pitch, f1: 26, dur: 0.85, gain: 0.75, delay: 0.24 });
+    this.T(d, { type: 'square', f0: 3200 * pitch, f1: 420, dur: 0.3, gain: 0.06, delay: 0.245 });
+    // Minovsky resonance tail
+    this.T(d, { type: 'triangle', f0: 2400 * pitch, f1: 620, dur: 0.9, gain: 0.09, delay: 0.3 });
+    this.N(d, { dur: 1.1, type: 'lowpass', f0: 700, f1: 55, gain: 0.28, delay: 0.28 });
+    this.N(d, { dur: 0.05, type: 'bandpass', f0: 5200, q: 2.4, gain: 0.14, delay: 0.34 });
+  }
+
   playEmp() {
     const d = this.route(0, 0.55);
     this.N(d, { dur: 0.85, type: 'bandpass', f0: 3200, f1: 180, q: 1.6, gain: 0.38 });

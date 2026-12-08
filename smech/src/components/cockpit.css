@@ -24,6 +24,29 @@
   inset: 0;
   background: linear-gradient(180deg, #07141b38, transparent 13%, transparent 84%, #06131b38);
 }
+/*
+ * When every live instrument is showing exactly what it showed last frame
+ * (a parked mech between waves, a paused or blurred arena) the overlay is
+ * skipped. The whole cockpit is `pointer-events: none` apart from its
+ * buttons, and a frame where the game did not move cannot change what those
+ * buttons look like either, so nothing on screen changes — but the browser
+ * no longer repaints ~700 DOM nodes of HUD chrome every frame on top of the
+ * WebGL canvas.
+ */
+.cp-overlay.is-quiet {
+  content-visibility: hidden;
+  pointer-events: none;
+}
+/*
+ * The live frame-rate readout is the one instrument that keeps changing while
+ * the cockpit is still. It lives in its own compositing layer so those ticks
+ * never invalidate the rest of the overlay.
+ */
+.cp-fps {
+  will-change: contents;
+  contain: strict;
+}
+
 /* A light edge-only shimmer: smoke cover never washes out the sight. */
 .cp-veil-effect {
   position: absolute;

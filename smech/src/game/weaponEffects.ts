@@ -553,6 +553,32 @@ export class WeaponEffects {
     });
   }
 
+  /**
+   * The RX-78's Minovsky beam cannon: a sustained white-hot lance wrapped in a
+   * helix, with Mach rings marching down the barrel line so the shot reads as
+   * a physical event rather than a drawn line. Everything here is pooled, so a
+   * rapid follow-up shot recycles the oldest lance instead of allocating.
+   */
+  minovskyBeam(from: THREE.Vector3, to: THREE.Vector3) {
+    const dir = this.tmpDir.copy(to).sub(from);
+    const distance = dir.length();
+    if (distance < 0.5) return;
+    dir.divideScalar(distance);
+    // three lances: a fat core, a wider halo, and a helix of energy
+    this.laserLance(from, to, { color: 0xfff0b8, coreColor: 0xffffff, width: 0.62, duration: 0.62, style: 'laser' });
+    this.laserLance(from, to, { color: 0x64e4ff, coreColor: 0xd8fbff, width: 1.35, duration: 0.44, style: 'pulse' });
+    this.laserLance(from, to, { color: 0x36b8ff, coreColor: 0x9df4ff, width: 1.9, duration: 0.5, style: 'helix' });
+    // Mach diamonds racing down the line
+    for (let i = 0; i < 5; i++) {
+      this.tmpPoint.copy(from).lerp(to, 0.06 + i * 0.17);
+      this.muzzleRing(this.tmpPoint, dir, 2.4 + i * 0.35, 0x8ef0ff, 0.36 + i * 0.12);
+    }
+    // blast halos at both ends
+    this.muzzleRing(from, dir, 5.2, 0xfff6d0, 0.5);
+    this.empDome(to, 9.5, 0x7bf0ff, 0.55);
+    this.shockwave(to, 16, 0xbdf6ff, 0.5);
+  }
+
   /** Oriented 3D Mach / muzzle shock-halo perpendicular to `dir`. */
   muzzleRing(
     pos: THREE.Vector3,
@@ -1003,6 +1029,19 @@ export class WeaponEffects {
     for (const mesh of meshes) mesh.visible = false;
     this.scorchMesh.visible = false;
     this.casingMesh.visible = false;
+  }
+
+  /** Whether any effect is still animating (used to detect a still frame). */
+  busy() {
+    return (
+      this.activeLances.length > 0 ||
+      this.activeRings.length > 0 ||
+      this.activeArcs.length > 0 ||
+      this.activeDomes.length > 0 ||
+      this.lightnings.length > 0 ||
+      this.scorchClock > 0 ||
+      this.casingClock > 0
+    );
   }
 
   dispose() {

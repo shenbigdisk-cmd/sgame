@@ -1026,6 +1026,69 @@ const WEAPON_MODELS: Record<string, ModelBuilder> = {
     return g;
   },
 
+  /**
+   * Minovsky beam cannon: a fat emitter bell on a vented capacitor block, with
+   * a Minovsky core running the length of the barrel. Deliberately heavier and
+   * rounder than the Longbow's twin rails so it reads as a different weapon.
+   */
+  beamcannon: (p) => {
+    const g = new THREE.Group();
+    const darkM = mat(p.dark, { metalness: 0.86 });
+    const hullM = mat(p.hull, { metalness: 0.8, roughness: 0.3 });
+    const bellM = mat(0xd9e6f2, { metalness: 0.94, roughness: 0.18 });
+
+    const capacitor = loftHull(
+      [
+        { y: 0.02, w: 0.62, noseW: 0.4, noseZ: 0.46, cheekZ: 0.36, tailZ: -0.76 },
+        { y: 0.34, w: 0.8, noseW: 0.5, noseZ: 0.58, cheekZ: 0.44, tailZ: -0.84 },
+        { y: 0.6, w: 0.58, noseW: 0.34, noseZ: 0.44, cheekZ: 0.3, tailZ: -0.72 },
+      ],
+      hullM,
+    );
+    g.add(capacitor);
+
+    // vented heatsink fins down both flanks
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 3; i += 1) {
+        const fin = box(0.06, 0.26, 0.5, darkM);
+        fin.position.set(side * 0.36, 0.32, -0.42 + i * 0.34);
+        fin.rotation.z = side * 0.16;
+        g.add(fin);
+      }
+    }
+
+    // main barrel with a glowing Minovsky core sleeve
+    const barrel = cyl(0.2, 0.24, 2.5, darkM, 18);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.34, 1.05);
+    const core = cyl(0.11, 0.11, 2.2, glow(0x7beeff, 2.6), 14);
+    core.rotation.x = Math.PI / 2;
+    core.position.set(0, 0.34, 1.12);
+    g.add(barrel, core);
+    // rings that read as the accelerator stages
+    for (let i = 0; i < 4; i += 1) {
+      const stage = cyl(0.29, 0.29, 0.1, bellM, 18);
+      stage.rotation.x = Math.PI / 2;
+      stage.position.set(0, 0.34, 0.35 + i * 0.44);
+      g.add(stage);
+    }
+
+    // flared emitter bell at the muzzle
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.24, 0.44, 20, 1, true), bellM);
+    bell.rotation.x = Math.PI / 2;
+    bell.position.set(0, 0.34, 2.42);
+    const bellInner = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.4, 0.2, 0.4, 20, 1, true),
+      glow(0x9df4ff, 1.8),
+    );
+    bellInner.rotation.x = Math.PI / 2;
+    bellInner.position.set(0, 0.34, 2.4);
+    g.add(bell, bellInner);
+
+    tagMuzzle(g, 0, 0.34, 2.7);
+    return g;
+  },
+
   mortar: (p) => {
     const g = new THREE.Group();
     const darkM = mat(p.dark, { metalness: 0.8 });

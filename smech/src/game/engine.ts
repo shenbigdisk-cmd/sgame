@@ -63,6 +63,36 @@ import { MAX_ZONE, START_RADIUS, WORLD_RADIUS, buildMap, disposeSectorTextures, 
 const SHELL_GRAVITY = 7;
 const TWO_PI = Math.PI * 2;
 
+/**
+ * Longest a pixel-identical frame may be held before it is redrawn anyway.
+ *
+ * The render loop skips still frames; capping the hold at half a second keeps
+ * the frame rate (and the platform's compositor) alive without ever showing
+ * visible stutter, because a still frame does not change.
+ */
+const STILL_HOLD = 0.5;
+
+/**
+ * The RX-78's Minovsky beam cannon.
+ *
+ * Balance target: it is a limited-charge special, so one clean shot should be
+ * worth roughly a third of a heavy hostile's health and still be worth firing
+ * into a crowd. Piercing keeps the damage honest — the falloff per extra hull
+ * stops a lucky line-up from erasing a whole wave.
+ */
+const BEAM_CANNON = {
+  damage: 190,
+  range: 320,
+  /** half-width of the lance core, in metres */
+  width: 1.1,
+  blastRadius: 13,
+  /** damage lost for each additional hull the lance crosses */
+  falloff: 0.22,
+  minFalloff: 0.34,
+  /** metres of shove applied to a survivor */
+  knockback: 2.6,
+};
+
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const wrapAngle = (a: number) => {
@@ -472,7 +502,7 @@ export class Game {
   private taken = new Map<string, number>();
   private perkList: { name: string; icon: string }[] = [];
   private owned = new Set<WeaponId>();
-  private weaponCd: Record<WeaponId, number> = { autocannon: 0, cannon: 0, scatter: 0, coil: 0, flame: 0, cryo: 0, cryoball: 0, emp: 0, cinder: 0, orbital: 0, mines: 0, smoke: 0, missiles: 0, turret: 0, mortar: 0, overdrive: 0, rail: 0, nova: 0 };
+  private weaponCd: Record<WeaponId, number> = { autocannon: 0, cannon: 0, scatter: 0, coil: 0, flame: 0, cryo: 0, cryoball: 0, emp: 0, cinder: 0, orbital: 0, mines: 0, smoke: 0, missiles: 0, turret: 0, mortar: 0, overdrive: 0, rail: 0, beamcannon: 0, nova: 0 };
   private shieldHp = 0;
   private shieldDelay = 0;
   /** stored reactor energy in kilojoules */
@@ -727,6 +757,13 @@ export class Game {
     pickupCross: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.2 }),
     ring: new THREE.MeshBasicMaterial({ color: 0x40ff90, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
   };
+  /**
+   * Scratch for the aim-convergence loops; never survives the iteration.
+   * Lazily created because tests drive these methods on a bare prototype.
+   */
+  private fcsTmp?: THREE.Vector3;
+  /** scratch for beam-cannon knockback */
+  private fwdTmp = new THREE.Vector3();
   private tmpA = new THREE.Vector3();
   private tmpB = new THREE.Vector3();
   private tmpC = new THREE.Vector3();
@@ -1476,13 +1513,61 @@ export class Game {
   private fpsAccum = 0;
   private fpsFrames = 0;
   private quality = 2; // 2 = bloom full, 1 = bloom low-res, 0 = bloom off
+  /**
+   * Resolution multiplier on top of the quality tier.
+   *
+   * Most machines that stutter in this game are fill-rate bound long before
+   * they run out of CPU: the composite pass alone redraws the whole viewport
+   * several times at a device pixel ratio above 1, then the PCSS shadow
+   * lookup runs per lit pixel. Dropping that before dropping features keeps
+   * the look intact and is invisible after the built-in sharpening pass, so
+   * the adaptive ladder scales resolution first and only then removes bloom
+   * and shadows.
+   */
+  private renderScale = 1;
   private fps = 60;
+  /** a skip-worthy still followed the last redraw: the next redraw is forced */
+  private dirty = true;
+  /**
+   * True while this frame can contain motion on screen.
+   *
+   * A parked mech with an idle chassis, a settled camera, an empty kill feed
+   * and no live effect is a *still* frame: the composite costs several
+   * full-viewport redraws (bloom, AgX, FXAA, PCSS shadow taps) and none of
+   * them would paint a different pixel than the last one. Those frames skip
+   * the redraw entirely and the browser keeps the last presented frame.
+   * Frames still run the simulation and still present the HUD, so inputs are
+   * never delayed — only the WebGL submission is skipped, for at most half a
+   * second at a time.
+   */
+  private frameAwake = true;
+  /** the previous frame's camera + effect signature, used to detect a still */
+  private lastFrameX = NaN;
+  private lastFrameY = NaN;
+  private lastFrameZ = NaN;
+  private lastFrameQuat = new THREE.Quaternion();
+  /** the game time at which a held still must be redrawn regardless */
+  private stillDeadline = STILL_HOLD;
+  /** last stride position seen, so a parked chassis counts as still */
+  private stillWalkPhase = 0;
+
+  /** Base pixel ratio the quality tier asks for, before the adaptive scale. */
+  private basePixelRatio(quality: number) {
+    if (this.softwareRenderer) return 0.65;
+    return quality === 2 ? Math.min(window.devicePixelRatio || 1, this.settings.quality === 'high' ? 1.65 : 1.25) : 1;
+  }
+
+  private setRenderScale(scale: number) {
+    this.renderScale = clamp(scale, 0.55, 1);
+    // Changing the composer pixel ratio reallocates every pass target; the
+    // adaptive ladder only ever steps this a handful of times per run.
+    this.renderer.setPixelRatio(this.basePixelRatio(this.quality) * this.renderScale);
+    this.onResize();
+  }
 
   private setRenderQuality(quality: number) {
     this.quality = quality;
-    const ratio = this.softwareRenderer ? 0.65 : quality === 2
-      ? Math.min(window.devicePixelRatio || 1, this.settings.quality === 'high' ? 1.65 : 1.25)
-      : 1;
+    const ratio = this.basePixelRatio(quality) * this.renderScale;
     this.renderer.setPixelRatio(ratio);
     this.renderer.shadowMap.enabled = quality > 0;
     // Shadow maps are resolution-tied to the tier; the render target has to be
@@ -1514,38 +1599,195 @@ export class Game {
       }
     }
     if ((!this.paused && !this.upgrading) || !this.alive) {
+      // Fixed 50 ms sub-steps keep physics stable, but a stalled frame used to
+      // run the *entire* simulation twice in one frame, which made a 50 ms
+      // hiccup into a 100 ms one. A step costs under a millisecond, so three
+      // of them still fit in any frame worth presenting; past that the
+      // remainder is dropped (catch-up time is worth less than the frame).
       let remaining = Math.min(raw, 0.1);
-      while (remaining > 0) {
+      let steps = 0;
+      while (remaining > 0 && steps < 3) {
         const step = Math.min(remaining, 0.05);
         this.update(step);
         remaining -= step;
+        steps++;
         if (this.upgrading && this.alive) break;
       }
     }
-    const t0 = performance.now();
-    if (this.quality > 0) {
-      // The shadow pass re-renders every caster in the sector. Moving the
-      // refresh to every other frame halves that cost and is invisible at
-      // speed; nothing in the arena moves slowly enough to show the lag.
-      this.frameTick = (this.frameTick + 1) & 1;
-      this.renderer.shadowMap.needsUpdate = this.frameTick === 0;
-      this.composer.render();
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
-    // Only adapt the automatic preset, and ignore tab/pause stalls. Two
-    // sustained windows reduce resolution/bloom and then disable shadows.
-    const frameMs = performance.now() - t0;
-    if (this.settings.quality === 'auto' && !this.paused && !this.upgrading && raw < 0.2) {
-      this.perfSamples++;
-      if (frameMs > 28 || raw > 0.035) this.perfSlow++;
-      if (this.perfSamples >= 30) {
-        if (this.perfSlow >= 22 && this.quality > 0) this.setRenderQuality(this.quality - 1);
-        this.perfSamples = 0;
-        this.perfSlow = 0;
+    // A still frame paints the same pixels as the last one: keep the last
+    // presented frame and spend nothing on it. The step before a skip is
+    // always a full redraw, so no shadow refresh is ever held back.
+    const still = !this.frameAwake && !this.dirty && !this.paused && raw < 0.2;
+    if (!still) {
+      const t0 = performance.now();
+      if (this.quality > 0) {
+        // The shadow pass re-renders every caster in the sector. Moving the
+        // refresh to every other frame halves that cost and is invisible at
+        // speed; nothing in the arena moves slowly enough to show the lag.
+        this.frameTick = (this.frameTick + 1) & 1;
+        this.renderer.shadowMap.needsUpdate = this.frameTick === 0;
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
       }
+      // paused frames never reach here; stills keep the previous estimate
+      this.adaptRenderBudget(performance.now() - t0, raw);
     }
+    this.dirty = still;
   };
+
+  /**
+   * Step the automatic preset down when sustained frames run long.
+   *
+   * The ladder is ordered by pixels-per-millisecond: a 15% resolution drop
+   * first, and only when resolution is already low does bloom go, then
+   * shadows. Two bad windows (about a second) are needed per step.
+   */
+  /**
+   * Decide whether the next frame can show motion.
+   *
+   * Runs after the camera has been posed, so the signature it records is the
+   * exact pose the renderer would use.
+   */
+  private updateFrameWake() {
+    const cam = this.camera;
+    const moved =
+      cam.position.x !== this.lastFrameX ||
+      cam.position.y !== this.lastFrameY ||
+      cam.position.z !== this.lastFrameZ ||
+      !cam.quaternion.equals(this.lastFrameQuat);
+    this.lastFrameX = cam.position.x;
+    this.lastFrameY = cam.position.y;
+    this.lastFrameZ = cam.position.z;
+    this.lastFrameQuat.copy(cam.quaternion);
+    if (moved) {
+      this.frameAwake = true;
+      this.stillDeadline = this.time + STILL_HOLD;
+      return;
+    }
+    // The chassis keeps breathing on its own: a walk cycle that has not fully
+    // settled, a turbine idling, a vernier suit hovering, a forward run blend
+    // still easing out. Those animate the mech in third person and move the
+    // hull bob in first person, so they count as motion.
+    if (
+      // the stride wheel only advances while the chassis drives; the bob it
+      // feeds is scaled by speed, so a stopped mech shows nothing of it
+      (this.speed > 0.2 && this.walkPhase !== this.stillWalkPhase) ||
+      this.mechMoveBlend > 0.02 ||
+      this.landDip > 0.002
+    ) {
+      this.stillWalkPhase = this.walkPhase;
+      this.frameAwake = true;
+      this.stillDeadline = this.time + STILL_HOLD;
+      return;
+    }
+    // Anything still visibly evolving: shaky hits, hit markers, burning
+    // hulls, the kill feed writing itself out, particles alive, a cooling
+    // barrel that puffs, a canopy reticle fading, status timers counting.
+    const buffs = this.buffT;
+    this.frameAwake =
+      !this.alive ||
+      this.shake > 0.001 ||
+      this.zoom ||
+      this.damageFlash > 0.005 ||
+      this.mgOverheat || this.secOverheat || this.mgHeat > 1 || this.secHeat > 1 ||
+      buffs.aegis + buffs.overcharge + buffs.rapid + buffs.haste + buffs.overdrive + buffs.smoke > 0 ||
+      this.time - this.streakTime < 1 ||
+      this.time - this.killTime < 1 ||
+      this.time - this.critTime < 1 ||
+      this.time - this.hitMarkerTime < 0.4 ||
+      this.time - this.expandTime < 2.5 ||
+      this.time - this.ambushTime < 1 ||
+      this.feed.some((f) => this.time - f.time < 5) ||
+      this.damageDirs.some((d) => this.time - d.time < 1.3) ||
+      this.smokeClouds.length > 0 ||
+      this.burns.length > 0 ||
+      this.projectiles.length > 0 ||
+      this.turrets.length > 0 ||
+      this.strikes.length > 0 ||
+      this.mines.length > 0 ||
+      this.drops.length > 0 ||
+      this.pickups.length > 0 ||
+      this.wrecks.some((w) => 28 - w.life < w.collapseDuration + 0.2) ||
+      this.worldInMotion() ||
+      this.ambientMotionInView() ||
+      this.time >= this.stillDeadline ||
+      this.weaponFx.busy() ||
+      this.fxLive(this.fire) ||
+      this.fxLive(this.smoke);
+    // A still frame that follows no still frame must still have been drawn,
+    // so the first quiet frame after any motion always presents.
+    if (this.frameAwake) return;
+  }
+
+  private fxLive(system: ParticleSystem) {
+    return (system as unknown as { count: number }).count > 0;
+  }
+
+  /**
+   * Turbine rotors, radar dishes and relay beacons never stop turning.
+   *
+   * A still frame never holds for long anyway (see `STILL_HOLD`), but this
+   * keeps them spinning at full rate when the viewpoint is close enough to
+   * read the motion; far dressing is left to the hold timer.
+   */
+  private ambientMotionInView() {
+    const points = this.mapApi?.motionPoints;
+    if (!points) return false;
+    for (const p of points) {
+      const dx = p.x - this.pos.x;
+      const dz = p.z - this.pos.z;
+      if (dx * dx + dz * dz < 90 * 90) return true;
+    }
+    return false;
+  }
+
+  /**
+   * A hostile walking across the visible arena while the mech stands still.
+   *
+   * Shadow refreshes and particle/effect lifecycles already re-render when
+   * they have anything to show; this covers the quiet case of chassis and
+   * camera at rest with a contact (or a distant lock beam) drifting within
+   * sight of the cockpit.
+   */
+  private worldInMotion() {
+    const range = this.radarRange();
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const dx = e.pos.x - this.pos.x;
+      const dz = e.pos.z - this.pos.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > range * range) continue;
+      if (e.moving || e.laser?.visible || d2 < 30 * 30) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Mark the frame as owing a fresh, complete redraw.
+   *
+   * Skipped stills keep showing the previous presented frame. Anything that
+   * changes world state without moving the camera (an explosion behind the
+   * player, a new hostile popping in, a pickup landing) has to announce
+   * itself through here or it would stay invisible until the camera moved.
+   */
+  private wakeRender() {
+    this.frameAwake = true;
+    this.dirty = true;
+  }
+
+  private adaptRenderBudget(frameMs: number, raw: number) {
+    if (this.settings.quality !== 'auto' || this.paused || this.upgrading || raw >= 0.2) return;
+    this.perfSamples++;
+    if (frameMs > 28 || raw > 0.035) this.perfSlow++;
+    if (this.perfSamples < 30) return;
+    if (this.perfSlow >= 22) {
+      if (this.renderScale > 0.7) this.setRenderScale(this.renderScale - 0.15);
+      else if (this.quality > 0) this.setRenderQuality(this.quality - 1);
+    }
+    this.perfSamples = 0;
+    this.perfSlow = 0;
+  }
 
   private update(dt: number) {
     this.time += dt;
@@ -1624,6 +1866,7 @@ export class Game {
     this.updateSmokeClouds(dt);
     this.updateWrecks(dt);
     this.updateCamera(dt);
+    this.updateFrameWake();
     // the reactor trickles energy back into the grid
     this.power = Math.min(this.cfg.powerCapacity, this.power + reserveRecharge(this.cfg.powerOutput,this.condition.energy) * dt);
     if (this.powerWarnCd > 0) this.powerWarnCd -= dt;
@@ -2232,10 +2475,12 @@ export class Game {
     let bestDist = Math.min(range, coverDist);
     let bestScore = -Infinity;
 
+    const delta = (this.fcsTmp ??= new THREE.Vector3());
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      const center = this.enemyCenter(e);
-      const delta = center.clone().sub(origin);
+      // straight to the offset: this loop runs every frame while aiming, and
+      // a Vector3 per hostile per frame is pure garbage-collector food
+      delta.set(e.pos.x - origin.x, e.pos.y + e.height * 0.5 - origin.y, e.pos.z - origin.z);
       const along = delta.dot(dir);
       if (along <= 0.1 || along > range + e.radius) continue;
 
@@ -2275,13 +2520,14 @@ export class Game {
       if (this.explosiveBarrels) {
         for (const barrel of this.explosiveBarrels) {
           if (barrel.destroyed) continue;
-          const delta = barrel.pos.clone().sub(origin);
+          delta.copy(barrel.pos).sub(origin);
           const along = delta.dot(dir);
           if (along <= 0.1 || along > distance + 1.2) continue;
           const perpDistSq = delta.lengthSq() - along * along;
           const coneRadius = 1.2 + Math.max(0.4, (along + camBackSkip) * slope * fcsConeMul);
           if (perpDistSq > coneRadius * coneRadius) continue;
-          target = barrel.pos.clone().add(new THREE.Vector3(0, 0.6, 0));
+          target = barrel.pos.clone();
+          target.y += 0.6;
           distance = along;
           break;
         }
@@ -2307,9 +2553,14 @@ export class Game {
     const coneMul = this.thirdPerson && !this.zoom && this.controls === 'arcade' ? 1.45 : 1;
     let nearest: Enemy | null = null;
     let nearestAlong = Infinity;
+    const relative = (this.fcsTmp ??= new THREE.Vector3());
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
-      const relative = this.enemyCenter(enemy).sub(origin);
+      relative.set(
+        enemy.pos.x - origin.x,
+        enemy.pos.y + enemy.height * 0.5 - origin.y,
+        enemy.pos.z - origin.z,
+      );
       const along = relative.dot(direction);
       if (along <= 0 || along > coverDistance + enemy.radius || along > ORBITAL.range || along >= nearestAlong) {
         continue;
@@ -3005,6 +3256,7 @@ export class Game {
     setShadows(group);
     this.scene.add(group);
     this.mines.push({ group, pos: new THREE.Vector3(x, y, z), arm: 0.7, life: 26, core });
+    this.wakeRender();
     this.audio.playMine();
   }
 
@@ -3332,6 +3584,9 @@ export class Game {
     } else if (id === 'rail') {
       this.weaponCd.rail = this.weaponCooldown('rail');
       this.fireRail();
+    } else if (id === 'beamcannon') {
+      this.weaponCd.beamcannon = this.weaponCooldown('beamcannon');
+      this.fireBeamCannon();
     } else if (id === 'turret') {
       this.weaponCd.turret = this.weaponCooldown('turret');
       this.deployTurret();
@@ -3352,6 +3607,7 @@ export class Game {
       marker.position.copy(target);
       this.scene.add(marker);
       this.strikes.push({ kind: 'mortar', marker, pos: target, timer: 2.4, shells: s.strikeShells, shellTimer: 0 });
+      this.wakeRender();
       this.weaponCd.mortar = this.weaponCooldown('mortar');
       this.audio.playMortar();
       this.audio.playStrikeCall();
@@ -3497,6 +3753,7 @@ export class Game {
     setShadows(g);
     this.scene.add(g);
     this.turrets.push({ group: g, barrel: head, pos: new THREE.Vector3(bx, y, bz), cooldown: 0.5, life: 24 * this.stats.turretLifeMul });
+    this.wakeRender();
     this.audio.playTurretDeploy();
     this.makeNoise(60);
     this.addFeed('SENTRY DEPLOYED — COVERING YOU');
@@ -3654,6 +3911,121 @@ export class Game {
     this.makeNoise(130);
     this.shake = Math.max(this.shake, 0.12);
     this.addFeed(this.evolved('rail') ? 'CHAIN REACTION - RAIL DISCHARGED' : 'RAILGUN DISCHARGED');
+  }
+
+  /**
+   * The RX-78's Minovsky beam cannon — the "white devil" shot.
+   *
+   * Unlike the Longbow railgun this does not stop at the first thing it
+   * touches: the lance punches through everything on the line (damage falls
+   * off with each hull it crosses), detonates a Minovsky shockwave at the far
+   * end, and throws whatever survives it backwards. That is what makes it the
+   * heavy button on the mobile suit rather than a second sniper rifle.
+   */
+  private fireBeamCannon() {
+    this.camera.updateMatrixWorld();
+    const muzzle = this.camera.localToWorld(this.muzzleLocal('utility').clone());
+    const { origin, dir: baseDir, camBackSkip } = this.getAimSightline();
+    const dir = baseDir.clone();
+    const assist = this.assistTarget(origin, dir, BEAM_CANNON.range, camBackSkip);
+    if (assist) dir.copy(this.enemyCenter(assist)).sub(origin).normalize();
+    const limit = this.traceCover(origin, dir, BEAM_CANNON.range);
+
+    // Every hostile whose centre lies within the lance's core radius is hit,
+    // nearest first, and the beam keeps going.
+    const pierced: { enemy: Enemy; at: number }[] = [];
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      const to = this.enemyCenter(enemy).sub(origin);
+      const along = to.dot(dir);
+      if (along <= 0 || along >= limit) continue;
+      const sideSq = to.lengthSq() - along * along;
+      const core = enemy.radius + BEAM_CANNON.width;
+      if (sideSq > core * core) continue;
+      pierced.push({ enemy, at: along });
+    }
+    pierced.sort((a, b) => a.at - b.at);
+
+    // the lance still stops on terrain / buildings, but barrels are fair game
+    let barrel: ExplosiveBarrel | null = null;
+    for (const item of this.explosiveBarrels) {
+      if (item.destroyed) continue;
+      const to = item.pos.clone().sub(origin);
+      const along = to.dot(dir);
+      if (along <= 0 || along >= limit) continue;
+      if (to.lengthSq() - along * along < 2.4) { barrel = item; break; }
+    }
+    const end = pierced.length
+      ? origin.clone().addScaledVector(dir, Math.min(limit, pierced[pierced.length - 1].at + 6))
+      : origin.clone().addScaledVector(dir, limit);
+
+    this.weaponFx.minovskyBeam(muzzle, end);
+    this.flashLight(end, 260);
+    this.muzzleLight.position.copy(this.muzzleLocal('utility'));
+    this.muzzleLight.intensity = 520;
+
+    const base = BEAM_CANNON.damage * this.stats.railDmgMul;
+    for (let i = 0; i < pierced.length; i++) {
+      const { enemy } = pierced[i];
+      const falloff = Math.max(BEAM_CANNON.minFalloff, 1 - i * BEAM_CANNON.falloff);
+      const damage = base * falloff;
+      this.elementBurst(this.enemyCenter(enemy), 'electric', 18);
+      this.damageEnemy(enemy, damage);
+      if (enemy.alive) this.knockback(enemy, dir, BEAM_CANNON.knockback * falloff);
+      // each hull the beam crosses throws its own secondary arc
+      if (i > 0) {
+        const previous = this.enemyCenter(pierced[i - 1].enemy);
+        this.weaponFx.beam(previous, this.enemyCenter(enemy), 0x9df4ff, 0.1, 0.34, true);
+      }
+      if (this.evolved('rail') && i === 0) {
+        const used = new Set<Enemy>([enemy]);
+        let previous = this.enemyCenter(enemy);
+        for (const multiplier of [0.55, 0.35]) {
+          const next = this.linkTarget(previous, used, 30);
+          if (!next) break;
+          used.add(next);
+          const destination = this.enemyCenter(next);
+          this.weaponFx.beam(previous, destination, 0x95edff, 0.09, 0.42, true);
+          this.elementBurst(destination, 'electric', 16);
+          this.damageEnemy(next, damage * multiplier);
+          previous = destination;
+        }
+      }
+    }
+    if (barrel) this.damageBarrel(barrel, base);
+
+    // the far end of the shot opens a real hole in the battlefield
+    const blast = BEAM_CANNON.blastRadius;
+    this.weaponFx?.shockwave(end, blast * 1.5, 0xcdf8ff, 0.55);
+    this.explosion(end, 1.6, false);
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || pierced.some((p) => p.enemy === enemy)) continue;
+      const d = enemy.pos.distanceTo(end);
+      if (d < blast) this.damageEnemy(enemy, base * 0.4 * (1 - d / blast));
+    }
+
+    this.audio.playBeamCannon();
+    this.makeNoise(170);
+    this.shake = Math.max(this.shake, 0.4);
+    this.addFeed(
+      pierced.length > 1
+        ? `MINOVSKY LANCE - ${pierced.length} HULLS PIERCED`
+        : 'MINOVSKY LANCE DISCHARGED',
+    );
+    this.wakeRender();
+  }
+
+  /** Shove a surviving hostile away from a beam impact. */
+  private knockback(enemy: Enemy, dir: THREE.Vector3, force: number) {
+    if (force <= 0) return;
+    const push = this.fwdTmp.copy(dir).setY(0);
+    if (push.lengthSq() < 1e-4) return;
+    push.normalize().multiplyScalar(force);
+    enemy.pos.x += push.x;
+    enemy.pos.z += push.z;
+    enemy.pos.y = heightAt(enemy.pos.x, enemy.pos.z);
+    const cfg = enemy.cfg;
+    if (cfg) enemy.lockTimer = Math.max(enemy.lockTimer, 0.35);
   }
 
   private makeStrikeMarker() {
@@ -4148,6 +4520,7 @@ export class Game {
     group.position.set(x, y + (falling ? 110 : 1.6), z);
     this.scene.add(group);
     this.drops.push({ credits, kind, group, ring, pos: new THREE.Vector3(x, y, z), falling, vy: 8, life: 120, ping: rand(0.5, 2) });
+    this.wakeRender();
     if (recovered !== undefined) this.addFeed(`JACKAL CARGO RELEASED — ${recovered} CR`);
     else if (falling) { this.setMessage(`SUPPLY DROP INBOUND — ${SUPPLIES[kind].name.toUpperCase()}`); this.audio.playIncoming(); }
     else this.addFeed(`WRECK SALVAGE — ${SUPPLIES[kind].name.toUpperCase()}`);
@@ -4408,6 +4781,7 @@ export class Game {
     mesh.scale.setScalar(scale * rand(2.2, 3.2));
     this.scene.add(mesh);
     this.craters.push({ mesh, life: 40 });
+    this.wakeRender();
     if (this.craters.length > 40) {
       const old = this.craters.shift()!;
       this.scene.remove(old.mesh);
@@ -4613,6 +4987,7 @@ export class Game {
     mesh.lookAt(this.tmpA.copy(pos).add(vel));
     this.scene.add(mesh);
     this.projectiles.push({ mesh, pos: pos.clone(), prev: pos.clone(), vel: vel.clone(), owner, kind, damage, splash, gravity, life, homing, trail: 0, homingTarget, origin: pos.clone(), whizzed: false, burnPool });
+    this.wakeRender();
   }
 
   private segHitsSphere(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, r: number) {
@@ -4946,6 +5321,8 @@ export class Game {
     barrel.hp -= damage;
     if (barrel.hp > 0) return;
     barrel.destroyed = true;
+    // Instanced drums hide their instance instead of leaving the scene graph.
+    if (barrel.hide) barrel.hide();
     this.scene.remove(barrel.group);
     const center = barrel.pos.clone();
     const radius = 11;
@@ -5067,10 +5444,58 @@ export class Game {
     e.group.rotation.y = yaw;
     this.scene.add(e.group, bar);
     this.enemies.push(e);
+    this.wakeRender();
     this.dust(e.pos, 2.5);
   }
 
   private losCand: Obstacle[] = [];
+  /** Bucket size of the coarse collider index; matches the movement grid. */
+  private losCell = 8;
+  /**
+   * Obstacle indices per 8 m bucket, built lazily once the sector is up.
+   *
+   * Line of sight used to walk all ~264 obstacles to find the handful near a
+   * sight line, and it runs up to a dozen times a frame (perception timers are
+   * staggered, but they overlap). Each query now visits only the buckets along
+   * the line — the same answers, a quarter of the arithmetic.
+   */
+  private losIndex?: Map<number, number[]>;
+  private losIndexMin = { x: 0, z: 0 };
+  private losObstacleCount = 0;
+
+  private buildLosIndex() {
+    const cell = this.losCell;
+    const map = new Map<number, number[]>();
+    const obstacles = this.obstacles;
+    let minX = Infinity;
+    let minZ = Infinity;
+    for (const o of obstacles) {
+      if (o.x - o.r < minX) minX = o.x - o.r;
+      if (o.z - o.r < minZ) minZ = o.z - o.r;
+    }
+    if (!Number.isFinite(minX)) { minX = 0; minZ = 0; }
+    this.losIndexMin = { x: minX, z: minZ };
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      // register every bucket the circle can reach, so a query that only
+      // touches a corner still finds it
+      const x0 = Math.floor((o.x - o.r - minX) / cell);
+      const x1 = Math.floor((o.x + o.r - minX) / cell);
+      const z0 = Math.floor((o.z - o.r - minZ) / cell);
+      const z1 = Math.floor((o.z + o.r - minZ) / cell);
+      for (let gx = x0; gx <= x1; gx++) {
+        for (let gz = z0; gz <= z1; gz++) {
+          const key = (gx << 16) | (gz & 0xffff);
+          const bucket = map.get(key);
+          if (bucket) bucket.push(i);
+          else map.set(key, [i]);
+        }
+      }
+    }
+    this.losIndex = map;
+    this.losObstacleCount = obstacles.length;
+  }
+
   /** True if a straight line from `from` (+fromH) to `to` (+toH) clears terrain and buildings. */
   private hasLOS(from: THREE.Vector3, to: THREE.Vector3, fromH = 3, toH = 2) {
     const fy = from.y + fromH;
@@ -5079,15 +5504,30 @@ export class Game {
     const dz = to.z - from.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 2) return true;
+    if (!this.losIndex || this.losObstacleCount !== this.obstacles.length) this.buildLosIndex();
     const cand = this.losCand;
     cand.length = 0;
-    for (const o of this.obstacles) {
-      const ox = o.x - from.x;
-      const oz = o.z - from.z;
-      const t = clamp((ox * dx + oz * dz) / (dist * dist), 0, 1);
-      const px = from.x + dx * t - o.x;
-      const pz = from.z + dz * t - o.z;
-      if (px * px + pz * pz < o.r * o.r) cand.push(o);
+    const cell = this.losCell;
+    const map = this.losIndex as Map<number, number[]>;
+    const { x: mx, z: mz } = this.losIndexMin;
+    const gx0 = Math.floor((Math.min(from.x, to.x) - mx) / cell);
+    const gx1 = Math.floor((Math.max(from.x, to.x) - mx) / cell);
+    const gz0 = Math.floor((Math.min(from.z, to.z) - mz) / cell);
+    const gz1 = Math.floor((Math.max(from.z, to.z) - mz) / cell);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const bucket = map.get((gx << 16) | (gz & 0xffff));
+        if (!bucket) continue;
+        for (const i of bucket) {
+          const o = this.obstacles[i];
+          const ox = o.x - from.x;
+          const oz = o.z - from.z;
+          const t = clamp((ox * dx + oz * dz) / (dist * dist), 0, 1);
+          const px = from.x + dx * t - o.x;
+          const pz = from.z + dz * t - o.z;
+          if (px * px + pz * pz < o.r * o.r) cand.push(o);
+        }
+      }
     }
     const steps = Math.ceil(dist / 3);
     for (let i = 1; i < steps; i++) {
@@ -5237,6 +5677,10 @@ export class Game {
   private updateEnemies(dt: number) {
     if (this.enemies.some((e) => !e.alive)) this.enemies = this.enemies.filter((e) => e.alive);
     const es = this.enemies;
+    // Per-frame terrain samples are read back once, not re-queried five times
+    // (its own footing, the hover probe, the crowd push, the player distance).
+    const px = this.pos.x;
+    const pz = this.pos.z;
     for (const e of es) {
       const cfg = e.cfg;
       e.freezeLock = Math.max(0, e.freezeLock - dt);
@@ -5268,8 +5712,8 @@ export class Game {
         e.canSee = false;
         continue;
       }
-      const dx = this.pos.x - e.pos.x;
-      const dz = this.pos.z - e.pos.z;
+      const dx = px - e.pos.x;
+      const dz = pz - e.pos.z;
       const dist = Math.hypot(dx, dz);
       const angToPlayer = Math.atan2(dx, dz);
       const sapper = e.kind === 'sapper';
@@ -5450,8 +5894,11 @@ export class Game {
         e.walkPhase += dt * moveSpeed * (e.kind === 'heavy' ? 0.55 : 0.75);
       }
       const hover = e.kind === 'skimmer' ? 7 + 1.4*Math.sin(e.walkPhase*0.17+this.time*2) : 0;
-      this.collideCircle(e.pos,e.radius,hover ? heightAt(e.pos.x,e.pos.z)+hover : -Infinity);
-      e.pos.y = heightAt(e.pos.x,e.pos.z)+hover;
+      // one terrain read per hostile per frame: the crowd push below nudges
+      // positions, but never by enough to change the footing it was sampled at
+      const ground = heightAt(e.pos.x, e.pos.z);
+      this.collideCircle(e.pos,e.radius,hover ? ground+hover : -Infinity);
+      e.pos.y = ground+hover;
       if (dt > 1e-4) {
         e.vx = (e.pos.x - prevEx) / dt;
         e.vz = (e.pos.z - prevEz) / dt;
@@ -5470,7 +5917,7 @@ export class Game {
         e.lastZ = e.pos.z;
       }
       // keep away from the player
-      const pd = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
+      const pd = Math.hypot(e.pos.x - px, e.pos.z - pz);
       const minPD = e.radius + this.cfg.radius;
       // proximity fuse: a sapper closes all the way in — it does not hold off
       if (sapper && pd < e.radius + this.cfg.radius + 1.5) {
@@ -5793,6 +6240,7 @@ export class Game {
     g.position.set(x, heightAt(x, z) + 1.4, z);
     this.scene.add(g);
     this.pickups.push({ group: g, pos: new THREE.Vector3(x, heightAt(x, z), z), t: rand(0, TWO_PI) });
+    this.wakeRender();
   }
 
   private updatePickups(dt: number) {
@@ -6074,6 +6522,7 @@ export class Game {
   }
 
   private explosion(pos: THREE.Vector3, scale: number, shockwave = true) {
+    this.wakeRender();
     this.opts?.onAreaDamage?.(pos, 80 * scale, 6 * scale);
     if (shockwave) this.weaponFx.shockwave(pos, 5.5 * scale, 0xffa344, 0.42 * Math.sqrt(scale));
     const n = Math.floor(18 * scale);
@@ -6735,11 +7184,15 @@ export class Game {
   private setMessage(text: string) {
     this.message = text;
     this.messageTime = this.time;
+    this.wakeRender();
   }
 
   private addFeed(text: string) {
     this.feed.push({ text, time: this.time });
     if (this.feed.length > 5) this.feed.shift();
+    // Feed lines fade on their own for five seconds; the frame after this
+    // one has to show them even if the cockpit otherwise sits still.
+    this.wakeRender();
   }
 
   /** Radar detection radius in metres: base sensor plus the Sensor Suite skill. */

@@ -2,6 +2,10 @@
   --lime: #c0ef73;
   --line: #353b36;
   --dim: #a0a89f;
+  /* used by the livery bar; previously referenced without ever being defined,
+     which left `color: var(--muted)` invalid and the label unreadable */
+  --muted: #a0a89f;
+  --ink: #eef0e9;
   --mono: 'Share Tech Mono', monospace;
   --display: 'Orbitron', sans-serif;
   height: 100dvh;

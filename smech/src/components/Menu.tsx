@@ -7,6 +7,7 @@ import { RACK_CAPACITIES } from '../game/ordnance';
 import { getAllMechs, repaintMech, selectMech, sellCustomMech, type GarageState } from '../game/garage';
 import { MECH_PAINTS } from '../game/mechModels';
 import { randomSeedCode } from '../game/rng';
+import type { CSSProperties } from 'react';
 import { generateLayout } from '../game/layout';
 import { conditionFor } from '../game/sectorRules';
 import { DOSSIERS } from '../game/threats';
@@ -111,7 +112,12 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
       />
     );
   return (
-    <div className={`op-console${page === 'Hangar' ? ' is-hangar' : ''}`}>
+    <div
+      className={`op-console${page === 'Hangar' ? ' is-hangar' : ''}`}
+      // the console's chassis accent; index.css references it in 16 rules and
+      // a missing value makes those declarations invalid at computed-value time
+      style={{ '--chassis-accent': v.accent } as CSSProperties}
+    >
       <header className="op-bar">
         <div className="op-bar-inner">
           <div className="op-brand">

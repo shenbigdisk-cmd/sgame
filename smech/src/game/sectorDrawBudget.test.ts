@@ -20,7 +20,10 @@ beforeAll(() => {
 /**
  * A hostile wreck is a 79-part vehicle model, so parked wrecks used to be the
  * sector's dominant draw cost (1,027 of 1,563 meshes in a measured sector).
- * They are welded per material and instanced now. This budget keeps the next
+ * They are welded per material and instanced now, and the static dressing
+ * (buildings, tanks, cranes, bridges, plaza) is welded per material too:
+ * a measured sector went from 498 drawn meshes / 289 shadow casters to
+ * 154 / 56 without changing a pixel. This budget keeps the next
  * "just one more prop" from undoing that — if it trips, look at what was added
  * to the map before raising the number.
  */
@@ -39,17 +42,25 @@ describe('sector draw budget', () => {
     }, generateLayout('DRAW-BUDGET'));
 
     let draws = 0;
+    let visible = 0;
     let instanced = 0;
+    let casters = 0;
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       draws++;
+      if (!mesh.visible) return;
+      visible++;
       if ((mesh as THREE.InstancedMesh).isInstancedMesh) instanced++;
+      if (mesh.castShadow) casters++;
     });
 
     expect(draws).toBeGreaterThan(0);
     expect(draws).toBeLessThan(1000);
     // the wreck batch and the far-field pools must be carrying their share
     expect(instanced).toBeGreaterThan(10);
+    // and the static weld has to keep the submitted set small
+    expect(visible).toBeLessThan(260);
+    expect(casters).toBeLessThan(120);
   }, 120000);
 });
