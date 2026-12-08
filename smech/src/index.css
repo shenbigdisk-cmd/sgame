@@ -773,6 +773,20 @@ canvas {
 }
 .settings-choice button.active { color: #10161a; background: var(--settings-accent); }
 .settings-note { margin: 4px 0 0; color: #7d918a; font-size: 9px; line-height: 1.5; }
+/* Reset-progress row: deliberately coloured apart from "restore defaults" so
+   the two destructive-looking controls cannot be confused. */
+.settings-wipe { grid-template-columns: 118px minmax(0, 1fr); margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(198, 215, 203, .12); }
+.settings-wipe-btn {
+  justify-self: start;
+  padding: 5px 11px;
+  font: 9px/1 'Share Tech Mono', monospace;
+  letter-spacing: .14em;
+  color: #d99480;
+  background: transparent;
+  border: 1px solid rgba(217, 148, 128, .38);
+  cursor: pointer;
+}
+.settings-wipe-btn:hover, .settings-wipe-btn:focus-visible { color: #1a0f0b; background: #d99480; border-color: #d99480; outline: none; }
 @media (max-width: 560px) {
   .settings-row { grid-template-columns: 96px minmax(0, 1fr) 52px; gap: 8px; }
   .settings-label { font-size: 9px; letter-spacing: .1em; }

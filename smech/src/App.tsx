@@ -41,6 +41,7 @@ import {
   saveOnboarding,
   type OnboardingState,
 } from './game/onboarding';
+import { resetAllProgress } from './game/savegame';
 
 type Screen = 'menu' | 'playing' | 'gameover' | 'campaign' | 'debrief' | 'forge';
 
@@ -157,6 +158,25 @@ export default function App() {
     audioRef.current?.setMusicVolume(next.music);
   }, []);
 
+  /**
+   * Wipe progress and pull every piece of state back to a fresh install.
+   *
+   * A reload would be simpler, but the storage is cleared before this runs, so
+   * re-reading the saves is enough — and it keeps an unsaved change to settings
+   * (which the reset spares) from being thrown away.
+   */
+  const handleResetProgress = useCallback(() => {
+    resetAllProgress();
+    setCampaign(loadCampaign());
+    setGarage(loadGarage());
+    setRecords(loadRecords());
+    setOnboarding(loadOnboarding());
+    setCampaignMission(null);
+    setDebriefMission(null);
+    setDebriefBonus(0);
+    setScreen('menu');
+  }, []);
+
   const bankLoot = useCallback((amount: number) => {
     setGarage(current => grantCredits(current, amount));
   }, []);
@@ -192,6 +212,7 @@ export default function App() {
       <Menu
         onStart={start}
         onOpenCampaign={() => setScreen('campaign')}
+        onResetProgress={handleResetProgress}
         onboardPending={onboarding.pending && !training}
         onStartTraining={() => start('warden', 'arcade', '', true)}
         settings={settings}

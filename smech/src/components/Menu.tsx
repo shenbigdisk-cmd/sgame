@@ -40,6 +40,8 @@ interface Props {
   onboardPending?: boolean;
   /** start the guided first run */
   onStartTraining?: () => void;
+  /** wipe every save; the caller reloads its own state afterwards */
+  onResetProgress?: () => void;
 }
 const photos: Record<VehicleType, string> = { warden, pyre, glacier, gundam, type61, stryker };
 const roles: Record<VehicleType, string> = {
@@ -79,12 +81,25 @@ function Section({ n, children, aside }: { n: string; children: React.ReactNode;
   );
 }
 
-export default function Menu({ onStart, settings, onSettings, records, garage, onGarage, onOpenCampaign, onboardPending, onStartTraining }: Props) {
+export default function Menu({
+  onStart,
+  settings,
+  onSettings,
+  records,
+  garage,
+  onGarage,
+  onOpenCampaign,
+  onboardPending,
+  onStartTraining,
+  onResetProgress,
+}: Props) {
   const [page, setPage] = useState<Page>('Hangar');
   const [building, setBuilding] = useState(false);
   const [controls, setControls] = useState<ControlMode>('arcade');
   const [seed, setSeed] = useState(randomSeedCode);
   const [legend, setLegend] = useState(false);
+  // a reset is destructive and cannot be undone, so it asks first
+  const [confirmReset, setConfirmReset] = useState(false);
   const [loadoutExpanded, setLoadoutExpanded] = useState(false);
   const [liveBay, setLiveBay] = useState(true);
   const [selectedThreat, setSelectedThreat] = useState<EnemyKind>('mech');
@@ -546,7 +561,12 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
           <>
             <Section n="SYS">Cockpit settings</Section>
             <div className="op-settings">
-              <SettingsPanel settings={settings} onChange={onSettings} accent="#bfea6d" />
+              <SettingsPanel
+                settings={settings}
+                onChange={onSettings}
+                accent="#bfea6d"
+                onResetProgress={onResetProgress ? () => setConfirmReset(true) : undefined}
+              />
             </div>
           </>
         ) : (
@@ -571,6 +591,32 @@ export default function Menu({ onStart, settings, onSettings, records, garage, o
               )}
             </div>
           </>
+        )}
+        {confirmReset && onResetProgress && (
+          <div className="op-confirm" role="dialog" aria-modal="true" aria-labelledby="reset-title">
+            <div className="op-confirm-panel">
+              <h2 id="reset-title">RESET ALL PROGRESS?</h2>
+              <p>
+                Campaign progress, the garage and its mechs, credits, records and the
+                first-run flag are all erased. This cannot be undone.
+              </p>
+              <div className="op-confirm-actions">
+                <button type="button" className="op-confirm-cancel" onClick={() => setConfirmReset(false)}>
+                  KEEP MY PROGRESS
+                </button>
+                <button
+                  type="button"
+                  className="op-confirm-go"
+                  onClick={() => {
+                    setConfirmReset(false);
+                    onResetProgress();
+                  }}
+                >
+                  ERASE EVERYTHING
+                </button>
+              </div>
+            </div>
+          </div>
         )}
         {page !== 'Hangar' && <footer className="op-foot">
           <span>

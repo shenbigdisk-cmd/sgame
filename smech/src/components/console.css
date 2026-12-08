@@ -1713,3 +1713,61 @@
   outline: 2px solid var(--lime);
   outline-offset: 2px;
 }
+
+/* Destructive-action confirmation. The safe choice is the wide, quiet one. */
+.op-confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(4, 7, 6, 0.82);
+  backdrop-filter: blur(6px);
+}
+.op-confirm-panel {
+  width: min(460px, 100%);
+  padding: 22px 24px;
+  background: #12181a;
+  border: 1px solid #6d4a3c;
+  border-left: 3px solid #d9694a;
+}
+.op-confirm-panel h2 {
+  margin: 0 0 10px;
+  font: 900 15px var(--display);
+  letter-spacing: 0.14em;
+  color: #e8917a;
+}
+.op-confirm-panel p {
+  margin: 0 0 18px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #c2cbbd;
+}
+.op-confirm-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.op-confirm-cancel,
+.op-confirm-go {
+  padding: 9px 16px;
+  font: 11px var(--mono);
+  letter-spacing: 0.1em;
+  border: 1px solid var(--line);
+  background: #1b2422;
+  color: #d7ded2;
+}
+.op-confirm-cancel {
+  flex: 1 1 auto;
+  border-color: rgba(192, 239, 115, 0.5);
+  color: var(--lime);
+}
+.op-confirm-go {
+  border-color: #7d4a3a;
+  color: #f0a08a;
+}
+.op-confirm-go:hover,
+.op-confirm-go:focus-visible {
+  background: #301a15;
+}
