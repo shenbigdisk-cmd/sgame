@@ -246,7 +246,9 @@ function Notice({
         Linking {hud.relay.name} · {Math.floor(hud.relay.progress * 100)}%
       </>
     );
-  if (hud.victoryCountdown > 0) return <>Stage clear · draft in {Math.ceil(hud.victoryCountdown)}s</>;
+  // Deliberately no "stage clear, draft in Ns" line here: the champion banner
+  // (StageClear) announces the same beat with the same countdown, and two
+  // copies of it in two fonts over a victory gesture is noise.
   if (hud.dropInbound)
     return (
       <>
@@ -732,6 +734,11 @@ export default function HUD({
                 </span>
                 <span title="Frames actually drawn out of frames presented; the rest were held still frames">
                   DRAW {hud.frameStats.awake}/{hud.frameStats.submit}
+                </span>
+                <span
+                  title={`${hud.frameStats.casters} shadow casters in this sector; ${hud.frameStats.draws} draw calls in the last frame`}
+                >
+                  SCN {hud.frameStats.draws}/{hud.frameStats.casters}
                 </span>
               </small>
             )}

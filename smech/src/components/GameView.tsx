@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Game } from '../game/engine';
+import { Game, PALETTES } from '../game/engine';
 import type { AudioManager } from '../game/audio';
 import type { ControlMode, GameStats, HudState, VehicleType } from '../game/types';
 import type { Settings } from '../game/settings';
@@ -17,8 +17,15 @@ import { TIPS, TRAINING_WAVES, tipFor, type Tip, type TipId } from '../game/onbo
 /** How long a coaching card stays up before it counts as read. */
 const TIP_SECONDS = 6;
 import UpgradeScreen from './UpgradeScreen';
+import StageClear, { stageClearBonus } from './StageClear';
 import SettingsPanel from './SettingsPanel';
 import { VEHICLES, type VehicleConfig } from '../game/vehicles';
+import * as THREE from 'three';
+import { generateLayout } from '../game/layout';
+import type { Obstacle } from '../game/colliders';
+import { buildMapCooperative } from '../game/mapBuilder';
+import { createTankMesh } from '../game/enemyMeshes';
+import { randomSeedCode } from '../game/world';
 import type { ComponentSlot } from '../game/forge';
 import type { MechPaintId } from '../game/mechModels';
 import FullscreenButton from './FullscreenButton';
@@ -203,9 +210,26 @@ export default function GameView({
     if (!canvas) return;
     let g: Game | null = null;
     let lockTimer = 0;
-    // let the loading screen paint before the (synchronous) map generation starts
-    const boot = window.setTimeout(() => {
+    // let the loading screen paint, then assemble the sector across frames
+    // instead of in one blocking swallow: everything the engine needs before
+    // this point is cheap, and the arena is what costs a fifth of a second.
+    let cancelled = false;
+    const boot = window.setTimeout(async () => {
       try {
+        // A blank seed means "anywhere": pick the code here so the arena and
+        // the engine agree on which sector this is.
+        const seedCode = seed.trim() ? seed.trim().toUpperCase() : randomSeedCode();
+        const layout = generateLayout(seedCode);
+        const arenaRoot = new THREE.Group();
+        const arenaObstacles: Obstacle[] = [];
+        const prebuilt = await buildMapCooperative(
+          arenaRoot,
+          arenaObstacles,
+          () => createTankMesh(PALETTES.wreck).group,
+          layout,
+          () => cancelled,
+        );
+        if (cancelled || !prebuilt) return;
         g = new Game({
           canvas,
           vehicle,
@@ -215,9 +239,10 @@ export default function GameView({
           stepWeight,
           mechName,
           controls,
-          seed,
+          seed: seedCode,
           audio,
           settings: settingsRef.current,
+          prebuilt,
           campaignMode: Boolean(campaignMission),
           pilotSkills: initialPilotSkills.current,
           threat: initialThreat.current,
@@ -346,6 +371,7 @@ export default function GameView({
       }
     }, 80);
     return () => {
+      cancelled = true;
       window.clearTimeout(boot);
       window.clearTimeout(lockTimer);
       worldManagerRef.current?.dispose();
@@ -412,6 +438,19 @@ export default function GameView({
         />
       )}
       {touch && <TouchControls game={game} accent={accent} enabled={!!hud?.alive && !hud.offer && !loading} />}
+      {/*
+        The champion stage: the beat between the last kill and the draft. It is
+        deliberately not modal and not blurred — the mech underneath is doing
+        its victory gesture, and covering that up would waste it.
+      */}
+      {hud && !hud.offer && hud.victoryCountdown > 0 && !hud.salvageWindow && hud.alive && (
+        <StageClear
+          wave={hud.wave}
+          champion={(VEHICLES[vehicle].shortName || VEHICLES[vehicle].name).toUpperCase()}
+          bonus={stageClearBonus(hud.wave)}
+          accent={accent}
+        />
+      )}
       {hud?.offer && <UpgradeScreen hud={hud} accent={accent} onPick={(i) => gameRef.current?.pickUpgrade(i)} onHover={() => audio.playUiHover()} />}
       {loading && (
         <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-5 bg-[#070d0f] text-center" role="status" aria-live="polite">

@@ -133,6 +133,14 @@ export interface MechPoseInput {
   secondaryHeat?: number;
   /** Chassis battle damage 0 (pristine) .. 1 (critical) for visor flicker */
   hullDamage?: number;
+  /**
+   * Stage-clear victory gesture, 0..1 (see championPose.ts).
+   *
+   * Drives the whole rig: arms punched up, chest opened, head lifted, weight
+   * settled back. A vehicle chassis has no arms to raise, so it gets a
+   * substitute of its own (gun lifted and hull rocked back).
+   */
+  champion?: number;
 }
 
 interface Mats {
@@ -4056,6 +4064,8 @@ export function animateMechRig(rig: MechRig, pose: MechPoseInput): void {
   const air = Math.max(0, Math.min(1, pose.airborne ?? 0));
   const vy = Math.max(-16, Math.min(16, pose.verticalVel ?? 0));
   const ram = Math.max(0, Math.min(1, pose.siegeRam ?? 0));
+  // Victory gesture: a scalar 0..1 that all three branches below blend toward.
+  const champ = Math.max(0, Math.min(1.08, pose.champion ?? 0));
   const isHoverMobileSuit = Boolean(pose.hoverGlide ?? rig.frame === 'gundam');
 
   const isVehicleChassis = Boolean(rig.leftLeg.isVehicle || rig.rightLeg.isVehicle);
@@ -4065,8 +4075,8 @@ export function animateMechRig(rig: MechRig, pose: MechPoseInput): void {
     const engineVib = Math.sin(pose.time * (26 + ram * 18)) * 0.008 * (0.4 + move + ram * 1.2);
     const recoilRock = (priRecoil * 0.4 + secRecoil) * 0.055;
     const ramPitch = ram * 0.065;
-    rig.pelvis.position.set(0, rig.basePelvisY + engineVib + ram * 0.04, ram * 0.14);
-    rig.pelvis.rotation.x = -move * 0.035 - recoilRock + ramPitch;
+    rig.pelvis.position.set(0, rig.basePelvisY + engineVib + ram * 0.04, ram * 0.14 + champ * 0.05);
+    rig.pelvis.rotation.x = -move * 0.035 - recoilRock + ramPitch - champ * 0.05;
     rig.pelvis.rotation.z = -strafe * 0.045;
     rig.pelvis.rotation.y = 0;
 
@@ -4078,7 +4088,7 @@ export function animateMechRig(rig: MechRig, pose: MechPoseInput): void {
 
     // Commander CITV / radar mast counter-scans subtly
     rig.head.rotation.y = Math.sin(pose.time * 1.6) * 0.28 + yawRel * 0.15;
-    rig.head.rotation.x = -pitch * 0.25;
+    rig.head.rotation.x = -pitch * 0.25 - champ * 0.12;
 
     for (const leg of [rig.leftLeg, rig.rightLeg]) {
       if (leg.wheels) {
@@ -4189,17 +4199,20 @@ export function animateMechRig(rig: MechRig, pose: MechPoseInput): void {
   const priCombatBlend = Math.min(1, Math.abs(pitch) * 2.2 + priRecoil * 1.8);
   const secCombatBlend = Math.min(1, Math.abs(pitch) * 2.2 + secRecoil * 1.8);
 
+  // Victory gesture: both arms driven up and slightly out, a fist to the sky
+  // rather than a slow stretch. Vehicle chassis skip the arm block entirely —
+  // they were given their own gesture in the branch above.
   rig.primaryArm.shoulderPivot.rotation.order = 'YXZ';
   rig.primaryArm.shoulderPivot.rotation.x =
-    rig.primaryArm.restShoulderX * (1 - priCombatBlend) - pitch * 0.84 - priRecoil * 0.18 + armCounterSwing;
-  rig.primaryArm.shoulderPivot.rotation.y = rig.primaryArm.restShoulderY * (1 - priCombatBlend * 0.6);
-  rig.primaryArm.shoulderPivot.rotation.z = rig.primaryArm.restShoulderZ;
+    rig.primaryArm.restShoulderX * (1 - priCombatBlend) - pitch * 0.84 - priRecoil * 0.18 + armCounterSwing - champ * 2.15;
+  rig.primaryArm.shoulderPivot.rotation.y = rig.primaryArm.restShoulderY * (1 - priCombatBlend * 0.6) + champ * 0.12;
+  rig.primaryArm.shoulderPivot.rotation.z = rig.primaryArm.restShoulderZ + champ * 0.3;
 
   rig.secondaryArm.shoulderPivot.rotation.order = 'YXZ';
   rig.secondaryArm.shoulderPivot.rotation.x =
-    rig.secondaryArm.restShoulderX * (1 - secCombatBlend) - pitch * 0.84 - secRecoil * 0.18 - armCounterSwing;
-  rig.secondaryArm.shoulderPivot.rotation.y = rig.secondaryArm.restShoulderY * (1 - secCombatBlend * 0.6);
-  rig.secondaryArm.shoulderPivot.rotation.z = rig.secondaryArm.restShoulderZ;
+    rig.secondaryArm.restShoulderX * (1 - secCombatBlend) - pitch * 0.84 - secRecoil * 0.18 - armCounterSwing - champ * 2.15;
+  rig.secondaryArm.shoulderPivot.rotation.y = rig.secondaryArm.restShoulderY * (1 - secCombatBlend * 0.6) - champ * 0.12;
+  rig.secondaryArm.shoulderPivot.rotation.z = rig.secondaryArm.restShoulderZ - champ * 0.3;
 
   rig.primaryArm.forearm.position.z = rig.primaryArm.baseForearmZ - priRecoil * 0.34;
   rig.secondaryArm.forearm.position.z = rig.secondaryArm.baseForearmZ - secRecoil * 0.34;
@@ -4211,6 +4224,13 @@ export function animateMechRig(rig: MechRig, pose: MechPoseInput): void {
     if (rig.secondaryArm.rotor) {
       rig.secondaryArm.rotor.rotation.z += dt * (1.8 + secRecoil * 22);
     }
+  }
+
+  // The gesture reaches past the arms: the chest opens and the head comes up,
+  // so the pose reads as a cheer at cockpit distance, not just raised guns.
+  if (champ > 0.001) {
+    rig.torso.rotation.x -= champ * 0.14;
+    rig.head.rotation.x -= champ * 0.2;
   }
 
   // Dorsal shoulder pods track vertical elevation and kick back when firing ordnance

@@ -91,5 +91,14 @@ export const hudFixture: HudState = {
   musicOn: false,
   expandAge: 10,
   fps: 60,
-  frameStats: { submit: 60, awake: 58, updateP50: 0.4, updateP90: 0.8, submitP50: 2.1, submitP90: 3.4 },
+  frameStats: {
+    submit: 60,
+    awake: 58,
+    updateP50: 0.4,
+    updateP90: 0.8,
+    submitP50: 2.1,
+    submitP90: 3.4,
+    draws: 214,
+    casters: 96,
+  },
 };

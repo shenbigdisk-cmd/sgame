@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { WreckBatch } from './mapBuilder';
+import { WreckBatch, buildGroundGeometry } from './mapBuilder';
 
 /** A stand-in wreck: two parts, one offset from the hull origin. */
 function makeStubWreck() {
@@ -14,6 +14,33 @@ function makeStubWreck() {
   g.add(hull, turret);
   return g;
 }
+
+describe('ground mesh', () => {
+  // The player walks on this geometry and the terrain is coloured per vertex,
+  // so it has to stay exactly what PlaneGeometry+rotateX produced — the
+  // hand-written builder only buys load time, not a different surface.
+  it('matches PlaneGeometry rotated flat to the last float', () => {
+    const ref = new THREE.PlaneGeometry(1000, 1000, 260, 260);
+    ref.rotateX(-Math.PI / 2);
+    const got = buildGroundGeometry(1000, 260);
+    for (const name of ['position', 'normal', 'uv']) {
+      const a = (ref.getAttribute(name) as THREE.BufferAttribute).array;
+      const b = (got.getAttribute(name) as THREE.BufferAttribute).array;
+      expect(b.length).toBe(a.length);
+      let worst = 0;
+      for (let i = 0; i < a.length; i++) worst = Math.max(worst, Math.abs(a[i] - b[i]));
+      // rotateX runs through a cos(-PI/2) matrix, so the reference itself
+      // carries ~1e-14 of float noise; nothing above this is perceptible.
+      expect(worst, name).toBeLessThan(1e-9);
+    }
+    const ia = ref.getIndex()!.array;
+    const ib = got.getIndex()!.array;
+    expect(ib.length).toBe(ia.length);
+    let wrong = 0;
+    for (let i = 0; i < ia.length; i++) if (ia[i] !== ib[i]) wrong++;
+    expect(wrong).toBe(0);
+  });
+});
 
 describe('wreck batching', () => {
   it('packs every parked wreck into one instanced draw per part', () => {

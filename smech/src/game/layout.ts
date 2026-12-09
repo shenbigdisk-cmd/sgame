@@ -575,13 +575,117 @@ const TERRAIN_INV = 1 / TERRAIN_CELL;
 const TERRAIN_LIMIT = WORLD_RADIUS - 0.01;
 let terrainGrid: Float32Array | null = null;
 
+/**
+ * Tabulate the terrain.
+ *
+ * This used to call `cliffHeightAt` for all 2.3 M lattice nodes, and each call
+ * walked every hill: with ~50 hills that is ~118 M Gaussian evaluations and
+ * ~350 ms of blocking main-thread work on every sortie.
+ *
+ * A hill can only contribute where `d2 < 4`, i.e. within twice its radius, so
+ * the hills are bucketed into a coarse grid first and each row of the lattice
+ * only visits the buckets it can reach. The arithmetic per visited hill is
+ * identical to before — the result is bit-for-bit the same field, which the
+ * golden-seed test pins.
+ */
+const HILL_BUCKET = 96;
+
+/**
+ * Hill evaluations the last terrain tabulation performed.
+ *
+ * Exported for tests: wall-clock budgets depend on CI hardware, but the number
+ * of Gaussian evaluations is a property of the algorithm, so this is what a
+ * regression should assert against.
+ */
+export let terrainSampleCount = 0;
+
 function buildTerrainGrid() {
+  terrainSampleCount = 0;
   const grid = new Float32Array(TERRAIN_SAMPLES * TERRAIN_SAMPLES);
+
+  // bucket hills by the coarse cells their support (2r) can reach
+  const span = WORLD_RADIUS * 2;
+  const cols = Math.ceil(span / HILL_BUCKET) + 1;
+  const buckets: number[][] = new Array(cols * cols);
+  for (let i = 0; i < HILLS.length; i++) {
+    const hl = HILLS[i];
+    const reach = hl.r * 2;
+    const cx0 = Math.max(0, Math.floor((hl.x - reach + WORLD_RADIUS) / HILL_BUCKET));
+    const cx1 = Math.min(cols - 1, Math.floor((hl.x + reach + WORLD_RADIUS) / HILL_BUCKET));
+    const cz0 = Math.max(0, Math.floor((hl.z - reach + WORLD_RADIUS) / HILL_BUCKET));
+    const cz1 = Math.min(cols - 1, Math.floor((hl.z + reach + WORLD_RADIUS) / HILL_BUCKET));
+    for (let cz = cz0; cz <= cz1; cz++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const key = cz * cols + cx;
+        (buckets[key] ??= []).push(i);
+      }
+    }
+  }
+
+  // flats reach radius + 14 m of ramp; index them the same way
+  const flatBuckets: number[][] = new Array(cols * cols);
+  for (let i = 0; i < FLATS.length; i++) {
+    const f = FLATS[i];
+    const reach = f.r + 14;
+    const cx0 = Math.max(0, Math.floor((f.x - reach + WORLD_RADIUS) / HILL_BUCKET));
+    const cx1 = Math.min(cols - 1, Math.floor((f.x + reach + WORLD_RADIUS) / HILL_BUCKET));
+    const cz0 = Math.max(0, Math.floor((f.z - reach + WORLD_RADIUS) / HILL_BUCKET));
+    const cz1 = Math.min(cols - 1, Math.floor((f.z + reach + WORLD_RADIUS) / HILL_BUCKET));
+    for (let cz = cz0; cz <= cz1; cz++) {
+      for (let cx = cx0; cx <= cx1; cx++) (flatBuckets[cz * cols + cx] ??= []).push(i);
+    }
+  }
+
+  const rim = WORLD_RADIUS - 70;
+  const rimSq = rim * rim;
+  const visible = new Uint8Array(HILLS.length);
   for (let iz = 0; iz < TERRAIN_SAMPLES; iz++) {
     const z = -WORLD_RADIUS + iz * TERRAIN_CELL;
     const row = iz * TERRAIN_SAMPLES;
+    const cz = Math.min(cols - 1, Math.max(0, Math.floor((z + WORLD_RADIUS) / HILL_BUCKET)));
     for (let ix = 0; ix < TERRAIN_SAMPLES; ix++) {
-      grid[row + ix] = cliffHeightAt(-WORLD_RADIUS + ix * TERRAIN_CELL, z);
+      const x = -WORLD_RADIUS + ix * TERRAIN_CELL;
+      const cx = Math.min(cols - 1, Math.max(0, Math.floor((x + WORLD_RADIUS) / HILL_BUCKET)));
+      // same loop order and same arithmetic as cliffHeightAt, but only over the
+      // hills whose support can reach this node
+      let h = 0;
+      const bucket = buckets[cz * cols + cx];
+      if (bucket) {
+        for (let bi = 0; bi < bucket.length; bi++) {
+          const hi = bucket[bi];
+          if (visible[hi]) continue;
+          visible[hi] = 1;
+          const hl = HILLS[hi];
+          terrainSampleCount++;
+          const dx = x - hl.x;
+          const dz = z - hl.z;
+          const d2 = (dx * dx + dz * dz) / (hl.r * hl.r);
+          if (d2 < 4) h += hl.h * Math.exp(-d2 * 1.6);
+        }
+        for (let bi = 0; bi < bucket.length; bi++) visible[bucket[bi]] = 0;
+      }
+      const d2r = x * x + z * z;
+      if (d2r > rimSq) {
+        const d = Math.sqrt(d2r);
+        h += smoothstep(Math.min(1, (d - rim) / 70)) * 18;
+      }
+      // same arithmetic and same early-out as flatMask(), just over the flats
+      // that can actually reach this node
+      let fm = 1;
+      const flatCell = flatBuckets[cz * cols + cx];
+      if (flatCell) {
+        for (let bi = 0; bi < flatCell.length; bi++) {
+          const f = FLATS[flatCell[bi]];
+          const fdx = x - f.x;
+          const fdz = z - f.z;
+          const d = Math.max(0, Math.sqrt(fdx * fdx + fdz * fdz) - f.r);
+          const m = Math.min(1, d / 14);
+          if (m < fm) fm = m;
+          if (fm === 0) break;
+        }
+      }
+      if (fm > 0) h += (Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.038 - 0.7) + Math.sin((x + z) * 0.021) * 0.6) * 0.9 * fm;
+      grid[row + ix] = h;
     }
   }
   terrainGrid = grid;

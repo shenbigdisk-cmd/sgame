@@ -277,6 +277,10 @@ export interface FrameStats {
   /** rolling p50 / p90 of GPU submission time per frame, milliseconds */
   submitP50: number;
   submitP90: number;
+  /** draw calls the renderer submitted in the last frame */
+  draws: number;
+  /** meshes in the current sector that still cast shadows */
+  casters: number;
 }
 
 export interface GameStats {

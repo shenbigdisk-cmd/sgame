@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { DEFAULT_SETTINGS, type PerfReadout, type QualityMode, type Settings } from '../game/settings';
+import { defaultSettings, type PerfReadout, type QualityMode, type Settings } from '../game/settings';
 
 interface Props {
   settings: Settings;
@@ -7,6 +7,11 @@ interface Props {
   accent?: string;
   /** Compact layout for the pause overlay. */
   dense?: boolean;
+  /**
+   * Wipes every save. Omitted where a reset makes no sense (the pause overlay
+   * mid-sortie), so the control only appears on the menu.
+   */
+  onResetProgress?: () => void;
 }
 
 const DISPLAY = "'Orbitron', 'Share Tech Mono', monospace";
@@ -72,7 +77,7 @@ function Slider({
   );
 }
 
-export default function SettingsPanel({ settings, onChange, accent = '#8fdbe1', dense = false }: Props) {
+export default function SettingsPanel({ settings, onChange, accent = '#8fdbe1', dense = false, onResetProgress }: Props) {
   const patch = useCallback(
     (next: Partial<Settings>) => onChange({ ...settings, ...next }),
     [settings, onChange],
@@ -85,7 +90,7 @@ export default function SettingsPanel({ settings, onChange, accent = '#8fdbe1', 
     >
       <div className="settings-heading">
         <span>COCKPIT CONFIGURATION</span>
-        <button type="button" className="settings-reset" onClick={() => onChange({ ...DEFAULT_SETTINGS })} title="Restore defaults">
+        <button type="button" className="settings-reset" onClick={() => onChange(defaultSettings())} title="Restore defaults">
           RESET
         </button>
       </div>
@@ -177,6 +182,15 @@ export default function SettingsPanel({ settings, onChange, accent = '#8fdbe1', 
           ))}
         </div>
       </div>
+
+      {onResetProgress && (
+        <div className="settings-row settings-wipe">
+          <span className="settings-label">PROGRESS</span>
+          <button type="button" className="settings-wipe-btn" onClick={onResetProgress}>
+            RESET ALL PROGRESS
+          </button>
+        </div>
+      )}
 
       <p className="settings-note" style={{ fontFamily: MONO }}>
         {settings.quality === 'low'

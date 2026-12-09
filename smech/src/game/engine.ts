@@ -2,6 +2,7 @@ import { aimOnHostile, sightSlope } from './aimRing';
 import { animateMechRig, buildMechWithRig, disposeMech, type MechPaintId, type MechRig } from './mechModels';
 import { DriveRecovery } from './driveRecovery';
 import { makeHardpoint, poseHardpoint } from './cockpitArms';
+import { championGestureFromCountdown } from './championPose';
 import { moveHull } from './hullMotion';
 import { MobilityController, mobilityLabel, backpackThrustStrength, type MobilityStepResult } from './mobility';
 import { Ordnance, RACK_CAPACITIES } from './ordnance';
@@ -167,7 +168,8 @@ const DROP_WEIGHTS: [DropKind, number][] = [
   ['repair', 30], ['shield', 17], ['overcharge', 16], ['rapid', 13], ['emp', 9], ['score', 7], ['coins', 22], ['aegis', 9],
 ];
 
-const PALETTES: Record<EnemyKind | 'wreck', Palette> = {
+/** Wreck palettes also dress the parked hulks a prebuilt sector scatters. */
+export const PALETTES: Record<EnemyKind | 'wreck', Palette> = {
   tank: { hull: 0x6e3b2c, dark: 0x2a2a2e, glow: 0xff3b1f, glowIntensity: 2.5 },
   mech: { hull: 0x4e5a68, dark: 0x23262b, glow: 0xff2a2a, glowIntensity: 3 },
   heavy: { hull: 0x3c3843, dark: 0x1d1c21, glow: 0xff8a1f, glowIntensity: 3 },
@@ -421,6 +423,13 @@ export interface GameOptions {
   startHullMul?: number;
   /** Campaign only: Raven Squad call-ins charged by kills. */
   squadCallins?: boolean;
+  /**
+   * An arena already assembled off-thread of the deploy click (the briefing
+   * screen builds it across frames). The engine adopts it instead of building
+   * its own, and frees it again if this run is torn down without starting.
+   */
+  prebuilt?: MapResult;
+  /** Skipped when `prebuilt` is supplied. */
   /** Called whenever a hostile is removed, including non-awarded self-detonations. */
   onEnemyKilled?: (e: { kind: EnemyKind; pos: { x: number; z: number }; boss?: boolean; elite?: boolean }) => void;
   onCheckInstallationHit?: (start: THREE.Vector3, end: THREE.Vector3, damage: number, splash: number) => boolean;
@@ -636,6 +645,10 @@ export class Game {
   /** a stage was cleared: the reward draft waits out the celebration first */
   private victoryPending = false;
   private victoryTimer = 0;
+  /** total countdown of this clear; elapsed = total - victoryTimer */
+  private victoryTotal = 0;
+  /** has the arm-punch burst already been fired for this clear */
+  private championBurst = false;
   private lowHpAlarm = 0;
 
   // world
@@ -772,10 +785,18 @@ export class Game {
   constructor(opts: GameOptions) {
     const buildStart = performance.now();
     this.opts = opts;
+    // Adopt the cockpit's preferences before the renderer is sized: the first
+    // frames must already be at the right tier, not adapt down to it.
+    this.settings = { ...DEFAULT_SETTINGS, ...opts.settings };
     this.pilot = pilotEffects(opts.pilotSkills);
     this.baseSeed = opts.seed && opts.seed.trim() ? opts.seed.trim().toUpperCase() : randomSeedCode();
     this.seedCode = this.baseSeed;
-    this.layout = generateLayout(this.seedCode);
+    // A prebuilt arena was generated from a layout the caller had to make
+    // first; regenerating here would re-roll the seed and build against a
+    // different sector than the one already assembled.
+    this.layout = opts.prebuilt?.layout ?? generateLayout(this.seedCode);
+    this.seedCode = this.layout.code;
+    this.baseSeed = this.layout.code;
     this.condition = conditionFor(this.seedCode);
     if (opts.campaignMode) {
       this.arenaR = WORLD_RADIUS - 10;
@@ -900,8 +921,19 @@ export class Game {
   // -------------------------------------------------------------------------
   private buildWorld() {
     this.buildEnvironment();
-    // procedural terrain, districts, roads, cover and set dressing
-    const map = buildMap(this.worldRoot, this.obstacles, () => createTankMesh(PALETTES.wreck).group, this.layout);
+    // procedural terrain, districts, roads, cover and set dressing. A briefing
+    // screen may already have assembled this sector across several frames; it
+    // is generated from the same seed and is adopted as-is.
+    const prebuilt = this.opts.prebuilt;
+    this.opts.prebuilt = undefined;
+    const map =
+      prebuilt ?? buildMap(this.worldRoot, this.obstacles, () => createTankMesh(PALETTES.wreck).group, this.layout);
+    if (prebuilt) {
+      this.worldRoot.add(prebuilt.root);
+      // The prebuilt sector brought its own obstacle list; hand it to the
+      // simulation so collisions match the visual world.
+      this.obstacles.push(...prebuilt.obstacles);
+    }
     this.mapApi = map;
     if (this.opts.campaignMode) map.setBoundaryVisible(false);
     this.fireSpots = map.fires;
@@ -1702,6 +1734,28 @@ export class Game {
     this.frameStats.awake = this.statAwake;
     this.statFrames = 0;
     this.statAwake = 0;
+    // What the sector costs to submit, measured rather than estimated: the
+    // renderer's own counters for the last drawn frame, and the shadow casters
+    // the shadow pass will walk. Both are what the detailed readout shows when
+    // a player is trying to work out why a sector is slow.
+    const info = this.renderer.info.render;
+    this.frameStats.draws = info.calls;
+    this.frameStats.casters = this.countShadowCasters();
+  }
+
+  /**
+   * Meshes that still cast shadows in the current sector.
+   *
+   * Counted once a second off the same traversal the shadow pass makes, not
+   * per frame, so the readout cannot become the thing it is measuring.
+   */
+  private countShadowCasters() {
+    let casters = 0;
+    this.scene.traverseVisible((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.castShadow) casters++;
+    });
+    return casters;
   }
 
   /**
@@ -4517,6 +4571,85 @@ export class Game {
     this.opts.onHud(this.buildHud());
   }
 
+  /**
+   * How far into the stage-clear gesture the mech is, 0..1.
+   *
+   * The celebration runs on the same countdown that schedules the draft, so
+   * the pose is always settled back into the combat stance by the moment the
+   * player can pick a card — no overlay pops over a mech with its arms in the
+   * air.
+   */
+  private championAmount() {
+    if (!this.victoryPending || !this.alive) return 0;
+    return Math.min(1, championGestureFromCountdown(this.victoryTimer, this.victoryTotal));
+  }
+
+  /**
+   * The arm-punch burst: a hot flash at both muzzles and a ring of sparks the
+   * frame the gesture tops out. Fired once per clear.
+   */
+  private updateChampionBurst() {
+    if (this.championBurst || !this.victoryPending || !this.alive) return;
+    const elapsed = this.victoryTotal - this.victoryTimer;
+    if (elapsed < 0.42) return;
+    this.championBurst = true;
+    if (!this.thirdPerson) {
+      // First-person: the show mech is not on screen and the cockpit's own
+      // hardpoints do not move with the gesture, so a world-space spark ring
+      // would just be floating dust. Flash the muzzle light instead.
+      this.muzzleLight.color.setHex(0xffe2a0);
+      this.muzzleLight.position.copy(this.muzzleLocal('primary'));
+      this.muzzleLight.intensity = 40;
+      return;
+    }
+    if (!this.playerMechRig) return;
+    this.playerMech.updateMatrixWorld(true);
+    for (const slot of ['primary', 'secondary'] as const) {
+      const muzzle = slot === 'primary' ? this.mechMuzzlePrimary : this.mechMuzzleSecondary;
+      muzzle.getWorldPosition(this.tmpD);
+      const p = this.tmpD;
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * TWO_PI;
+        const speed = rand(5, 11);
+        this.fire.emit({
+          x: p.x + Math.sin(a) * 0.3,
+          y: p.y + rand(-0.2, 0.4),
+          z: p.z + Math.cos(a) * 0.3,
+          vx: Math.sin(a) * speed,
+          vy: rand(2.5, 7),
+          vz: Math.cos(a) * speed,
+          life: rand(0.4, 0.75),
+          size0: rand(0.5, 0.9),
+          size1: 0.05,
+          c0: [1, 0.86, 0.45],
+          c1: [1, 0.45, 0.08],
+          grav: -6,
+          drag: 2.4,
+          alpha: 0.95,
+        });
+      }
+    }
+    this.fire.emit({
+      x: this.playerMech.position.x,
+      y: this.playerMech.position.y + 8.6,
+      z: this.playerMech.position.z,
+      vx: 0, vy: 2.2, vz: 0,
+      life: 1.1,
+      size0: 0.6,
+      size1: 5.2,
+      c0: [1, 0.92, 0.7],
+      c1: [1, 0.6, 0.2],
+      grav: 0,
+      drag: 1.2,
+      alpha: 0.5,
+    });
+    if (this.muzzleLight) {
+      this.muzzleLight.color.setHex(0xffd9a0);
+      this.muzzleLight.position.copy(this.muzzleLocal('primary'));
+      this.muzzleLight.intensity = 60;
+    }
+  }
+
   private grantOffer() {
     this.offersPending++;
     if (!this.offer) this.offer = rollOffer(this.taken, this.owned, this.hp>=this.maxHp);
@@ -6347,6 +6480,8 @@ export class Game {
     if (this.victoryPending) {
       if (this.victoryTimer > STAGE_CLEAR_DELAY && !this.drops.some(d => d.kind === 'coins')) this.victoryTimer = STAGE_CLEAR_DELAY;
       this.victoryTimer -= dt;
+      // the gesture is already on the rig; the burst lands as the arms top out
+      this.updateChampionBurst();
       if (this.victoryTimer <= 0) {
         this.victoryPending = false;
         this.victoryTimer = 0;
@@ -6382,6 +6517,8 @@ export class Game {
       this.addFeed('THE CROWD ROARS YOUR NAME');
       this.victoryPending = true;
       this.victoryTimer = this.waveTag === 'SALVAGE RUSH' && this.drops.some(d => d.kind === 'coins') ? 10 : STAGE_CLEAR_DELAY;
+      this.victoryTotal = this.victoryTimer;
+      this.championBurst = false;
       // field repairs between waves: guarantee at least 50% max HP, or +35% max HP
       this.hp = Math.min(this.maxHp, Math.max(this.hp + this.maxHp * 0.35, this.maxHp * 0.5));
       this.shieldHp = this.stats.shieldMax;
@@ -7089,6 +7226,7 @@ export class Game {
           primaryHeat: priThermal,
           secondaryHeat: secThermal,
           hullDamage: hullDmg,
+          champion: this.championAmount(),
         });
 
         // Dorsal vernier / jump-jet / Siege Ram afterburner exhaust plumes
