@@ -94,6 +94,7 @@ class Traffic {
     this.city = city;
     this.rand = rand;
     this.cars = cars;
+    this.laneCache = new Map();
     this.people = [];
     const { xs, ys } = city;
     xs.forEach((x, i) => ys.forEach((y, j) => {
@@ -125,10 +126,43 @@ class Traffic {
     if (!reverse) { i += DX[d]; j += DY[d]; } else d += 2;
     const model = ['sedan', 'sport', 'taxi', 'muscle', 'van', 'sedan'][Math.floor(this.rand() * 6)];
     const cruise = 45 + this.rand() * 32;
+    // The two sides of a road can meet the irregular river differently.
+    // Check the actual left-hand lane, not only its centreline.
+    if (!this.laneAllowed(i-DX[d], j-DY[d], d)) return;
     this.cars.push(vehicle({
       id: `traffic${this.cars.length}`, model, x: x - DY[d] * LANE, y: y + DX[d] * LANE, a: d * Math.PI / 2,
       speed: cruise, traffic: { i, j, d, cruise, wait: 0 },
     }, this.rand));
+  }
+
+  laneAllowed(i, j, d) {
+    const key=`${i},${j},${d}`;
+    if (this.laneCache.has(key)) return this.laneCache.get(key);
+    const ni=i+DX[d], nj=j+DY[d], city=this.city;
+    let ok=city.edgeAllowed(i,j,ni,nj);
+    if (ok) {
+      const x=city.xs[i]-DY[d]*LANE, y=city.ys[j]+DX[d]*LANE;
+      const xx=city.xs[ni]-DY[d]*LANE, yy=city.ys[nj]+DX[d]*LANE;
+      const steps=Math.ceil(Math.hypot(xx-x,yy-y)/10);
+      for(let n=0;n<=steps;n++) if(city.inRiver(x+(xx-x)*n/steps,y+(yy-y)*n/steps,10)) { ok=false; break; }
+    }
+    this.laneCache.set(key,ok); return ok;
+  }
+
+  turnAllowed(car,x,y,d,k) {
+    if(d===k) return true;
+    const ex=x+DX[k]*40-DY[k]*LANE, ey=y+DY[k]*40+DX[k]*LANE;
+    const uturn=(d+2)%4===k;
+    const cx=uturn ? car.x+DX[d]*48 : DX[d] ? ex : car.x;
+    const cy=uturn ? car.y+DY[d]*48 : DY[d] ? ey : car.y;
+    const cx2=ex-DX[k]*48, cy2=ey-DY[k]*48;
+    for(let n=0;n<=20;n++) {
+      const t=n/20, u=1-t;
+      const px=uturn ? car.x*u*u*u+3*cx*u*u*t+3*cx2*u*t*t+ex*t*t*t : car.x*u*u+2*cx*u*t+ex*t*t;
+      const py=uturn ? car.y*u*u*u+3*cy*u*u*t+3*cy2*u*t*t+ey*t*t*t : car.y*u*u+2*cy*u*t+ey*t*t;
+      if(this.city.inRiver(px,py,10)) return false;
+    }
+    return true;
   }
 
   walk(npc, dt) {
@@ -154,15 +188,27 @@ class Traffic {
 
   next(t, car, x, y) {
     const { d, i, j } = t;
-    const possible = [d, (d + 1) % 4, (d + 3) % 4].filter(k =>
-      this.city.edgeAllowed(i, j, i + DX[k], j + DY[k]));
-    if (!possible.length && this.city.edgeAllowed(i,j,i-DX[d],j-DY[d])) possible.push((d+2)%4);
+    const valid = k => this.laneAllowed(i,j,k) && this.turnAllowed(car,x,y,d,k);
+    const possible = [d, (d + 1) % 4, (d + 3) % 4].filter(valid);
+    if (!possible.length && valid((d+2)%4)) possible.push((d+2)%4);
+    // If neither lane nor a safe turning arc fits, remove the AI vehicle
+    // instead of letting it drive into the water or stack up at the bank.
+    if (!possible.length) { car.removeTraffic = true; return; }
     const k = possible[0] === d && this.rand() < 0.6 ? d : possible[Math.floor(this.rand() * possible.length)];
     t.i += DX[k]; t.j += DY[k]; t.d = k;
     if (d === k) return;
     const ex = x + DX[k] * 40 - DY[k] * LANE, ey = y + DY[k] * 40 + DX[k] * LANE;
-    const cx = DX[d] ? ex : car.x, cy = DY[d] ? ey : car.y;
-    t.bend = { x: car.x, y: car.y, cx, cy, ex, ey, t: 0, length: Math.hypot(cx - car.x, cy - car.y) * 1.6 };
+    if ((d + 2) % 4 === k) {
+      // A dead-end U-turn must finish tangent to the opposite lane. A
+      // quadratic corner curve finishes sideways and leaves the car facing
+      // across the road while its lane follower moves it forwards.
+      const turn = 48;
+      t.bend = { x: car.x, y: car.y, cx: car.x + DX[d]*turn, cy: car.y + DY[d]*turn,
+        cx2: ex - DX[k]*turn, cy2: ey - DY[k]*turn, ex, ey, t: 0, length: 115 };
+    } else {
+      const cx = DX[d] ? ex : car.x, cy = DY[d] ? ey : car.y;
+      t.bend = { x: car.x, y: car.y, cx, cy, ex, ey, t: 0, length: Math.hypot(cx - car.x, cy - car.y) * 1.6 };
+    }
   }
 
   move(car, time, dt) {
@@ -191,11 +237,21 @@ class Traffic {
     if (bend) {
       const b = bend;
       const f = b.t = Math.min(1, b.t + car.speed * dt / b.length), l = 1 - f;
-      car.x = b.x * l * l + 2 * b.cx * l * f + b.ex * f * f;
-      car.y = b.y * l * l + 2 * b.cy * l * f + b.ey * f * f;
-      car.a = Math.atan2((b.cy - b.y) * l + (b.ey - b.cy) * f, (b.cx - b.x) * l + (b.ex - b.cx) * f);
-      if (f >= 1) t.bend = null;
+      if (b.cx2 !== undefined) {
+        car.x = b.x*l*l*l + 3*b.cx*l*l*f + 3*b.cx2*l*f*f + b.ex*f*f*f;
+        car.y = b.y*l*l*l + 3*b.cy*l*l*f + 3*b.cy2*l*f*f + b.ey*f*f*f;
+        const dx=(b.cx-b.x)*l*l+2*(b.cx2-b.cx)*l*f+(b.ex-b.cx2)*f*f;
+        const dy=(b.cy-b.y)*l*l+2*(b.cy2-b.cy)*l*f+(b.ey-b.cy2)*f*f;
+        car.a = Math.atan2(dy,dx);
+      } else {
+        car.x = b.x * l * l + 2 * b.cx * l * f + b.ex * f * f;
+        car.y = b.y * l * l + 2 * b.cy * l * f + b.ey * f * f;
+        car.a = Math.atan2((b.cy - b.y) * l + (b.ey - b.cy) * f, (b.cx - b.x) * l + (b.ex - b.cx) * f);
+      }
+      if (f >= 1) { t.bend = null; car.a = t.d * Math.PI / 2; }
     } else {
+      // Always align the sprite with the lane follower after a completed turn.
+      car.a = d * Math.PI / 2;
       car.x += DX[d] * car.speed * dt;
       car.y += DY[d] * car.speed * dt;
       if (ahead < 40) this.next(t, car, x, y);
@@ -224,6 +280,15 @@ class Game {
     this.car = null;
     this.cars = city.parked.map((spec, i) => vehicle({ id: `parked${i}`, ...spec }, this.rand));
     this.traffic = new Traffic(city, this.rand, this.cars);
+    // A mix of moving riders across the map, including near the starting area.
+    // Reuse existing lane followers so traffic density remains under control.
+    const riders=this.cars.filter(c=>c.traffic).sort((a,b)=>distance(a,city.spawn)-distance(b,city.spawn));
+    for(let i=0;i<riders.length;i+=8) {
+      const c=riders[i], bicycle=(i/8)%2===0;
+      c.model=bicycle?'bicycle':'motorcycle'; c.rider='npc';
+      c.paint=bicycle?'mint':'red'; c.traffic.cruise=bicycle?34:65;
+      c.speed=Math.min(c.speed,c.traffic.cruise);
+    }
     // Distinctive discoverable rides; existing mission vehicles stay untouched.
     for (const spec of [
       {id:'laneway-coupe', model:'coupe', paint:'violet', x:city.xs[2]+94, y:city.ys[1]+32, a:0},
@@ -505,6 +570,7 @@ class Game {
       if (c.traffic) this.traffic.move(c, this.time, dt);
       else if (c.tumble) this.slide(c, dt);
     }
+    for(let i=this.cars.length-1;i>=0;i--) if(this.cars[i].removeTraffic) this.cars.splice(i,1);
     if (this.car) this.drive(input, dt);
     else this.walk(input, dt);
     this.crowd(dt);
@@ -603,9 +669,18 @@ class Game {
     if (this.car) { this.leaveCar(); return; }
     const c = this.nearby;
     if (!c) { this.notify('Move closer to a car'); return; }
+    const hijackedRider = c.traffic && CAR[c.model].twoWheels && c.rider === 'npc';
     if (!c.owned && !c.shared && c.id !== 'comet') {
       this.wanted(c.patrol || c.id === 'jackal' ? 2 : 1);
       this.notify('Vehicle taken   •   Lose the cops!', 'pink');
+    }
+    if (hijackedRider) {
+      // The former rider moves away on foot, rather than disappearing.
+      const x=c.x-Math.sin(c.a)*21, y=c.y+Math.cos(c.a)*21;
+      if (!this.city.inRiver(x,y,8)) {
+        const person={path:{x:x-20,y:y-16,w:40,h:32},pos:20,speed:28,style:3,phase:0,down:0,flee:5};
+        this.traffic.walk(person,0); this.traffic.people.push(person);
+      }
     }
     this.car = c;
     if (!c.id) c.id = `recovered${this.cars.filter(o => o.id?.startsWith('recovered')).length}`;

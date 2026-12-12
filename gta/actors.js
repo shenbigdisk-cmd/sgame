@@ -22,7 +22,7 @@ class Actors {
   car(f, car, x = car.x, y = car.y) {
     const angle = (Math.round(car.a * 32 / Math.PI) % 64 + 64) % 64;
     const color = car.hp <= 0 ? 'slate' : car.paint;
-    const key = `${car.model}:${color}:${angle}:${CAR[car.model].twoWheels && car.rider ? 'rider' : 'parked'}`;
+    const key = `${car.model}:${color}:${angle}:${CAR[car.model].twoWheels ? (car.rider === 'npc' ? 'npc' : car.rider ? 'rider' : 'parked') : 'parked'}`;
     if (!this.frames.has(key)) {
       const frame = Pixels.surface(72, 72);
       frame.ctx.translate(36, 42);
@@ -58,8 +58,10 @@ class Actors {
       f.box(13,-2,3,4,'#fff1b0'); f.box(-15,-2,2,4,'#fc4862');
     }
     if (rider) {
-      f.box(-6,-5,9,10,INK); f.box(-5,-4,7,8,'#e7a43f');
-      f.box(-4,-3,5,6,'#f4c15d'); f.box(2,-4,7,8,INK);
+      const jacket = rider === 'npc' ? '#3b95b4' : '#e7a43f';
+      const highlight = rider === 'npc' ? '#80d6d0' : '#f4c15d';
+      f.box(-6,-5,9,10,INK); f.box(-5,-4,7,8,jacket);
+      f.box(-4,-3,5,6,highlight); f.box(2,-4,7,8,INK);
       f.box(3,-3,5,6,'#e9ded1'); f.box(7,-2,2,4,'#344b5a');
       f.line(1,-5,9,-6,'#edb379',2); f.line(1,5,9,6,'#edb379',2);
     }
