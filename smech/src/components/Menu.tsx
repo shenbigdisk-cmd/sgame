@@ -112,7 +112,6 @@ export default function Menu({
    * does, and they retire the moment the player has used either feature.
    */
   const nudges: TipId[] = onboardPending ? [] : menuNudges(true, nudgeCampaign, nudgeForge);
-  const [loadoutExpanded, setLoadoutExpanded] = useState(false);
   const [liveBay, setLiveBay] = useState(true);
   const [selectedThreat, setSelectedThreat] = useState<EnemyKind>('mech');
   const activePaintId = garage.paint ?? 'standard';
@@ -193,21 +192,6 @@ export default function Menu({
         </div>
       </header>
       <main className="op-main">
-        {onboardPending && onStartTraining && (
-          <aside className="op-onboard" aria-label="First sortie">
-            <div className="op-onboard-copy">
-              <b>NEW PILOT</b>
-              <p>
-                Fly a short guided sortie first: driving, gunnery and the Q/E ordnance racks,
-                explained in the cockpit as you go.
-              </p>
-            </div>
-            <button type="button" className="op-onboard-go" onClick={onStartTraining}>
-              <Icon name="radar" size={15} />
-              Start the guided sortie
-            </button>
-          </aside>
-        )}
         {page === 'Hangar' && nudges.length > 0 && (
           <div className="op-nudges" aria-label="What to do next">
             {nudges.map((id) => {
@@ -293,9 +277,6 @@ export default function Menu({
               <a href="#deploy-panel" className="op-mobile-setup">
                 Deployment ↓
               </a>
-              <button className="manual-jump" onClick={() => setPage('Field manual')}>
-                <Icon name="radar" size={14} /> Field manual ↗
-              </button>
             </section>
             <div className="op-deck">
               <section className="op-bay">
@@ -355,14 +336,11 @@ export default function Menu({
                   })}
                 </div>
               </section>
-              <section className={`op-loadout${loadoutExpanded ? ' is-expanded' : ''}`}>
+              <section className="op-loadout">
                 <Section
                   n="02"
                   aside={
                     <>
-                      <button className="op-loadout-toggle" aria-expanded={loadoutExpanded} aria-controls="hangar-loadout" onClick={() => setLoadoutExpanded(!loadoutExpanded)}>
-                        {loadoutExpanded ? 'Hide details ↑' : 'View details ↓'}
-                      </button>
                       <button className="op-link" onClick={() => setLegend(!legend)}>
                         {legend ? 'Loadout' : 'Pilot dossier'} ↗
                       </button>
@@ -521,6 +499,11 @@ export default function Menu({
                       style={{ marginBottom: '8px' }}
                     >
                       <span className="op-play">★</span> STORY CAMPAIGN <span>→</span>
+                    </button>
+                  )}
+                  {onStartTraining && (
+                    <button type="button" className="op-training-link" onClick={onStartTraining}>
+                      <Icon name="radar" size={13} /> Guided training sortie
                     </button>
                   )}
                   <button

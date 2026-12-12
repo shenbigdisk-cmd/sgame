@@ -1078,25 +1078,6 @@
 .op-card-label b {
   overflow-wrap: anywhere;
 }
-.manual-jump {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  position: absolute;
-  right: 18px;
-  bottom: 16px;
-  padding: 7px 11px;
-  background: #121915df;
-  border: 1px solid #a4b59677;
-  color: #d5e3c6;
-  font: 11px var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.manual-jump:hover {
-  color: var(--lime);
-  border-color: var(--lime);
-}
 .op-warden .op-hero-art {
   object-position: center 36%;
 }
@@ -1240,11 +1221,6 @@
   .manual-notes {
     grid-template-columns: 1fr;
   }
-  .manual-jump {
-    bottom: 10px;
-    right: 10px;
-    font-size: 9px;
-  }
   .op-warden .op-hero-art {
     object-position: 65% center;
   }
@@ -1265,10 +1241,6 @@
   .op-bar nav button {
     gap: 4px;
     font-size: 9px;
-  }
-  .manual-jump {
-    bottom: auto;
-    top: 40px;
   }
   .op-bar nav button svg {
     width: 12px;
@@ -1310,7 +1282,6 @@
 .is-hangar .op-seed, .is-hangar .op-modes { height: 30px; margin-bottom: 9px; }
 .is-hangar .op-launch { height: 42px; }
 .is-hangar .op-foot { margin: 14px 0 10px; padding-top: 8px; }
-.op-loadout-toggle { display: none; }
 
 @media (min-width: 761px) and (max-width: 1000px) {
   .is-hangar .op-bar-inner { gap: 12px; padding-inline: 16px; }
@@ -1334,14 +1305,9 @@
   .is-hangar .op-hero-copy { max-width: 68%; }
   .is-hangar .op-heading { margin-bottom: 6px; }
   .is-hangar .op-thumb { height: 66px; }
-  .is-hangar .op-loadout-toggle { display: block; color: var(--lime); font: 10px var(--mono); text-transform: uppercase; white-space: nowrap; }
-  .is-hangar .op-loadout:not(.is-expanded) .op-loadout-content,
-  .is-hangar .op-loadout:not(.is-expanded) .op-link { display: none; }
-  .is-hangar .op-loadout.is-expanded .op-heading { flex-wrap: wrap; }
-  .is-hangar .op-loadout.is-expanded .op-link { font-size: 10px; }
-  .is-hangar .op-loadout:not(.is-expanded) .op-heading { margin-bottom: 0; }
+  .is-hangar .op-loadout .op-heading { flex-wrap: wrap; }
+  .is-hangar .op-loadout .op-link { font-size: 10px; }
   .is-hangar .op-foot { margin: 9px 0 8px; }
-  .is-hangar .manual-jump { display: none; } /* The navigation still opens the manual. */
 }
 @media (max-width: 520px) {
   .is-hangar .op-hero { height: 180px; }
@@ -1441,7 +1407,6 @@
   border-color: var(--lime);
   background: #20281ee8;
 }
-.manual-jump,
 .op-mobile-setup {
   z-index: 4;
 }
@@ -1642,10 +1607,6 @@
 .is-hangar .op-card-label { padding: 5px 7px; }
 .is-hangar .op-cards { scrollbar-width: none; }
 .is-hangar .op-cards::-webkit-scrollbar { display: none; }
-.is-hangar .op-loadout-toggle { display: block; color: var(--lime); font: 10px var(--mono); text-transform: uppercase; white-space: nowrap; }
-.is-hangar .op-loadout:not(.is-expanded) .op-loadout-content,
-.is-hangar .op-loadout:not(.is-expanded) .op-link { display: none; }
-.is-hangar .op-loadout:not(.is-expanded) .op-heading { margin-bottom: 0; }
 .is-hangar .op-recon { height: 48px; }
 .is-hangar .op-deploy-inner { padding: 7px 12px 9px; }
 .is-hangar .op-seed, .is-hangar .op-modes { margin-bottom: 6px; }
@@ -1910,3 +1871,63 @@
     animation: none;
   }
 }
+
+
+/* Showcase-first hangar. Training remains available without a large banner. */
+.is-hangar .op-hero.is-live-bay {
+  height: clamp(320px, 42vh, 430px);
+}
+.is-hangar .op-hero.is-live-bay .op-hero-copy { max-width: 38%; }
+.is-hangar .op-hero-bay { width: 64%; }
+.op-training-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid #495647;
+  color: #b7c8b1;
+  font: 10px var(--mono);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.op-training-link:hover, .op-training-link:focus-visible { color: var(--lime); border-color: var(--lime); }
+@media (max-width: 900px) {
+  .is-hangar .op-hero.is-live-bay { height: 410px; }
+  .is-hangar .op-hero.is-live-bay .op-hero-bay { width: 100%; top: 0; bottom: auto; height: 270px; }
+  .is-hangar .op-hero.is-live-bay .op-hero-copy {
+    top: auto; bottom: 12px; left: 16px; transform: none;
+    width: calc(100% - 32px); max-width: none;
+  }
+  .is-hangar .op-hero.is-live-bay .op-hero-copy p { display: none; }
+  .is-hangar .op-hero.is-live-bay .op-vignette {
+    background: linear-gradient(0deg, #0b0e0df5 0%, #101612bf 31%, transparent 68%);
+  }
+  .is-hangar .op-hero.is-live-bay .op-cam { top: 10px; right: 10px; }
+}
+@media (max-height: 500px) and (min-width: 761px) {
+  .is-hangar .op-hero.is-live-bay { height: 230px; }
+}
+@media (max-height: 500px) and (min-width: 521px) and (max-width: 760px) {
+  .is-hangar .op-hero.is-live-bay { height: 230px; }
+  .is-hangar .op-hero.is-live-bay .op-hero-bay { width: 58%; left: auto; right: 0; height: 100%; }
+  .is-hangar .op-hero.is-live-bay .op-hero-copy { top: 50%; bottom: auto; width: 42%; transform: translateY(-50%); }
+}
+
+.op-threat-unavailable {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 64px 18px 28px;
+  background: #101517;
+  color: #bdc9c2;
+  font: 11px/1.4 var(--mono);
+  text-align: center;
+}
+.op-threat-unavailable strong { color: #ff9a7e; letter-spacing: .12em; }

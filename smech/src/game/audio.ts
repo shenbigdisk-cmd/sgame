@@ -6,7 +6,8 @@ const rr = (a: number, b: number) => a + Math.random() * (b - a);
 
 type ExplosionChannel = `explosion:${'big' | 'small'}:${'near' | 'mid' | 'far'}:${'left' | 'center' | 'right'}`;
 type EnemyShotChannel = `enemyShot:${'tank' | 'mech' | 'heavy' | 'sniper'}:${'near' | 'far'}:${'left' | 'center' | 'right'}`;
-type LimitedSound = 'autocannon' | 'coil' | 'beam' | 'vulcan' | 'bushmaster' | EnemyShotChannel | 'flame' | 'cryo' | 'hit' | 'crit' | 'shieldHit' | 'thrusterJump' | 'siegeRam' | ExplosionChannel;
+type ImpactSide = 'left' | 'center' | 'right';
+type LimitedSound = `playerHit:${ImpactSide}` | `shieldHit:${ImpactSide}` | 'autocannon' | 'coil' | 'beam' | 'vulcan' | 'bushmaster' | EnemyShotChannel | 'flame' | 'cryo' | 'hit' | 'crit' | 'thrusterJump' | 'siegeRam' | ExplosionChannel;
 
 interface NoiseOpts {
   dur: number;
@@ -241,6 +242,13 @@ export class AudioManager {
     const admit = this.voices.register(this.ctx.currentTime, stopAt, this.voicePriority);
     if (!admit.admitted) return null;
     this.voiceSources.set(admit.id, src);
+    src.onended = () => {
+      // The mixer must recover even if the battle goes quiet and no new
+      // source arrives to prune the voice ledger.
+      if (!this.voiceSources.delete(admit.id)) return;
+      this.voices.remove(admit.id);
+      this.retuneGovernor();
+    };
     this.retuneGovernor();
     return stopAt;
   }
@@ -481,9 +489,10 @@ export class AudioManager {
     this.T(d, { type: 'square', f0: 140, f1: 55, dur: 0.4, gain: 0.08, delay: 0.1 });
   }
 
-  playShieldHit() {
-    if (!this.allowSound('shieldHit', 0.06)) return;
-    const d = this.route(0, 0.2);
+  playShieldHit(pan = 0) {
+    const side = pan < -0.3 ? 'left' : pan > 0.3 ? 'right' : 'center';
+    if (!this.allowSound(`shieldHit:${side}`, 0.06)) return;
+    const d = this.route(pan, 0.2, 20000, 1, 2);
     const pitch = rr(0.94, 1.06);
     this.T(d, { type: 'sine', f0: 1350 * pitch, f1: 570, dur: 0.16, gain: 0.13 });
     this.T(d, { type: 'triangle', f0: 2100 * pitch, f1: 1500, dur: 0.12, gain: 0.045, delay: 0.01 });
@@ -699,10 +708,16 @@ export class AudioManager {
     this.T(d, { type: 'sine', f0: 190 * pitch, f1: 80, dur: 0.065, gain: 0.1 });
   }
 
-  playPlayerHit() {
-    const d = this.route(0, 0.3);
-    this.N(d, { dur: 0.4, type: 'lowpass', f0: 500, f1: 70, gain: 0.85 });
-    this.T(d, { type: 'sine', f0: 150, f1: 40, dur: 0.35, gain: 0.65 });
+  playPlayerHit(pan = 0, damage = 25) {
+    const side = pan < -0.3 ? 'left' : pan > 0.3 ? 'right' : 'center';
+    if (!this.allowSound(`playerHit:${side}`, 0.07)) return;
+    // A light hit is a sharp clank; heavier impacts add a deeper body. Keep
+    // the level bounded so damage spikes cannot overwhelm warning cues.
+    const impact = clamp(Number.isFinite(damage) ? damage / 35 : 1, 0.3, 1.25);
+    const pitch = rr(0.94, 1.06);
+    const d = this.route(pan, 0.22, 20000, 0.65 + impact * 0.25, 2);
+    this.N(d, { dur: 0.28 + impact * 0.1, type: 'lowpass', f0: 500 * pitch, f1: 70, gain: 0.6 + impact * 0.2 });
+    this.T(d, { type: 'sine', f0: 165 * pitch, f1: 40, dur: 0.28 + impact * 0.08, gain: 0.35 + impact * 0.25 });
     this.T(d, { type: 'square', f0: 880, dur: 0.06, gain: 0.05, delay: 0.1 });
     this.N(d, { dur: 0.08, type: 'bandpass', f0: 1500, f1: 550, q: 1.6, gain: 0.12, delay: 0.025 });
     this.T(d, { type: 'triangle', f0: 780, f1: 420, dur: 0.12, gain: 0.045, delay: 0.06 });
