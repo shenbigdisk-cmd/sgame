@@ -1,181 +1,199 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-<meta name="theme-color" content="#101513" />
-<title>NEON DISTRICT — A pixel city sandbox</title>
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap');
-:root{--ink:#121917;--paper:#f2e8c8;--lime:#c5f36b;--pink:#ff687b;--muted:#a7aa8d}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101513;color:var(--paper);font-family:'Space Mono',monospace}body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 45%,#23332d 0,#101513 72%)}#game-shell{position:relative;width:min(100vw,calc(100vh * 1.7778));height:min(100vh,calc(100vw * .5625));overflow:hidden;border:1px solid #596353;box-shadow:0 0 0 5px #151c19,0 25px 90px #000b;background:#17211c}canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}#hud{position:absolute;inset:0;pointer-events:none;text-shadow:2px 2px 0 #111} .topbar{position:absolute;left:18px;right:18px;top:15px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.brand{font-family:'Press Start 2P',monospace;font-size:clamp(9px,1.2vw,14px);line-height:1.55;letter-spacing:-1px;color:var(--paper)}.brand span{color:var(--lime)}.district{font-size:9px;color:#bbb89b;letter-spacing:2px;margin-top:5px}.wanted{display:flex;align-items:center;gap:7px;font-size:11px;color:#ffda70}.stars{font-size:17px;letter-spacing:2px;color:#48463e}.stars b{color:#ffdb59}.right-stack{display:flex;flex-direction:column;align-items:flex-end;gap:12px}.minimap{width:122px;height:91px;border:2px solid #d7cfa7;background:#17221de8;box-shadow:3px 3px 0 #090d0b}.mini-label{font-size:8px;color:#d9d0aa;letter-spacing:1px;text-align:right;margin-top:4px}.stats{position:absolute;left:18px;bottom:17px;display:grid;gap:7px}.cash{font-size:14px;color:#a9ea6b;font-weight:bold}.health-row{display:flex;align-items:center;gap:8px;font-size:9px;color:#e9dfbd}.bar{width:112px;height:8px;background:#30352e;border:1px solid #69705d}.bar i{display:block;height:100%;width:100%;background:#9bd75d}.mission{position:absolute;right:18px;bottom:17px;text-align:right;max-width:245px}.mission-tag{font-size:8px;letter-spacing:2px;color:#f4c05a;margin-bottom:6px}.mission-title{font-size:12px;font-weight:bold}.mission-copy{font-size:9px;line-height:1.5;color:#c4c4a9;margin-top:4px}.prompt{position:absolute;left:50%;bottom:23%;transform:translateX(-50%);background:#101713e8;border:1px solid var(--lime);padding:9px 12px;font-size:9px;color:var(--paper);white-space:nowrap;display:none}.prompt b{color:var(--lime)}.toast{position:absolute;left:50%;top:21%;transform:translate(-50%,-8px);background:#111a16ed;border:1px solid #d5c99c;padding:10px 15px;font-size:10px;opacity:0;transition:.25s;white-space:nowrap}.toast.show{opacity:1;transform:translate(-50%,0)}.intro{position:absolute;inset:0;background:#101612e8;display:grid;place-items:center;text-align:center;pointer-events:auto;transition:opacity .35s}.intro.hide{opacity:0;pointer-events:none}.card{width:min(440px,88%);padding:28px 22px;background:#17211df2;border:2px solid #d7c99a;box-shadow:7px 7px 0 #070a08}.eyebrow{font-size:9px;letter-spacing:3px;color:var(--lime);margin-bottom:16px}.headline{font-family:'Press Start 2P',monospace;font-size:clamp(20px,4vw,34px);line-height:1.45;color:#f2e8c8;text-shadow:3px 3px #b34f53}.headline span{color:var(--lime);text-shadow:3px 3px #56743d}.card p{font-size:11px;line-height:1.8;color:#c9c6aa;margin:15px auto 19px;max-width:330px}.start{font-family:'Press Start 2P',monospace;font-size:10px;color:#172019;background:var(--lime);border:0;padding:14px 17px;cursor:pointer;box-shadow:4px 4px #718d44}.start:hover{background:#e2ff99;transform:translate(-1px,-1px)}.keys{font-size:8px;color:#929783;line-height:1.9;margin-top:18px}.mobile-controls{position:absolute;bottom:18px;left:18px;display:none;gap:7px;pointer-events:auto}.mobile-controls button{width:42px;height:42px;background:#142019bb;border:1px solid #b8d67e;color:white;font-size:18px;touch-action:none}.mobile-actions{position:absolute;right:16px;bottom:25%;display:none;pointer-events:auto}.mobile-actions button{background:#d55d60;border:2px solid #f4c9a2;color:white;border-radius:50%;width:58px;height:58px;font-size:11px;font-weight:bold;touch-action:none}@media(max-width:700px),(pointer:coarse){.mobile-controls{display:flex}.stats{bottom:13px;left:12px;right:auto;top:auto}.mission{bottom:13px;right:12px;left:auto;top:auto;transform:none;max-width:170px}.mission-copy{display:none}.topbar{left:12px;right:12px;top:10px}.minimap{width:90px;height:68px;left:auto;right:12px;bottom:auto;top:30px}.mini-label{left:auto;right:12px;bottom:auto;top:102px}.right-stack{gap:5px}.district{font-size:7px}.brand{font-size:9px}.wanted{font-size:9px}.cash{font-size:11px}.bar{width:78px}.health-row{font-size:8px}.mobile-actions{display:block}}
-/* A compact arcade HUD leaves most of the frame to the neighborhood. */
-.minimap{position:absolute;left:18px;bottom:18px;top:auto;width:122px;height:91px}.mini-label{position:absolute;left:18px;bottom:7px;top:auto;text-align:left}.stats{left:auto;right:18px;top:48px;bottom:auto}.mission{left:50%;right:auto;top:15px;bottom:auto;transform:translateX(-50%);text-align:center}
-@media(max-width:700px),(pointer:coarse){.minimap{left:auto;right:12px;bottom:auto;top:30px;width:90px;height:68px}.mini-label{left:auto;right:12px;bottom:auto;top:102px}.stats{left:auto;right:12px;top:112px;bottom:auto}.mission{left:auto;right:12px;top:auto;bottom:13px;transform:none;text-align:right}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#160f32">
+  <title>Neon District — Melbourne</title>
+  <link rel="icon" href="art/driver.png">
+  <link rel="stylesheet" href="game.css?v=riverfront-1">
+  <script defer src="data/melbourne-geography.js?v=riverfront-1"></script>
+  <script defer src="city.js?v=riverfront-1"></script>
+  <script defer src="simulation.js?v=riverfront-1"></script>
+  <script defer src="scenery.js?v=riverfront-1"></script>
+  <script defer src="actors.js?v=riverfront-1"></script>
+  <script defer src="view.js?v=riverfront-1"></script>
+  <script defer src="sound.js?v=riverfront-1"></script>
+  <script defer src="main.js?v=riverfront-1"></script>
 </head>
 <body>
-<div id="game-shell">
-<canvas id="game" width="480" height="270" aria-label="Neon District pixel art game"></canvas>
-<div id="hud">
- <div class="topbar"><div><div class="brand">NEON <span>DISTRICT</span></div><div class="district" id="district">CYPRESS HEIGHTS · 4:18 PM</div></div><div class="right-stack"><div class="wanted">HEAT <span class="stars" id="stars">☆☆☆☆☆</span></div><canvas class="minimap" id="map" width="122" height="91"></canvas><div class="mini-label">CYPRESS / SOUTH</div></div></div>
- <div class="stats"><div class="cash" id="cash">$ 2,450</div><div class="health-row">VITALS <span class="bar"><i id="healthbar"></i></span></div></div>
- <div class="mission"><div class="mission-tag">◆ STREET JOB 01</div><div class="mission-title" id="missionTitle">A little detour</div><div class="mission-copy" id="missionCopy">Find the mint-green coupe. Take it for a spin.</div></div>
- <div class="prompt" id="prompt"><b>E</b>  <span id="promptText">GET IN</span></div>
- <div class="toast" id="toast"></div>
- <div class="mobile-controls"><button data-key="ArrowUp">▲</button><button data-key="ArrowLeft">◀</button><button data-key="ArrowDown">▼</button><button data-key="ArrowRight">▶</button></div>
- <div class="mobile-actions"><button id="actionBtn">ACTION</button></div>
- <div class="intro" id="intro"><div class="card"><div class="eyebrow">WELCOME TO THE OTHER SIDE</div><div class="headline">NEON<br><span>DISTRICT</span></div><p>A slow afternoon, a full tank, and the whole neighborhood ahead.<br>Find your wheels and make the day yours.</p><button class="start" id="start">ENTER THE CITY ▶</button><div class="keys">WASD / ARROWS · MOVE & DRIVE　 E · ENTER / EXIT<br>SPACE / CLICK · SWING　 SHIFT · SPRINT</div></div></div>
-</div>
-</div>
-<script>
-(()=>{
-'use strict';
-const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),map=document.getElementById('map'),mctx=map.getContext('2d');
-const W=480,H=270,S=2, WORLD_W=3240,WORLD_H=2700, CELL=540, ROAD=140;
-ctx.imageSmoothingEnabled=false;
-const colors={grass:'#475842',road:'#343b37',road2:'#3b433e',side:'#85806b',line:'#d1bd78',dark:'#202923',window:'#b8a66e'};
-const buildings=[],trees=[],cars=[],people=[],cashItems=[];
-let seed=4928;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
-// City blocks and small details
-for(let gy=0;gy<5;gy++)for(let gx=0;gx<6;gx++){
- const bx=gx*CELL+ROAD/2+8,by=gy*CELL+ROAD/2+8,bw=CELL-ROAD-16,bh=CELL-ROAD-16;
- if(gx===0&&gy===0){ // corner park
-   for(let i=0;i<20;i++)trees.push({x:bx+rand()*bw,y:by+rand()*bh,r:5+Math.floor(rand()*4)});
-   continue;
- }
- if(gx===5&&gy===4){ // destination plaza
-   buildings.push({x:bx+22,y:by+22,w:bw-44,h:bh-44,color:'#536259',roof:'#667b69',kind:'plaza'});continue;
- }
- const n=rand()>.84?2:1;
- for(let i=0;i<n;i++){
-  const lotW=n===2?bw/2:bw,lotX=bx+i*lotW;
-  const w=(n===2?150:255)+rand()*(n===2?55:105),h=195+rand()*105;
-  const x=lotX+(lotW-w)*(0.28+rand()*.38),y=by+(bh-h)*(0.28+rand()*.4);
-  const palette=['#bd7859','#d0ad78','#91a77b','#b77d6c','#91a6a3','#cfb98b'];
-  buildings.push({x,y,w,h,color:palette[Math.floor(rand()*palette.length)],roof:['#a94f43','#745e69','#bc704c','#596c68'][Math.floor(rand()*4)],kind:'building',name:['MOTEL','PAWN','DINER','LAUNDROMAT','VIDEO'][Math.floor(rand()*5)]});
- }
- for(let t=0;t<5;t++)trees.push({x:bx+rand()*bw,y:by+rand()*bh,r:5+Math.floor(rand()*5)});
-}
-// Add road parked cars plus moving traffic
-const carColors=['#d95e55','#d7b34e','#8297a0','#7b6a9c','#e0e0c8','#448b78','#bd7849'];
-for(let i=0;i<27;i++){
- let vertical=rand()<.5, roadIndex=1+Math.floor(rand()*4), pos=100+rand()*1650;
- let x=vertical?roadIndex*CELL+ROAD/2+(rand()<.5?-34:34):150+rand()*(WORLD_W-300);
- let y=vertical?150+rand()*(WORLD_H-300):roadIndex*CELL+ROAD/2+(rand()<.5?-34:34);
- cars.push({x,y,a:vertical?Math.PI/2:0,color:carColors[Math.floor(rand()*carColors.length)],parked:rand()>.58,type:i===0?'special':'sedan',speed:.55+rand()*.6});
-}
-const player={x:ROAD+90,y:ROAD+105,a:0,hp:100,money:2450,car:null,walkSpeed:2.25,inv:0};
-// Dedicated mint coupe near player
-cars.unshift({x:ROAD+175,y:ROAD+101,a:0,color:'#91d66b',parked:true,type:'special',speed:0});
-// People wander within city blocks
-for(let i=0;i<34;i++){let x=150+rand()*(WORLD_W-300),y=140+rand()*(WORLD_H-280);if(!insideBuilding(x,y))people.push({x,y,a:rand()*6.28,step:0,color:['#d2a078','#b65f63','#d7cb9c','#63939a','#a38bba'][i%5],alive:true});}
-for(let i=0;i<12;i++){let x=250+rand()*(WORLD_W-500),y=220+rand()*(WORLD_H-440);if(!insideBuilding(x,y))cashItems.push({x,y,got:false});}
-function insideBuilding(x,y,r=5){return buildings.some(b=>x>b.x-r&&x<b.x+b.w+r&&y>b.y-r&&y<b.y+b.h+r)}
-function toast(msg){let e=document.getElementById('toast');e.textContent=msg;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2000)}
-let keys={},started=false,heat=0,job=0,shootTimer=0,clock=0,camera={x:0,y:0};
-const dest={x:5*CELL+200,y:4*CELL+200};
-function start(){started=true;document.getElementById('intro').classList.add('hide');toast('The city is yours. Find that green coupe.');}
-document.getElementById('start').onclick=start;
-window.addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=true;if(!started&&(k==='enter'||k===' '))start();if(k==='e'&&started)interact();if(k===' '&&started)attack();});
-window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
-canvas.addEventListener('pointerdown',e=>{if(started)attack()});
-document.querySelectorAll('.mobile-controls button').forEach(b=>{let k=b.dataset.key.toLowerCase();b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
-document.getElementById('actionBtn').addEventListener('pointerdown',e=>{e.preventDefault();if(!started){start();return}if(nearCar())interact();else attack()});
-function nearCar(){return cars.find(c=>Math.hypot(c.x-player.x,c.y-player.y)<38)}
-function interact(){if(player.car){let c=player.car;player.car=null;player.x=c.x+Math.cos(c.a+Math.PI/2)*25;player.y=c.y+Math.sin(c.a+Math.PI/2)*25;toast('Back on foot. Keep moving.');return}
- let c=nearCar();if(c){player.car=c;c.parked=false;toast(c.type==='special'?'Clean ride. That is the one.':'Borrowed wheels. No questions.');if(c.type==='special'&&job===0){job=1;document.getElementById('missionTitle').textContent='Take it to the neon';document.getElementById('missionCopy').textContent='Drive to the pink marker in South Market.';}else if(c.type!=='special'){heat=Math.min(5,heat+1);setTimeout(()=>toast('Someone saw that. Keep your head down.'),550)}return}
- if(job===1&&Math.hypot(player.x-dest.x,player.y-dest.y)<95){job=2;player.money+=1200;document.getElementById('missionTitle').textContent='Night shift complete';document.getElementById('missionCopy').textContent='You made it. Explore, collect cash, stir up trouble.';toast('JOB COMPLETE  +$1,200');return}
- toast('Nothing to interact with here.');}
-function attack(){if(shootTimer>0)return;shootTimer=20;let target=people.find(p=>p.alive&&Math.hypot(p.x-player.x,p.y-player.y)<90);if(target){target.alive=false;heat=Math.min(5,heat+1);toast('That got someone’s attention.');}else if(heat<5)toast('A warning shot echoes down the block.');heat=Math.min(5,heat+0.12)}
-function moveEntity(x,y,nx,ny,r){if(nx>8&&nx<WORLD_W-8&&!insideBuilding(nx,y,r))x=nx;if(ny>8&&ny<WORLD_H-8&&!insideBuilding(x,ny,r))y=ny;return{x,y}}
-function update(){if(!started)return;clock++;if(shootTimer>0)shootTimer--;if(player.inv>0)player.inv--;
- const up=keys.w||keys.arrowup,down=keys.s||keys.arrowdown,left=keys.a||keys.arrowleft,right=keys.d||keys.arrowright,boost=keys.shift;
- if(player.car){let c=player.car;let accel=(up?0.15:0)-(down?0.09:0);c.speed=Math.max(-2.6,Math.min(boost?5.2:4.1,c.speed+accel));c.speed*=.985;if(left)c.a-=0.045*(Math.abs(c.speed)+.8)/3;if(right)c.a+=0.045*(Math.abs(c.speed)+.8)/3;let p=moveEntity(c.x,c.y,c.x+Math.cos(c.a)*c.speed,c.y+Math.sin(c.a)*c.speed,13);if(p.x===c.x&&p.y===c.y){c.speed*=-.35;if(Math.abs(c.speed)>2){player.hp=Math.max(0,player.hp-1);}}else{c.x=p.x;c.y=p.y;}player.x=c.x;player.y=c.y;
- }else{let dx=(right?1:0)-(left?1:0),dy=(down?1:0)-(up?1:0),len=Math.hypot(dx,dy)||1,spd=boost?3.1:player.walkSpeed;if(dx||dy){player.a=Math.atan2(dy,dx);let p=moveEntity(player.x,player.y,player.x+dx/len*spd,player.y+dy/len*spd,5);player.x=p.x;player.y=p.y}}
- if(job===1&&player.car&&Math.hypot(player.x-dest.x,player.y-dest.y)<72){job=2;player.money+=1200;document.getElementById('missionTitle').textContent='Night shift complete';document.getElementById('missionCopy').textContent='You made it. Explore, collect cash, stir up trouble.';toast('JOB COMPLETE  +$1,200');}
- people.forEach(p=>{if(!p.alive)return;p.step++;if(p.step%70===0)p.a+=(rand()-.5)*2;let nx=p.x+Math.cos(p.a)*.45,ny=p.y+Math.sin(p.a)*.45;if(insideBuilding(nx,ny,4)||nx<15||ny<15||nx>WORLD_W-15||ny>WORLD_H-15)p.a+=Math.PI*.72;else{p.x=nx;p.y=ny}});
- cars.forEach(c=>{if(c===player.car||c.parked)return;c.x+=Math.cos(c.a)*c.speed;c.y+=Math.sin(c.a)*c.speed;if(c.x<15||c.y<15||c.x>WORLD_W-15||c.y>WORLD_H-15)c.a+=Math.PI});
- cashItems.forEach(item=>{if(!item.got&&Math.hypot(item.x-player.x,item.y-player.y)<20){item.got=true;player.money+=100;toast('Found $100 on the sidewalk.')}});
- camera.x=Math.max(0,Math.min(WORLD_W-W*2,player.x-W));camera.y=Math.max(0,Math.min(WORLD_H-H*2,player.y-H));
- document.getElementById('cash').textContent='$ '+player.money.toLocaleString();document.getElementById('healthbar').style.width=player.hp+'%';document.getElementById('stars').innerHTML=Array.from({length:5},(_,i)=>`<b>${i<Math.ceil(heat)?'★':'☆'}</b>`).join('');
- let n=nearCar(),p=document.getElementById('prompt');if(n&&!player.car){p.style.display='block';document.getElementById('promptText').textContent=n.type==='special'&&job===0?'TAKE THE MINT COUPE':'GET IN';}else if(job===1&&Math.hypot(player.x-dest.x,player.y-dest.y)<100&&!player.car){p.style.display='block';document.getElementById('promptText').textContent='DELIVER THE CAR';}else p.style.display='none';
-}
-function box(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h)}
-const ISO_X=.38,ISO_Y=.19;
-function pt(x,y,z=0){return{x:Math.round(W/2+(x-player.x-y+player.y)*ISO_X),y:Math.round(H/2+((x-player.x)+(y-player.y))*ISO_Y-z)}}
-function poly(points,color,stroke){ctx.beginPath();points.forEach((v,i)=>{const q=Array.isArray(v)?pt(v[0],v[1],v[2]||0):v;i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y)});ctx.closePath();ctx.fillStyle=color;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}}
-function line(a,b,color,width=1){const p=pt(a[0],a[1],a[2]||0),q=pt(b[0],b[1],b[2]||0);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}
-function inView(x,y,margin=220){const p=pt(x,y);return p.x>-margin&&p.x<W+margin&&p.y>-margin&&p.y<H+margin}
-function draw(){ctx.setTransform(1,0,0,1,0,0);box(0,0,W,H,'#77a84f');
- // Small dappled lawn tiles and clippings give the open blocks a bright, lived-in feel.
- for(let y=Math.floor((player.y-1000)/115)*115;y<player.y+1000;y+=115)for(let x=Math.floor((player.x-1000)/115)*115;x<player.x+1000;x+=115){let p=pt(x,y);if(p.x<-8||p.x>W+8||p.y<-8||p.y>H+8)continue;let v=((Math.floor(x/115)*7+Math.floor(y/115)*11)%5);box(p.x,p.y,2,1,['#92be60','#67964a','#a4c96a','#588648','#86b259'][Math.abs(v)]);if(v===0)box(p.x+4,p.y+2,1,1,'#d3cf82')}
- // Road grid: layered grass verges, concrete kerbs, asphalt, broken yellow center lines.
- const minX=Math.max(0,Math.floor((player.x-1200)/CELL)),maxX=Math.min(6,Math.ceil((player.x+1200)/CELL));
- const minY=Math.max(0,Math.floor((player.y-1200)/CELL)),maxY=Math.min(5,Math.ceil((player.y+1200)/CELL));
- for(let i=minX;i<=maxX;i++){let r=i*CELL;poly([[r-15,0],[r,WORLD_H],[r+ROAD,WORLD_H],[r+ROAD-15,0]],'#b8b58b');poly([[r,0],[r,WORLD_H],[r+ROAD,WORLD_H],[r+ROAD,0]],'#646363');poly([[r+5,0],[r+5,WORLD_H],[r+ROAD-5,WORLD_H],[r+ROAD-5,0]],'#6d6b6a');for(let y=Math.floor((player.y-1200)/80)*80;y<player.y+1200;y+=80)poly([[r+ROAD/2-2,y],[r+ROAD/2+2,y],[r+ROAD/2+2,y+27],[r+ROAD/2-2,y+27]],'#e8c65a');}
- for(let i=minY;i<=maxY;i++){let r=i*CELL;poly([[0,r-15],[WORLD_W,r-15],[WORLD_W,r],[0,r]],'#b8b58b');poly([[0,r],[WORLD_W,r],[WORLD_W,r+ROAD],[0,r+ROAD]],'#646363');poly([[0,r+5],[WORLD_W,r+5],[WORLD_W,r+ROAD-5],[0,r+ROAD-5]],'#6d6b6a');for(let x=Math.floor((player.x-1200)/80)*80;x<player.x+1200;x+=80)poly([[x,r+ROAD/2-2],[x+27,r+ROAD/2-2],[x+27,r+ROAD/2+2],[x,r+ROAD/2+2]],'#e8c65a');}
- // Zebra crossings at the block corners make the wide streets read clearly in perspective.
- for(let ix=minX;ix<maxX;ix++)for(let iy=minY;iy<maxY;iy++){let x=ix*CELL,y=iy*CELL;for(let k=0;k<5;k++){let t=18+k*12;poly([[x+ROAD+t,y+12],[x+ROAD+t+5,y+12],[x+ROAD+t+5,y+ROAD-12],[x+ROAD+t,y+ROAD-12]],'#e8e0c6');poly([[x+12,y+ROAD+t],[x+ROAD-12,y+ROAD+t],[x+ROAD-12,y+ROAD+t+5],[x+12,y+ROAD+t+5]],'#e8e0c6');}}
- // Neighborhood props are depth-sorted so trees, residents and cars overlap naturally.
- const props=[];
- buildings.forEach(b=>{if(inView(b.x+b.w/2,b.y+b.h/2,220))props.push({d:b.x+b.y+b.w+b.h,draw:()=>drawHouse(b)})});
- trees.forEach(t=>{if(inView(t.x,t.y,100))props.push({d:t.x+t.y,draw:()=>drawTree(t)})});
- people.forEach(p=>{if(p.alive&&inView(p.x,p.y,50))props.push({d:p.x+p.y+.1,draw:()=>drawPerson(p)})});
- cars.forEach(c=>{if(inView(c.x,c.y,80))props.push({d:c.x+c.y+.2,draw:()=>drawCar(c,c===player.car)})});
- cashItems.forEach(i=>{if(!i.got&&inView(i.x,i.y,30))props.push({d:i.x+i.y+.3,draw:()=>drawCash(i)})});
- if(!player.car)props.push({d:player.x+player.y+.25,draw:()=>drawPlayer()});
- props.sort((a,b)=>a.d-b.d).forEach(o=>o.draw());
- // Fence lines along house yards, street furniture and a stop sign add neighborhood scale.
- buildings.filter(b=>inView(b.x+b.w/2,b.y+b.h+35,100)).forEach(b=>{const fy=b.y+b.h+17,gapX=b.x+b.w*.72;for(let x=b.x+8;x<b.x+b.w-5;x+=15){if(Math.abs(x-gapX)<23)continue;line([x,fy,4],[x,fy,12],'#f1e4b4',2);line([x,fy-2,5],[x+13,fy-2,5],'#dccb92',2)}let m=pt(gapX+22,fy,9);box(m.x-1,m.y-3,2,5,'#8c573c');box(m.x-3,m.y-5,6,3,'#c88e57')});
- // Job marker floats over its destination in the isometric scene.
- if(job===1){let bob=Math.sin(clock*.12)*3, p=pt(dest.x,dest.y,27+bob);ctx.fillStyle='#fa557b';ctx.globalAlpha=.22;ctx.beginPath();ctx.ellipse(p.x,p.y+28,19,6,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;poly([{x:p.x,y:p.y-10},{x:p.x+8,y:p.y},{x:p.x,y:p.y+10},{x:p.x-8,y:p.y}],'#ff6784','#ffe2af');box(p.x-1,p.y-25,2,15,'#ff7189');}
- ctx.setTransform(1,0,0,1,0,0);drawMinimap();requestAnimationFrame(frame);
-}
-function drawHouse(b){
- const {x,y,w,h}=b;const z=22,roofZ=39;
- const a=[x,y],c=[x+w,y],d=[x+w,y+h],e=[x,y+h];
- const frontX=x+w*.72,frontY=y+h,pathEnd=Math.min((Math.floor(frontY/CELL)+1)*CELL-12,frontY+135);
- // A tiny concrete walk ties the porch to the sidewalk, making each lot feel inhabited.
- poly([[frontX-11,frontY+10],[frontX+11,frontY+10],[frontX+11,pathEnd],[frontX-11,pathEnd]],'#cabb94');
- poly([[frontX-8,frontY+12],[frontX+8,frontY+12],[frontX+8,pathEnd-2],[frontX-8,pathEnd-2]],'#d6c9a9');
- // long soft shadow cast down-right
- poly([[x+20,y+25],[x+w+82,y+50],[x+w+55,y+h+86],[x+5,y+h+48]],'#344631');
- // warm siding walls and dark foundation
- poly([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],'#594c3b');
- poly([[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z]],b.color||'#b47756');
- poly([[...a,z],[...c,z],[...c,0],[...a,0]],'#a96d4f');
- poly([[...c,z],[...d,z],[...d,0],[...c,0]],'#795245');
- poly([[...e,z],[...d,z],[...d,0],[...e,0]],'#926047');
- // gabled roof: two contrasting pitched planes over the cottage footprint
- const ridgeA=[x+10,y+h*.5,roofZ],ridgeB=[x+w-10,y+h*.5,roofZ];
- poly([[...a,z],[...c,z],ridgeB,ridgeA],b.roof||'#716c70','#483e43');
- poly([[...c,z],[...d,z],ridgeB], '#514e61','#393641');
- poly([[...d,z],[...e,z],ridgeA,ridgeB], '#555361','#393641');
- poly([[...e,z],[...a,z],ridgeA], '#776574','#393641');
- line(ridgeA,ridgeB,'#b2a1a0',2);
- // roof shingle strokes and a little chimney
- for(let k=1;k<5;k++){let xx=x+w*k/5;line([xx,y+3,z+1],[xx,y+h*.48,roofZ-1],'#a28d81',1);line([xx,y+h*.52,roofZ-1],[xx,y+h-3,z+1],'#777184',1)}
- poly([[x+w*.68,y+h*.25,roofZ-1],[x+w*.78,y+h*.25,roofZ-1],[x+w*.78,y+h*.42,roofZ-1],[x+w*.68,y+h*.42,roofZ-1]],'#d2d0c6','#484440');
- // front door, bright windows and flowerbox
- poly([[frontX-11,frontY,z-1],[frontX+10,frontY,z-1],[frontX+10,frontY,2],[frontX-11,frontY,2]],'#453b38','#d5c092');box(pt(frontX+5,frontY,10).x,pt(frontX+5,frontY,10).y,1,1,'#f7d078');
- for(const wx of [x+w*.25,x+w*.48]){poly([[wx-12,y+h,z-5],[wx+10,y+h,z-5],[wx+10,y+h,z-18],[wx-12,y+h,z-18]],'#bfe8d0','#f4e4b7');line([wx,y+h,z-5],[wx,y+h,z-18],'#5c8986',1);line([wx-12,y+h,z-11],[wx+10,y+h,z-11],'#5c8986',1);}
- // porch steps
- poly([[frontX-19,frontY+2,2],[frontX+18,frontY+2,2],[frontX+18,frontY+13,2],[frontX-19,frontY+13,2]],'#cfb987','#74634c');
- // front yard shrubs
- for(const q of [x+24,x+w-22]){let p=pt(q,y+h+12,4);box(p.x-5,p.y-3,10,5,'#47834b');box(p.x-3,p.y-5,4,3,'#6fa95a');box(p.x+2,p.y-4,4,3,'#8cb85a')}
-}
-function drawTree(t){const base=pt(t.x,t.y),r=Math.max(7,t.r*1.45);poly([{x:base.x-3,y:base.y+1},{x:base.x+8,y:base.y+4},{x:base.x+15,y:base.y+14},{x:base.x-4,y:base.y+10}],'#496143');box(base.x-2,base.y-r*.5,5,r*.72,'#80583c');box(base.x-1,base.y-r*.55,2,r*.65,'#bd8651');
- const clusters=[[-8,-r*.75,r*.55,'#47854b'],[1,-r,r*.66,'#70a94d'],[9,-r*.68,r*.52,'#83b95a'],[-2,-r*.38,r*.55,'#5e9b4b']];clusters.forEach(([ox,oy,rr,col])=>{ctx.fillStyle='#356c42';ctx.fillRect(base.x+ox-rr,base.y+oy-rr*.45,rr*2,rr);ctx.fillStyle=col;ctx.fillRect(base.x+ox-rr+2,base.y+oy-rr*.45+1,rr*1.5,rr*.58);ctx.fillStyle='#a6ca62';ctx.fillRect(base.x+ox-rr+3,base.y+oy-rr*.45+1,rr*.5,2)});
-}
-function drawPerson(p){let q=pt(p.x,p.y);poly([{x:q.x-5,y:q.y+1},{x:q.x+6,y:q.y+3},{x:q.x+2,y:q.y+6},{x:q.x-7,y:q.y+4}],'#40533d');box(q.x-3,q.y-12,7,12,p.color);box(q.x-3,q.y-18,6,6,'#d99e78');box(q.x-4,q.y-20,8,3,'#65433d');box(q.x-3,q.y-1,2,5,'#463c36');box(q.x+2,q.y-1,2,5,'#463c36');box(q.x+3,q.y-10,2,6,'#edc39b');}
-function drawPlayer(){let q=pt(player.x,player.y);poly([{x:q.x-6,y:q.y+1},{x:q.x+7,y:q.y+4},{x:q.x+2,y:q.y+8},{x:q.x-8,y:q.y+4}],'#3c5038');box(q.x-3,q.y-13,7,13,'#e6ad42');box(q.x-3,q.y-20,6,7,'#d99d78');box(q.x-4,q.y-22,8,4,'#52392f');box(q.x-3,q.y-1,2,6,'#393631');box(q.x+2,q.y-1,2,6,'#393631');box(q.x+3,q.y-12,3,5,'#f1dfb2');}
-function drawCar(c,isPlayer){let q=pt(c.x,c.y),vx=ISO_X*Math.cos(c.a)-ISO_X*Math.sin(c.a),vy=ISO_Y*Math.cos(c.a)+ISO_Y*Math.sin(c.a),angle=Math.atan2(vy,vx);ctx.save();ctx.translate(q.x,q.y);ctx.rotate(angle);poly([{x:-16,y:4},{x:-12,y:9},{x:15,y:7},{x:19,y:1},{x:14,y:-6},{x:-11,y:-7}],'#3d4436');poly([{x:-17,y:0},{x:-13,y:7},{x:14,y:6},{x:18,y:0},{x:14,y:-7},{x:-12,y:-7}],c.color,'#443e39');poly([{x:-8,y:-2},{x:-5,y:-7},{x:7,y:-7},{x:12,y:-2},{x:11,y:3},{x:-8,y:3}],c.type==='special'?'#b7e6bc':'#b8d0c7','#62594c');poly([{x:-4,y:-6},{x:6,y:-6},{x:9,y:-2},{x:-6,y:-2}], '#638b88');box(-12,-7,5,3,'#252521');box(8,-7,5,3,'#252521');box(-12,5,5,3,'#252521');box(8,5,5,3,'#252521');box(15,-3,3,2,'#fff1b2');box(15,2,3,2,'#ff7565');if(isPlayer){box(-5,-9,10,2,'#fff1a0');}ctx.restore();}
-function drawCash(i){let q=pt(i.x,i.y,Math.sin(clock*.12+i.x)*2);poly([{x:q.x,y:q.y-5},{x:q.x+5,y:q.y},{x:q.x,y:q.y+5},{x:q.x-5,y:q.y}],'#d8ed72','#477b49');box(q.x-1,q.y-2,2,4,'#497b46')}
-function drawMinimap(){mctx.fillStyle='#8db85d';mctx.fillRect(0,0,122,91);const mp=(x,y)=>({x:61+(x-y)*.0185,y:45+(x+y)*.0137});mctx.lineCap='square';for(let i=0;i<=6;i++){let a=mp(i*CELL,0),b=mp(i*CELL,WORLD_H);mctx.beginPath();mctx.moveTo(a.x,a.y);mctx.lineTo(b.x,b.y);mctx.strokeStyle='#6c6c68';mctx.lineWidth=3;mctx.stroke();let c=mp(0,i*CELL),d=mp(WORLD_W,i*CELL);mctx.beginPath();mctx.moveTo(c.x,c.y);mctx.lineTo(d.x,d.y);mctx.stroke();}mctx.fillStyle='#ff7480';if(job===1){let p=mp(dest.x,dest.y);mctx.fillRect(p.x-2,p.y-2,5,5)}mctx.fillStyle='#fff0bb';let p=mp(player.x,player.y);mctx.fillRect(p.x-2,p.y-2,5,5);mctx.fillStyle='#d9ef7d';mctx.fillRect(p.x-1,p.y-1,2,2);}
-function frame(){update();draw()}
-// keep game loop alive behind title, first frame generated
-frame();
-})();
-</script>
+  <svg width="0" height="0" aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="play" viewBox="0 0 16 16"><path d="M3 1h2v1h2v1h2v2h2v1h2v1h2v2h-2v1h-2v1H9v2H7v1H5v1H3z"/></symbol>
+    <symbol id="pad" viewBox="0 0 20 16"><path fill-rule="evenodd" d="M4 2h4v1h4V2h4v1h2v2h1v4h1v5h-1v1h-3v-1h-1v-1h-1v-1H6v1H5v1H4v1H1v-1H0V9h1V5h1V3h2zm0 3v2H2v2h2v2h2V9h2V7H6V5zm11 0v2h2V5zm-3 3v2h2V8z"/></symbol>
+    <symbol id="gear" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M6 0h4v2h2V1h2v1h1v2h-1v2h2v4h-2v2h1v2h-1v1h-2v-1h-2v2H6v-2H4v1H2v-1H1v-2h1v-2H0V6h2V4H1V2h1V1h2v1h2zM7 5v1H6v1H5v2h1v1h1v1h2v-1h1V9h1V7h-1V6H9V5z"/></symbol>
+    <symbol id="sound" viewBox="0 0 16 16"><path d="M0 5h3V4h1V3h1V2h2v12H5v-1H4v-1H3v-1H0zm9 0h2v1h1v4h-1v1H9V9h1V7H9zm3-3h2v1h1v2h1v6h-1v2h-1v1h-2v-2h1v-2h1V6h-1V4h-1z"/></symbol>
+    <symbol id="silent" viewBox="0 0 16 16"><path d="M0 5h3V4h1V3h1V2h2v12H5v-1H4v-1H3v-1H0zm9 0h2v1h1v1h1V6h1V5h2v2h-1v1h-1v1h1v1h1v2h-2v-1h-1v-1h-1v1h-1v1H9v-2h1V9h1V8h-1V7H9z"/></symbol>
+    <symbol id="expand" viewBox="0 0 16 16"><path d="M1 1h6v2H3v4H1zm8 0h6v6h-2V3H9zM1 9h2v4h4v2H1zm12 0h2v6H9v-2h4z"/></symbol>
+    <symbol id="shrink" viewBox="0 0 16 16"><path d="M5 1h2v6H1V5h4zm4 0h2v4h4v2H9zM1 9h6v6H5v-4H1zm8 0h6v2h-4v4H9z"/></symbol>
+    <symbol id="pause" viewBox="0 0 16 16"><path d="M2 2h4v12H2zm8 0h4v12h-4z"/></symbol>
+    <symbol id="cross" viewBox="0 0 16 16"><path d="M2 1h2v1h1v1h1v1h1v1h2V4h1V3h1V2h1V1h2v1h1v2h-1v1h-1v1h-1v1h-1v2h1v1h1v1h1v1h1v2h-1v1h-2v-1h-1v-1h-1v-1H9v-1H7v1H6v1H5v1H4v1H2v-1H1v-2h1v-1h1v-1h1V9h1V7H4V6H3V5H2V4H1V2h1z"/></symbol>
+    <symbol id="heart" viewBox="0 0 16 16"><path d="M2 2h4v1h1v1h2V3h1V2h4v1h1v1h1v4h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2V9H1V8H0V4h1V3h1z"/><path fill="#ffc0a9" d="M2 4h3v1H3v2H2z"/></symbol>
+    <symbol id="star" viewBox="0 0 16 16"><path d="M7 0h2v2h1v2h1v1h5v2h-1v1h-1v1h-1v1h-1v2h1v3h-2v-1H9v-1H7v1H5v1H3v-3h1v-2H3V9H2V8H1V7H0V5h5V4h1V2h1z"/></symbol>
+    <symbol id="sun" viewBox="0 0 16 16"><path d="M7 0h2v3H7zm0 13h2v3H7zM0 7h3v2H0zm13 0h3v2h-3zM2 2h2v2H2zm10 0h2v2h-2zM2 12h2v2H2zm10 0h2v2h-2zM6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"/></symbol>
+    <symbol id="moon" viewBox="0 0 16 16"><path d="M5 1h4v1H8v2H7v4h1v1h1v1h2v1h2v-1h2v1h-1v2h-2v1h-2v1H5v-1H3v-2H2v-2H1V6h1V4h1V3h2z"/></symbol>
+    <symbol id="pin" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M7 0h2v1h1v1h1v1h1v1h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2v-1H1V9H0V7h1V6h1V5h1V4h1V3h1V2h1V1h1zm0 5v1H6v1H5v2h1v1h1v1h2v-1h1V9h1V7h-1V6H9V5z"/></symbol>
+    <symbol id="wrench" viewBox="0 0 16 16"><path d="M10 0h3v1h-1v1h-1v1h-1v2h1v1h2V5h1V4h1V3h1v4h-1v1h-1v1h-4v1H9v1H8v1H7v1H6v1H5v1H4v1H1v-1H0v-3h1v-1h1v-1h1V9h1V8h1V7h1V6h1V2h1V1h2z"/></symbol>
+    <symbol id="bolt" viewBox="0 0 16 16"><path d="M7 0h6v1h-1v2h-1v2h-1v1h4v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v1H5v1H4v-3h1v-3H2V9h1V7h1V5h1V3h1V1h1z"/></symbol>
+    <symbol id="map-icon" viewBox="0 0 16 16"><path d="M0 3h2V2h3v11H2v1H0zm6-1h2v1h2v11H8v-1H6zm5 1h3V2h2v11h-2v1h-3z"/></symbol>
+  </svg>
+
+  <main id="shell">
+    <canvas id="game" aria-label="Neon District, open-world pixel city" hidden></canvas>
+    <div id="shade" hidden></div>
+    <section id="hud" aria-label="Game status" hidden>
+      <div id="player-box" class="plate">
+        <img width="64" height="64" src="art/driver.png" alt="">
+        <div class="vitals">
+          <div class="stat"><span id="cash"></span><span id="stars" aria-label="Wanted level"></span></div>
+          <div class="stat health"><svg><use href="#heart"/></svg><div class="meter"><i id="health"></i></div><span id="hp"></span></div>
+        </div>
+        <div id="chase" class="plate" hidden><span id="chase-text"></span><div class="meter"><i id="cool"></i></div></div>
+      </div>
+      <div id="job-zone">
+        <div id="job" class="plate">
+          <div class="job-row"><svg><use href="#pin"/></svg><span id="mission"></span><span id="distance"></span></div>
+          <span id="objective"></span>
+        </div>
+        <div id="message" class="plate" role="status" hidden></div>
+      </div>
+      <button class="plate" id="radar-button" aria-label="Open city map" title="City map (M)">
+        <canvas id="radar" width="164" height="137"></canvas>
+        <span id="district"></span><kbd>M</kbd><span class="north">N</span>
+      </button>
+      <div id="speed" class="plate" hidden>
+        <div class="speed-row"><span id="model"></span><span><strong id="km"></strong> KM/H</span></div>
+        <div class="car-meter"><svg><use href="#wrench"/></svg><div class="meter"><i id="bodywork"></i></div>
+          <svg><use href="#bolt"/></svg><div class="meter"><i id="boost"></i></div></div>
+      </div>
+      <div id="hints">
+        <div class="foot"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Sprint <kbd>Space</kbd> Punch</div>
+        <div class="drive"><kbd>W / S</kbd> Gas / Brake <kbd>A / D</kbd> Steer <kbd>Shift</kbd> Boost <kbd>Space</kbd> Drift</div>
+      </div>
+      <div id="prompts">
+        <button id="action" class="plate" hidden><kbd>E</kbd><span id="action-text"></span></button>
+        <button id="service" class="plate" hidden><kbd>F</kbd><span id="service-text">Garage</span></button>
+      </div>
+      <div id="knockout" hidden><strong id="reason"></strong><span id="fine"></span></div>
+      <div id="touch" aria-label="Touch controls">
+        <div id="stick" class="foot"><div></div></div>
+        <div id="steer" class="drive"><button data-key="left" aria-label="Turn left"><svg><use href="#play"/></svg></button><button data-key="right" aria-label="Turn right"><svg><use href="#play"/></svg></button></div>
+        <div id="pedals" class="drive"><button data-key="down">Brake</button><button data-key="up">Gas</button></div>
+        <div id="moves"><button data-key="brake"><span class="foot">Punch</span><span class="drive">Drift</span></button><button data-key="boost"><span class="foot">Run</span><span class="drive">Boost</span></button></div>
+      </div>
+    </section>
+
+    <section id="title" aria-label="Main menu">
+      <canvas width="688" height="384" id="coast" aria-hidden="true"></canvas>
+      <div class="title-layout">
+        <h1><img id="logo" src="art/title.png" width="177" height="88" alt="Neon District"></h1>
+        <div class="melbourne-tag">MELBOURNE, AUSTRALIA</div>
+        <nav class="buttons" aria-label="Play Neon District">
+          <button class="btn gold" id="start"><svg><use href="#play"/></svg><span id="play-text">Start game</span></button>
+          <button class="btn" id="new-game" data-panel="confirm" hidden>New game</button>
+          <button class="btn" data-panel="controls"><svg class="wide"><use href="#pad"/></svg>Controls</button>
+          <button class="btn" data-panel="settings"><svg><use href="#gear"/></svg>Settings</button>
+        </nav>
+      </div>
+    </section>
+    <div id="tools">
+      <div class="plate" id="clock" hidden><svg><use href="#sun"/></svg><span></span></div>
+      <button class="btn square" id="audio" aria-label="Mute sound" title="Mute sound"><svg><use href="#sound"/></svg></button>
+      <button class="btn square" id="fullscreen" aria-label="Enter fullscreen" title="Fullscreen"><svg><use href="#expand"/></svg></button>
+      <button class="btn square" id="pause-button" aria-label="Pause game" title="Pause (Esc)" hidden><svg><use href="#pause"/></svg></button>
+    </div>
+
+    <div id="overlay" hidden>
+      <section id="panel" class="plate" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+        <header><h2 id="panel-title"></h2><button id="close" class="btn square" aria-label="Close"><svg><use href="#cross"/></svg></button></header>
+        <div id="paused" class="buttons" data-name="Paused" hidden>
+          <button id="resume" class="btn gold"><svg><use href="#play"/></svg>Resume</button>
+          <button data-panel="city-map" class="btn">City map</button>
+          <button data-panel="controls" class="btn">Controls</button>
+          <button data-panel="settings" class="btn">Settings</button>
+          <button data-panel="retry" class="btn">Restart job</button>
+          <button id="quit" class="btn">Title screen</button>
+        </div>
+        <div id="controls" data-name="Controls" hidden>
+          <div class="control-columns">
+            <div><h3>On foot</h3>
+              <div><kbd>WASD</kbd> Move</div>
+              <div><kbd>Shift</kbd> Sprint</div>
+              <div><kbd>E</kbd> Get in</div>
+              <div><kbd>Space</kbd> Punch</div>
+              <div><kbd>Click</kbd> Aim punch</div>
+            </div>
+            <div><h3>Driving</h3>
+              <div><kbd>W</kbd> Accelerate</div>
+              <div><kbd>S</kbd> Brake / Reverse</div>
+              <div><kbd>A D</kbd> Steer</div>
+              <div><kbd>Space</kbd> Handbrake</div>
+              <div><kbd>Shift</kbd> Boost</div>
+              <div><kbd>H</kbd> Horn</div>
+              <div><kbd>E</kbd> Get out</div>
+            </div>
+          </div>
+          <div class="other-keys"><span><kbd>M</kbd> Map</span><span><kbd>F</kbd> Interact</span><span><kbd>Esc</kbd> Pause</span></div>
+          <p class="keyboard-help">Arrow keys also work. Follow the gold marker for jobs. Lose the cops by keeping your distance. Hit pink ramps at speed. Visit shops on foot or garages by car. Stop in a taxi to take fares. Cyan rings offer timed side jobs; press F nearby in a car. Collect postcards at landmarks.</p>
+          <div class="touch-help">
+            <h3>On foot</h3>
+            <p>Drag the stick to walk. Hold Run to sprint. Tap Punch or tap the street to aim. Tap Enter near a car to get in.</p>
+            <h3>Driving</h3>
+            <p>Steer with the arrows. Hold Gas to accelerate or Brake to reverse. Use Boost for speed and Drift for tight turns. Tap the street to honk.</p>
+            <h3>In the city</h3>
+            <p>Follow gold markers for jobs. Tap the minimap to set a destination. Visit shops on foot or garages by car. Stop in a taxi for fares. Stop at cyan rings and tap F for side jobs. Hit pink ramps at speed.</p>
+          </div>
+        </div>
+        <div id="settings" data-name="Settings" hidden>
+          <label>Music <input id="music" type="range" min="0" max="100" step="5"><output for="music"></output></label>
+          <label>Sound FX <input id="effects" type="range" min="0" max="100" step="5"><output for="effects"></output></label>
+          <div class="setting">Camera shake <button id="shake" class="btn"></button></div>
+          <div class="setting">Touch controls <button id="touch-mode" class="btn"></button></div>
+          <button class="btn gold" data-back>Done</button>
+        </div>
+        <div id="city-map" data-name="Melbourne CBD map" hidden>
+          <div class="map-top"><span id="location"></span><span id="job-progress"></span></div>
+          <canvas id="map" width="732" height="504" aria-label="Map of Melbourne. Select a location to set a waypoint."></canvas>
+          <div class="legend">
+            <span class="yellow"><svg><use href="#pin"/></svg> Job</span>
+            <span class="cyan"><svg><use href="#wrench"/></svg> Garage</span>
+            <span class="pink"><b>+</b> Health</span>
+            <span class="pink">$ Raid</span>
+            <span class="jump-count"><svg><use href="#play"/></svg><span id="jumps"></span></span>
+            <span class="mint">$ <span id="stashes"></span></span><span class="gold" id="postcards"></span><span class="cyan">● Rides</span>
+          </div>
+          <button id="clear-pin" class="btn">Clear waypoint</button><p id="pin-tip">Tap the map to set a waypoint.</p>
+        </div>
+        <div id="garage" data-name="Garage" hidden>
+          <div id="preview"><canvas width="72" height="48"></canvas><span></span><strong></strong></div>
+          <div id="offers"></div>
+          <p>Upgrades apply to all your rides.</p>
+          <button class="btn gold" data-back>Back to the street</button>
+        </div>
+        <div id="confirm" data-name="New game?" hidden>
+          <p>This will replace your saved game, including cash and upgrades.</p>
+          <button class="btn gold" id="reset">Start over</button><button class="btn" data-back>Cancel</button>
+        </div>
+        <div id="retry" data-name="Restart job?" hidden>
+          <p>Return to Southbank and restart the current job. Your cash, upgrades and finished jobs are safe.</p>
+          <button class="btn gold" id="restart">Restart job</button><button class="btn" data-back>Cancel</button>
+        </div>
+      </section>
+    </div>
+    <div id="system-note" class="plate" role="status" hidden></div>
+  </main>
+  <div hidden>
+    <img id="sky" src="art/melbourne.png" fetchpriority="high" alt="">
+    <img data-art="diner" src="art/diner.png" alt=""><img data-art="arcade" src="art/arcade.png" alt="">
+    <img data-art="garage" src="art/garage.png" alt=""><img data-art="club" src="art/club.png" alt="">
+    <img data-art="motel" src="art/motel.png" alt=""><img data-art="market" src="art/market.png" alt="">
+    <img data-art="terminal" src="art/terminal.png" alt="">
+    <img data-art="flinders" src="art/flinders.png" alt=""><img data-art="federation" src="art/federation.png" alt="">
+    <img data-art="mcg" src="art/mcg.png" alt=""><img data-art="pub" src="art/pub.png" alt="">
+    <img data-art="library" src="art/library.png" alt=""><img data-art="cathedral" src="art/cathedral.png" alt="">
+    <img data-art="southern" src="art/southern.png" alt=""><img data-art="market-hall" src="art/market-hall.png" alt="">
+    <img data-art="terrace" src="art/terrace.png" alt="">
+    <img data-art="flinders-iso" src="art/flinders-iso.png" alt=""><img data-art="federation-iso" src="art/federation-iso.png" alt=""><img data-art="terrace-iso" src="art/terrace-iso.png" alt="">
+    <img data-art="parliament-iso" src="art/parliament-iso.png" alt=""><img data-art="townhall-iso" src="art/townhall-iso.png" alt=""><img data-art="artscentre-iso" src="art/artscentre-iso.png" alt="">
+  </div>
 </body>
 </html>
