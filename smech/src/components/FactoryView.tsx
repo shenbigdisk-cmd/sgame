@@ -84,6 +84,8 @@ function createStudioEnvMap(renderer: THREE.WebGLRenderer, accentColor: THREE.Co
  */
 export default function FactoryView({ equipped, paint, accent, label, focusSlot, variant = 'forge' }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   /**
    * The studio only reads the livery accent when it wires its lights, and it
    * must not be rebuilt when that accent changes: `forceContextLoss()` on the
@@ -166,9 +168,22 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
   }, [focusSlot, variant]);
 
   // ---------------------------------------------------------------- scene
+  // Renderer creation is an external browser capability check; expose failure
+  // immediately rather than leaving an inert, blank canvas.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || typeof WebGLRenderingContext === 'undefined') return;
+    // StrictMode re-runs effects on the same canvas. Cancel the deferred
+    // release before creating a new renderer, or it would lose its context.
+    if (releaseTimerRef.current !== null) {
+      clearTimeout(releaseTimerRef.current);
+      releaseTimerRef.current = null;
+    }
+    if (!canvas) return;
+    if (typeof WebGLRenderingContext === 'undefined') {
+      setUnavailable(true);
+      return;
+    }
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -179,9 +194,17 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
         powerPreference: 'high-performance',
       });
     } catch {
-      // Headless / non-WebGL test environment fallback
+      setUnavailable(true);
       return;
     }
+    setUnavailable(false);
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      setUnavailable(true);
+    };
+    const onContextRestored = () => setUnavailable(false);
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, variant === 'hangar' ? 1.25 : 1.5));
     renderer.shadowMap.enabled = true;
@@ -528,8 +551,10 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
         }
       }
 
-      const baseDist = variant === 'hangar' ? 12.0 : 12.6;
-      const dist = baseDist * s.zoom;
+      const baseDist = variant === 'hangar' ? 12.8 : 12.6;
+      // Narrow showcase canvases need extra distance to keep the long guns in frame.
+      const fit = variant === 'hangar' ? Math.max(1, 1.6 / camera.aspect) : 1;
+      const dist = baseDist * s.zoom * fit;
       const camY = Math.max(0.55, s.lookY + Math.sin(s.pitch) * dist * 0.72 + 0.45);
       const horiz = Math.cos(s.pitch) * dist;
       camera.position.set(Math.sin(s.yaw) * horiz, camY, Math.cos(s.yaw) * horiz);
@@ -571,8 +596,15 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
       // browsers cap live contexts (~16), and this preview screen is mounted
       // every time the bay is opened, so the old context has to be released
       // explicitly or it eventually evicts the game's own context.
-      renderer.forceContextLoss();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       renderer.dispose();
+      // Delay only context loss, not resource disposal: a StrictMode effect
+      // replay can then reuse this canvas, while real unmounts still release it.
+      releaseTimerRef.current = setTimeout(() => {
+        renderer.forceContextLoss();
+        releaseTimerRef.current = null;
+      }, 0);
       sceneRef.current = null;
     };
     // The accent is deliberately *not* a dependency: it is re-tinted in
@@ -580,6 +612,7 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
     // force-context-loss the canvas that React reuses for the next renderer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variant]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // ---------------------------------------------------------------- livery
   /**
@@ -702,8 +735,15 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
         className="forge-view-canvas"
         aria-label={`${label} on the factory floor`}
         role="img"
+        style={unavailable ? { visibility: 'hidden' } : undefined}
       />
-      <div className="forge-view-controls" aria-label="Camera angles">
+      {unavailable && (
+        <div className="forge-view-unavailable" role="status">
+          <strong>3D BAY UNAVAILABLE</strong>
+          <span>{variant === 'hangar' ? 'Use CAM to switch to concept art.' : '3D preview could not start. Your build is still available.'}</span>
+        </div>
+      )}
+      {!unavailable && <div className="forge-view-controls" aria-label="Camera angles">
         <button type="button" onClick={() => jumpAngle(0.52, 0.11, 0.96, 3.08)} title="3/4 Front view">
           FRONT
         </button>
@@ -746,8 +786,8 @@ export default function FactoryView({ equipped, paint, accent, label, focusSlot,
         >
           SPIN
         </button>
-      </div>
-      {variant === 'forge' && (
+      </div>}
+      {variant === 'forge' && !unavailable && (
         <div className="forge-view-caption">
           <span>{label}</span>
           <em>DRAG TO ORBIT · SCROLL TO ZOOM</em>

@@ -55,3 +55,22 @@ describe('campaign in-sortie HUD', () => {
     container.remove();
   });
 });
+
+describe('defense zone feedback', () => {
+  const defense = CAMPAIGN_MISSIONS[2];
+  const props = { objectives: defense.objectives, stage: 1, transmission: null, extractionReady: false };
+
+  it('shows whether the player is holding the zone or must return', () => {
+    const inside = renderToStaticMarkup(<CampaignHUD {...props} playerPosition={{ x: 0, z: 0 }} />);
+    const outside = renderToStaticMarkup(<CampaignHUD {...props} playerPosition={{ x: 36, z: 0 }} />);
+    expect(inside).toContain('HOLDING ZONE');
+    expect(outside).toContain('HOLD PAUSED');
+    expect(outside).toContain('RETURN TO THE RING');
+  });
+
+  it('does not imply the player is holding when position is unavailable', () => {
+    const html = renderToStaticMarkup(<CampaignHUD {...props} />);
+    expect(html).not.toContain('HOLDING ZONE');
+    expect(html).not.toContain('HOLD PAUSED');
+  });
+});

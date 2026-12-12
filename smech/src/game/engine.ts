@@ -15,7 +15,7 @@ import { boxImpact } from './colliders';
 import { SALVAGE, cacheValue, crossesVeil, veilStats } from './fieldRules';
 import { conditionFor } from './sectorRules';
 import { activeStatuses } from './status';
-import { EMP, projectileSpread } from './weaponHandling';
+import { EMP, missileProfile, projectileSpread } from './weaponHandling';
 import { impactMultiplier } from './threats';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -432,6 +432,8 @@ export interface GameOptions {
   /** Skipped when `prebuilt` is supplied. */
   /** Called whenever a hostile is removed, including non-awarded self-detonations. */
   onEnemyKilled?: (e: { kind: EnemyKind; pos: { x: number; z: number }; boss?: boolean; elite?: boolean }) => void;
+  /** Called once per live simulation step, after combat damage is applied. */
+  onSimulationTick?: (dt: number, x: number, z: number) => void;
   onCheckInstallationHit?: (start: THREE.Vector3, end: THREE.Vector3, damage: number, splash: number) => boolean;
   onAreaDamage?: (pos: THREE.Vector3, damage: number, radius: number) => void;
 }
@@ -1987,6 +1989,7 @@ export class Game {
     this.updateMines(dt);
     this.updateSmokeClouds(dt);
     this.updateWrecks(dt);
+    if (this.alive) this.opts.onSimulationTick?.(dt, this.pos.x, this.pos.z);
     this.updateCamera(dt);
     this.updateFrameWake();
     // the reactor trickles energy back into the grid
@@ -2887,15 +2890,18 @@ export class Game {
     }
   }
 
-  private muzzleLocal(slot: 'primary' | 'secondary' | 'utility') {
+  private muzzleLocal(slot: 'primary' | 'secondary' | 'utility', special?: WeaponId) {
     if (this.thirdPerson && !this.zoom) {
       this.playerMech.updateMatrixWorld(true);
-      const target = slot === 'primary' ? this.mechMuzzlePrimary : slot === 'secondary' ? this.mechMuzzleSecondary : this.mechMuzzleUtility;
+      const specialRack = special ? this.ordnance.key(special) : undefined;
+      const specialMuzzle = specialRack === 'Q' ? this.playerMechRig?.shoulderQ?.muzzle
+        : specialRack === 'E' ? this.playerMechRig?.shoulderE?.muzzle : undefined;
+      const target = slot === 'primary' ? this.mechMuzzlePrimary : slot === 'secondary' ? this.mechMuzzleSecondary : specialMuzzle ?? this.mechMuzzleUtility;
       target.getWorldPosition(this.tmpD);
       return this.camera.worldToLocal(this.tmpD);
     }
     // Mechanical hardpoints share the camera's local space, including recoil.
-    if(slot==='utility') return this.tmpD.set(0.85,-0.65,-2.6);
+    if (slot === 'utility') return this.tmpD.set(special && this.ordnance.key(special) === 'E' ? -0.85 : 0.85, -0.65, -2.6);
     const arm=this.arms[slot==='primary'?0:1];
     arm.root.updateMatrix();
     return this.tmpD.copy(arm.tip.position).applyMatrix4(arm.root.matrix);
@@ -3253,7 +3259,7 @@ export class Game {
     const flame = kind === 'flame';
     const c = this.cfg;
     this.camera.updateMatrixWorld();
-    const muzzle = this.camera.localToWorld(this.muzzleLocal('secondary').clone());
+    const muzzle = this.camera.localToWorld((discrete ? this.muzzleLocal('utility', 'cryo') : this.muzzleLocal('secondary')).clone());
     const { origin, dir: baseDir, camBackSkip } = this.getAimSightline();
     const range = discrete ? 95 : c.secondaryRange + (flame ? (this.stats.flameDmgMul - 1) * 5 : 0);
     const direction = baseDir.clone();
@@ -3326,7 +3332,7 @@ export class Game {
       this.elementBurst(beamEnd, 'ice', discrete ? 14 : 5);
       this.audio.playCryo();
     }
-    this.muzzleLight.position.copy(this.muzzleLocal('secondary'));
+    this.muzzleLight.position.copy(discrete ? this.muzzleLocal('utility', 'cryo') : this.muzzleLocal('secondary'));
     this.muzzleLight.intensity = flame ? 160 : discrete ? 320 : 110;
     this.armRecoil[1] = flame ? .25 : .16;
     (this.armRecoilVel ??= [0, 0])[1] = -4;
@@ -3351,7 +3357,7 @@ export class Game {
   // Short, aimed arc: the canister travels through the world and bursts on first contact.
   private launchCanister() {
     this.camera.updateMatrixWorld();
-    const muzzle = this.camera.localToWorld(this.muzzleLocal('utility').clone());
+    const muzzle = this.camera.localToWorld(this.muzzleLocal('utility', 'cinder').clone());
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
     const velocity = dir.clone().multiplyScalar(34);
     velocity.y += 9;
@@ -3687,6 +3693,13 @@ export class Game {
     }
   }
 
+  /** Component variants share a weapon ID but can have different salvo profiles. */
+  private missileLoadoutProfile() {
+    const equipped = this.opts?.equipped ?? PRESETS.find((preset) => preset.frame === this.vehicle)?.equipped;
+    const rack = this.ordnance.key('missiles');
+    return missileProfile(rack === 'Q' ? equipped?.specialQ : rack === 'E' ? equipped?.specialE : undefined);
+  }
+
   /** Q / E abilities. Every mech owns exactly its own four weapons. */
   useWeapon(id: WeaponId) {
     if (!this.alive || this.paused || this.upgrading || !this.owned.has(id) || this.weaponCd[id] > 0) return;
@@ -3699,7 +3712,7 @@ export class Game {
     else if (id === this.cfg.loadout.abilityE) (this.shoulderRecoil ??= [0, 0])[1] = 1;
     const s = this.stats;
     if (id === 'missiles') {
-      this.missileQueue = s.missileCount;
+      this.missileQueue = s.missileCount + this.missileLoadoutProfile().bonusRockets;
       this.missileTimer = 0;
       this.weaponCd.missiles = this.weaponCooldown('missiles');
       this.addFeed('MISSILE SALVO AWAY');
@@ -3974,7 +3987,7 @@ export class Game {
 
   private fireRail() {
     this.camera.updateMatrixWorld();
-    const muzzle = this.camera.localToWorld(this.muzzleLocal('utility').clone());
+    const muzzle = this.camera.localToWorld(this.muzzleLocal('utility', 'rail').clone());
     const { origin, dir: baseDir, camBackSkip } = this.getAimSightline();
     const dir = baseDir.clone();
     const assist = this.assistTarget(origin, dir, 260, camBackSkip);
@@ -4027,7 +4040,7 @@ export class Game {
       }
     }
 
-    this.muzzleLight.position.copy(this.muzzleLocal('utility'));
+    this.muzzleLight.position.copy(this.muzzleLocal('utility', 'rail'));
     this.muzzleLight.intensity = 320;
     this.audio.playRail();
     this.makeNoise(130);
@@ -4046,7 +4059,7 @@ export class Game {
    */
   private fireBeamCannon() {
     this.camera.updateMatrixWorld();
-    const muzzle = this.camera.localToWorld(this.muzzleLocal('utility').clone());
+    const muzzle = this.camera.localToWorld(this.muzzleLocal('utility', 'beamcannon').clone());
     const { origin, dir: baseDir, camBackSkip } = this.getAimSightline();
     const dir = baseDir.clone();
     const assist = this.assistTarget(origin, dir, BEAM_CANNON.range, camBackSkip);
@@ -4083,7 +4096,7 @@ export class Game {
 
     this.weaponFx.minovskyBeam(muzzle, end);
     this.flashLight(end, 260);
-    this.muzzleLight.position.copy(this.muzzleLocal('utility'));
+    this.muzzleLight.position.copy(this.muzzleLocal('utility', 'beamcannon'));
     this.muzzleLight.intensity = 520;
 
     const base = BEAM_CANNON.damage * this.stats.railDmgMul;
@@ -4376,7 +4389,8 @@ export class Game {
 
   private fireMissile() {
     this.camera.updateMatrixWorld();
-    const side = this.missileQueue % 2 === 0 ? 1 : -1;
+    // Every rocket in a salvo leaves the rack that actually contains it.
+    const side = this.ordnance.key('missiles') === 'E' ? -1 : 1;
     let muzzle: THREE.Vector3;
     if (this.thirdPerson && !this.zoom && this.playerMech) {
       this.playerMech.updateMatrixWorld(true);
@@ -4393,8 +4407,9 @@ export class Game {
     const assist =
       this.assistTarget(origin, dir, 240, camBackSkip) ?? this.closestEnemyToAimCross(origin, dir);
     // launch outward/upward, then the homing steers it in
-    const vel = dir.clone().addScaledVector(rightOf(this.turretYaw, this.tmpC), side * 0.45).add(new THREE.Vector3(0, 0.35, 0)).normalize().multiplyScalar(70);
-    const dmg = 23 * this.stats.missileDmgMul;
+    const fan = side * 0.35 + (this.missileQueue % 2 === 0 ? 0.1 : -0.1);
+    const vel = dir.clone().addScaledVector(rightOf(this.turretYaw, this.tmpC), fan).add(new THREE.Vector3(0, 0.35, 0)).normalize().multiplyScalar(70);
+    const dmg = 23 * this.stats.missileDmgMul * this.missileLoadoutProfile().damageMultiplier;
     const homingMul = this.thirdPerson && !this.zoom ? 5.6 : 4.5;
     this.spawnProjectile('player', 'rocket', muzzle, vel, dmg, 6 * this.stats.splashMul * (1 + this.stats.surge * 0.4), 0, 6, assist ? homingMul * this.aimAssist : 0, assist);
     const last = this.projectiles[this.projectiles.length - 1];
@@ -5014,7 +5029,7 @@ export class Game {
       const absorbed = Math.min(this.shieldHp, dmg);
       this.shieldHp -= absorbed;
       dmg -= absorbed;
-      this.audio.playShieldHit();
+      this.audio.playShieldHit(this.panFor(from.x, from.z));
       this.shake = Math.max(this.shake, 0.05);
       if (this.shieldHp <= 0) this.dropShield();
       if (dmg <= 0.01) return;
@@ -5025,7 +5040,7 @@ export class Game {
     const ang = Math.atan2(from.x - this.pos.x, from.z - this.pos.z);
     this.damageDirs.push({ angle: wrapAngle(ang - this.turretYaw), time: this.time });
     if (this.damageDirs.length > 6) this.damageDirs.shift();
-    this.audio.playPlayerHit();
+    this.audio.playPlayerHit(this.panFor(from.x, from.z), dmg);
     if (this.hp <= 0) {
       if (skillEffects(this).breaker && !this.breakerUsed) {
         // core_shielding: one fatal blow per sortie leaves the rig at 1 HP and
@@ -7477,7 +7492,7 @@ export class Game {
     const concealment = this.concealmentCloud();
     const slotDetail = (id: WeaponId): string => {
       switch (id) {
-        case 'missiles': return `${s.missileCount} GUIDED`;
+        case 'missiles': return `${s.missileCount + this.missileLoadoutProfile().bonusRockets} GUIDED`;
         case 'mortar': return `${s.strikeShells} SHELLS`;
         case 'orbital': return 'ORBITAL BARRAGE';
         case 'rail': return 'PRECISION';

@@ -7,8 +7,9 @@
  */
 
 import * as THREE from 'three';
-import type { CampaignMission } from './campaign';
+import type { CampaignMission, CampaignObjective } from './campaign';
 import type { AudioManager } from './audio';
+import { heightAt } from './world';
 
 export interface ObjectiveWaypoint {
   id: string;
@@ -70,6 +71,7 @@ export class CampaignWorldManager {
   private extractionLightRing: THREE.Mesh | null = null;
   private beaconPillar: THREE.Mesh | null = null;
   private time = 0;
+  private holdRings: { id: string; stage: number; ring: THREE.Mesh }[] = [];
 
   constructor(
     scene: THREE.Scene,
@@ -84,6 +86,41 @@ export class CampaignWorldManager {
 
     this.spawnInstallations();
     this.spawnExtractionPad();
+    this.spawnHoldRings();
+  }
+
+  /** Mark the actual capture boundary, following the terrain around the ring. */
+  private spawnHoldRings(): void {
+    for (const obj of this.mission.objectives) {
+      if (obj.type !== 'hold_zone' || !obj.pos) continue;
+      const [x, z] = obj.pos;
+      const radius = obj.radius || 35;
+      const vertices: number[] = [];
+      const indices: number[] = [];
+      const segments = 128;
+      for (let i = 0; i < segments; i++) {
+        const angle = i * Math.PI * 2 / segments;
+        for (const r of [Math.max(0, radius - 0.6), radius + 0.6]) {
+          const px = x + Math.cos(angle) * r;
+          const pz = z + Math.sin(angle) * r;
+          vertices.push(px, heightAt(px, pz) + 0.35, pz);
+        }
+        const next = ((i + 1) % segments) * 2;
+        indices.push(i * 2, next, i * 2 + 1, i * 2 + 1, next, next + 1);
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      geometry.setIndex(indices);
+      geometry.computeBoundingSphere();
+      const material = new THREE.MeshBasicMaterial({
+        color: 0xa78bfa, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false,
+      });
+      const ring = new THREE.Mesh(geometry, material);
+      ring.name = `hold-zone:${obj.id}`;
+      ring.visible = false;
+      this.scene.add(ring);
+      this.holdRings.push({ id: obj.id, stage: obj.stage, ring });
+    }
   }
 
   private spawnInstallations() {
@@ -112,7 +149,7 @@ export class CampaignWorldManager {
     z: number,
   ): MilitaryInstallation {
     const group = new THREE.Group();
-    group.position.set(x, 0, z);
+    group.position.set(x, heightAt(x, z), z);
 
     let turretMesh: THREE.Object3D | undefined;
     let beaconMesh: THREE.Mesh | undefined;
@@ -308,7 +345,7 @@ export class CampaignWorldManager {
       type,
       x,
       z,
-      y: 0,
+      y: group.position.y,
       radius: type === 'roadblock' ? 10 : 7.5,
       hp: maxHp,
       maxHp,
@@ -326,7 +363,7 @@ export class CampaignWorldManager {
     const { x, z, radius } = this.mission.extractionZone;
 
     const group = new THREE.Group();
-    group.position.set(x, 0.4, z);
+    group.position.set(x, heightAt(x, z) + 0.4, z);
 
     // Landing ring
     const ringGeo = new THREE.RingGeometry(radius * 0.75, radius, 32);
@@ -362,22 +399,38 @@ export class CampaignWorldManager {
     for (const inst of this.installations) {
       if (inst.destroyed) continue;
 
-      // Distance from installation center (x, z) to swept segment
+      // Intersect the swept segment with a finite vertical cylinder. The
+      // generous height includes turrets while excluding shots far overhead.
       const dx = end.x - start.x;
       const dz = end.z - start.z;
-      const lenSq = dx * dx + dz * dz;
-
-      let t = 0;
-      if (lenSq > 0.0001) {
-        t = ((inst.x - start.x) * dx + (inst.z - start.z) * dz) / lenSq;
-        t = Math.max(0, Math.min(1, t));
+      const dy = end.y - start.y;
+      const ox = start.x - inst.x;
+      const oz = start.z - inst.z;
+      const a = dx * dx + dz * dz;
+      const c = ox * ox + oz * oz - inst.radius * inst.radius;
+      let enter = 0;
+      let exit = 1;
+      if (a < 1e-10) {
+        if (c > 0) continue;
+      } else {
+        const b = 2 * (ox * dx + oz * dz);
+        const disc = b * b - 4 * a * c;
+        if (disc < 0) continue;
+        const root = Math.sqrt(disc);
+        enter = Math.max(enter, (-b - root) / (2 * a));
+        exit = Math.min(exit, (-b + root) / (2 * a));
       }
-
-      const closestX = start.x + t * dx;
-      const closestZ = start.z + t * dz;
-      const dist = Math.hypot(closestX - inst.x, closestZ - inst.z);
-
-      if (dist <= inst.radius) {
+      const bottom = inst.y - 1;
+      const top = inst.y + 15;
+      if (Math.abs(dy) < 1e-10) {
+        if (start.y < bottom || start.y > top) continue;
+      } else {
+        const t1 = (bottom - start.y) / dy;
+        const t2 = (top - start.y) / dy;
+        enter = Math.max(enter, Math.min(t1, t2));
+        exit = Math.min(exit, Math.max(t1, t2));
+      }
+      if (enter <= exit) {
         this.damageInstallation(inst, damage);
         return true;
       }
@@ -388,9 +441,11 @@ export class CampaignWorldManager {
   applySplashDamage(pos: THREE.Vector3, damage: number, splashRadius: number): void {
     for (const inst of this.installations) {
       if (inst.destroyed) continue;
-      const dist = Math.hypot(pos.x - inst.x, pos.z - inst.z);
-      if (dist <= splashRadius + inst.radius) {
-        const falloff = 1 - Math.max(0, dist - inst.radius) / splashRadius;
+      const horizontal = Math.max(0, Math.hypot(pos.x - inst.x, pos.z - inst.z) - inst.radius);
+      const vertical = Math.max(0, inst.y - 1 - pos.y, pos.y - (inst.y + 15));
+      const dist = Math.hypot(horizontal, vertical);
+      if (splashRadius > 0 && dist <= splashRadius) {
+        const falloff = 1 - dist / splashRadius;
         this.damageInstallation(inst, damage * falloff);
       }
     }
@@ -454,9 +509,17 @@ export class CampaignWorldManager {
     _playerX: number,
     _playerZ: number,
     extractionReady: boolean,
+    currentStage: number,
+    objectives: CampaignObjective[],
   ): void {
     this.time += dt;
+    for (const marker of this.holdRings) {
+      marker.ring.visible = marker.stage === currentStage &&
+        objectives.some((obj) => obj.id === marker.id && !obj.completed);
+    }
 
+    // All beacons share a phase; calculate their pulse once per frame.
+    const beaconPulse = Math.max(0.2, 0.4 + Math.sin(this.time * 6) * 0.5);
     // Animate active installation elements (radar rotation, beacon pulse)
     for (const inst of this.installations) {
       if (inst.destroyed) continue;
@@ -470,8 +533,7 @@ export class CampaignWorldManager {
       }
 
       if (inst.beaconMesh) {
-        const pulse = 0.4 + Math.sin(this.time * 6) * 0.5;
-        (inst.beaconMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0.2, pulse);
+        (inst.beaconMesh.material as THREE.MeshBasicMaterial).opacity = beaconPulse;
       }
     }
 
@@ -541,6 +603,12 @@ export class CampaignWorldManager {
   }
 
   dispose(): void {
+    for (const { ring } of this.holdRings) {
+      this.scene.remove(ring);
+      ring.geometry.dispose();
+      disposeOwnedMaterial(ring.material);
+    }
+    this.holdRings = [];
     for (const inst of this.installations) {
       this.scene.remove(inst.group);
       inst.group.traverse((obj) => {

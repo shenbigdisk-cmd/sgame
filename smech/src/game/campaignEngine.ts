@@ -86,38 +86,15 @@ export class CampaignEngine {
     }
   }
 
-  onInstallationDestroyed(idOrName: string, pos?: { x: number; z: number }): void {
-    let changed = false;
-    const activeStageObjs = this.objectives.filter(
-      (o) => o.stage === this.currentStage && !o.completed && o.type === 'demolish_installation',
-    );
-
-    for (const obj of activeStageObjs) {
-      const nameMatch =
-        obj.installationName &&
-        (obj.installationName.toLowerCase().includes(idOrName.toLowerCase()) ||
-          idOrName.toLowerCase().includes(obj.installationName.toLowerCase()));
-
-      let posMatch = false;
-      if (pos && obj.pos) {
-        const dist = Math.hypot(pos.x - obj.pos[0], pos.z - obj.pos[1]);
-        if (dist < 40) posMatch = true;
-      }
-
-      if (nameMatch || posMatch || activeStageObjs.length === 1) {
-        obj.currentCount += 1;
-        if (obj.currentCount >= obj.targetCount) {
-          obj.completed = true;
-        }
-        changed = true;
-        this.callbacks.onObjectiveUpdate?.(obj);
-        break;
-      }
-    }
-
-    if (changed) {
-      this.evaluateStageProgress();
-    }
+  onInstallationDestroyed(id: string): void {
+    // Installations carry their objective ID, including those spawned for later
+    // stages. Credit the exact objective even if it is not active yet.
+    const obj = this.objectives.find((o) => o.id === id && o.type === 'demolish_installation');
+    if (!obj || obj.completed || this.missionCompleted) return;
+    obj.currentCount = Math.min(obj.targetCount, obj.currentCount + 1);
+    obj.completed = obj.currentCount >= obj.targetCount;
+    this.callbacks.onObjectiveUpdate?.(obj);
+    if (obj.stage === this.currentStage) this.evaluateStageProgress();
   }
 
   update(dt: number, playerX: number, playerZ: number, _playerHpRatio: number): void {
@@ -126,11 +103,8 @@ export class CampaignEngine {
     if (this.missionCompleted) return;
 
     // Check active zone infiltrate / hold / extraction objectives
-    const activeStageObjs = this.objectives.filter(
-      (o) => o.stage === this.currentStage && !o.completed,
-    );
-
-    for (const obj of activeStageObjs) {
+    for (const obj of this.objectives) {
+      if (obj.stage !== this.currentStage || obj.completed) continue;
       if (obj.type === 'infiltrate_zone' && obj.pos) {
         const dx = playerX - obj.pos[0];
         const dz = playerZ - obj.pos[1];
@@ -209,6 +183,8 @@ export class CampaignEngine {
 
         // Fire transmissions for this stage
         this.checkTransmissionsForStage(nextStage);
+        // A demolition target may have been destroyed before its stage opened.
+        this.evaluateStageProgress();
       } else {
         // No further stages
         if (!this.missionCompleted) {

@@ -90,6 +90,12 @@ describe('factory floor models', () => {
       if (preset.frame === 'gundam') {
         expect(priMuzzle.x).toBeLessThan(-1.2);
         expect(secMuzzle.x).toBeGreaterThan(1.2);
+      } else if (preset.frame === 'type61') {
+        expect(Math.abs(secMuzzle.x)).toBeLessThan(0.05);
+        expect(priMuzzle.x).toBeGreaterThan(0.5);
+      } else if (preset.frame === 'stryker') {
+        expect(Math.abs(priMuzzle.x)).toBeLessThan(0.05);
+        expect(secMuzzle.x).toBeLessThan(-0.5);
       } else {
         expect(priMuzzle.x).toBeGreaterThan(1.2);
         expect(secMuzzle.x).toBeLessThan(-1.2);
@@ -98,14 +104,14 @@ describe('factory floor models', () => {
     }
   });
 
-  it('aligns the RX-78 rifle grip with its hand and mounts the shield on the forearm', () => {
+  it('aligns the RX-78 rifle and shield grips with their hands', () => {
     const preset = PRESETS.find((p) => p.frame === 'gundam')!;
     const rig = buildMechWithRig(preset.equipped);
     rig.root.updateMatrixWorld(true);
     const rifleGrip = rig.primaryArm.forearm.getObjectByName('beam-rifle-grip')!;
     const palm = rig.primaryArm.forearm.getObjectByName('gundam-hand-palm')!;
     const finger = rig.primaryArm.forearm.getObjectByName('gundam-grip-finger-1')!;
-    const mount = rig.secondaryArm.forearm.getObjectByName('shield-forearm-mount')!;
+    const grip = rig.secondaryArm.forearm.getObjectByName('shield-grip-bar')!;
     expect(rifleGrip).toBeDefined();
     expect(finger).toBeDefined();
     expect(rifleGrip.getWorldPosition(new THREE.Vector3()).distanceTo(palm.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.2);
@@ -123,7 +129,6 @@ describe('factory floor models', () => {
     expect(rifleLength).toBeLessThan(0.6 * mechHeight);
     // the stock starts in front of the chest instead of passing through it
     expect(rifleBox.min.z).toBeGreaterThan(0.1);
-    expect(mount.getWorldPosition(new THREE.Vector3()).distanceTo(rig.secondaryArm.forearm.getWorldPosition(new THREE.Vector3()))).toBeLessThan(0.5);
 
     // The guard used to inherit the whole arm chain and end up 32 degrees off
     // vertical and 39 degrees off its own facing. It hangs upright now, facing
@@ -135,14 +140,28 @@ describe('factory floor models', () => {
     expect(face.z).toBeGreaterThan(0.9);
     expect(face.x).toBeGreaterThan(0.05);
     expect(face.x).toBeLessThan(0.45);
-    const shieldBox = new THREE.Box3().setFromObject(shield);
-    const hand = new THREE.Vector3();
-    rig.secondaryArm.forearm.getObjectByName('guard-shield-handle')!.getWorldPosition(hand);
-    // hand inboard of the plate, so the fist grips its edge instead of leaving
-    // a hole through the face
-    expect(hand.x).toBeLessThan(shieldBox.min.x + 0.1);
-    expect(shieldBox.min.y).toBeLessThan(3.2);
-    expect(shieldBox.max.y).toBeGreaterThan(4.6);
+    const hand = rig.secondaryArm.forearm.getObjectByName('guard-shield-handle')!;
+    const guardFinger = rig.secondaryArm.forearm.getObjectByName('gundam-grip-finger-1')!;
+    const assertGrip = () => {
+      rig.root.updateMatrixWorld(true);
+      const handPos = hand.getWorldPosition(new THREE.Vector3());
+      expect(grip.getWorldPosition(new THREE.Vector3()).distanceTo(handPos)).toBeLessThan(0.01);
+      expect(guardFinger.getWorldPosition(new THREE.Vector3()).distanceTo(handPos)).toBeLessThan(0.1);
+      // The hand grips the back of the shield, never its red front face.
+      const localHand = shield.worldToLocal(handPos.clone());
+      expect(localHand.z).toBeLessThan(-0.4);
+    };
+    assertGrip();
+    // Recoil, aim and running rotate the arm: the shield must stay in hand.
+    for (const pose of [
+      { time: 1.2, moveAmount: 0.8, walkPhase: 2, aimPitch: 0.35, secondaryRecoil: 0.9 },
+      { time: 3.5, moveAmount: 0.1, walkPhase: 5, aimPitch: -0.25, aimYawRel: 0.5 },
+    ]) {
+      animateMechRig(rig, pose);
+      rig.root.rotation.y = 0.7;
+      rig.root.position.set(12, 0, -8);
+      assertGrip();
+    }
     disposeMech(rig.root);
   });
 
@@ -231,6 +250,26 @@ describe('factory floor models', () => {
     expect(rig.backpackPlumes.every((plume) => !plume.visible)).toBe(true);
     disposeMech(rig.root);
     expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps vehicle main guns on the rotating turret centreline through aim and recoil', () => {
+    for (const frame of ['type61', 'stryker'] as const) {
+      const rig = buildMechWithRig(PRESETS.find((p) => p.id === frame)!.equipped);
+      const main = frame === 'type61' ? rig.secondaryArm : rig.primaryArm;
+      const auxiliary = frame === 'type61' ? rig.primaryArm : rig.secondaryArm;
+      expect(main.shoulderPivot.name).toBe('vehicle-main-gun-mount');
+      expect(auxiliary.shoulderPivot.name).toBe('vehicle-aux-gun-mount');
+      expect(main.shoulderPivot.position.x).toBe(0);
+      for (const aimYawRel of [0, 0.6, -1.1]) {
+        animateMechRig(rig, { time: 1, moveAmount: 0.5, walkPhase: 2, aimYawRel, aimPitch: 0.2, primaryRecoil: 0.6, secondaryRecoil: 0.4 });
+        rig.root.updateMatrixWorld(true);
+        const tip = main.muzzle.getWorldPosition(new THREE.Vector3());
+        rig.torso.worldToLocal(tip);
+        expect(Math.abs(tip.x)).toBeLessThan(0.05);
+        expect(tip.z).toBeGreaterThan(2);
+      }
+      disposeMech(rig.root);
+    }
   });
 
   it('builds playable heavy tank (M61A5 Valkyrie) and 6x6 strike IFV (LAV-88 Stryker) with spinning running gear', () => {

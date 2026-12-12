@@ -12,6 +12,7 @@ interface CampaignHUDProps {
   stage: number;
   transmission: RadioTransmission | null;
   extractionReady: boolean;
+  playerPosition?: { x: number; z: number };
   missionTitle?: string;
   operationName?: string;
 }
@@ -50,6 +51,7 @@ export default function CampaignHUD({
   stage,
   transmission,
   extractionReady,
+  playerPosition,
   missionTitle,
   operationName,
 }: CampaignHUDProps) {
@@ -145,6 +147,9 @@ export default function CampaignHUD({
                 <div className="flex flex-col gap-1.5">
                   {activeObjectives.slice(0, 3).map((obj) => {
                     const isHold = obj.type === 'hold_zone';
+                    const holding = isHold && playerPosition && obj.pos
+                      ? Math.hypot(playerPosition.x - obj.pos[0], playerPosition.z - obj.pos[1]) <= (obj.radius || 35)
+                      : undefined;
                     const holdPct = isHold
                       ? Math.min(100, Math.floor((obj.currentCount / obj.targetCount) * 100))
                       : 0;
@@ -169,8 +174,15 @@ export default function CampaignHUD({
                           {obj.desc || OBJECTIVE_HINT[obj.type]}
                         </div>
                         {isHold && (
-                          <div className="ml-4 mt-1 h-1 overflow-hidden rounded-full bg-slate-700">
-                            <div className="h-full bg-violet-400 transition-[width] duration-300" style={{ width: `${holdPct}%` }} />
+                          <div className="ml-4 mt-1">
+                            {holding !== undefined && (
+                              <div className={`mb-1 text-[9px] font-bold tracking-wider ${holding ? 'text-violet-300' : 'text-amber-300'}`}>
+                                {holding ? 'HOLDING ZONE' : 'HOLD PAUSED · RETURN TO THE RING'}
+                              </div>
+                            )}
+                            <div className="h-1 overflow-hidden rounded-full bg-slate-700">
+                              <div className="h-full bg-violet-400 transition-[width] duration-300" style={{ width: `${holdPct}%` }} />
+                            </div>
                           </div>
                         )}
                       </div>

@@ -10,8 +10,8 @@
  * jsdom has no GPU, so the GL context is a stub; what matters here is the
  * component's lifecycle, not any pixels.
  */
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { act } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import FactoryView from './FactoryView';
 import { STARTER_EQUIPPED } from '../game/forge';
@@ -153,6 +153,35 @@ afterEach(() => {
 });
 
 describe('hangar live bay', () => {
+  it('survives StrictMode effect replay and releases the context on unmount', () => {
+    vi.useFakeTimers();
+    try {
+      act(() => root.render(<StrictMode><FactoryView equipped={STARTER_EQUIPPED} accent="#8fdbe1" label="TEST" variant="hangar" /></StrictMode>));
+      const el = canvas();
+      expect(el.getAttribute('data-engine')).toMatch(/^three\.js/);
+      expect(lostContexts.has(el)).toBe(false);
+      act(() => vi.advanceTimersByTime(0));
+      expect(lostContexts.has(el)).toBe(false);
+      act(() => root.unmount());
+      act(() => vi.advanceTimersByTime(0));
+      expect(lostContexts.has(el)).toBe(true);
+      // The suite's cleanup unmounts the root, so leave a fresh root for it.
+      root = createRoot(container);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports a lost context and hides inactive controls', () => {
+    render('#8fdbe1', 'f_warden');
+    act(() => canvas().dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+    expect(container.textContent).toContain('3D BAY UNAVAILABLE');
+    expect(container.textContent).not.toContain('TEST FIRE');
+    act(() => canvas().dispatchEvent(new Event('webglcontextrestored')));
+    expect(container.textContent).not.toContain('3D BAY UNAVAILABLE');
+    expect(container.textContent).toContain('TEST FIRE');
+  });
+
   it('keeps its WebGL context alive across a chassis swap', () => {
     render('#8fdbe1', 'f_warden');
     const first = canvas();

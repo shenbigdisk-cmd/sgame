@@ -24,6 +24,7 @@ class Source extends Node {
   frequency = new Param();
   started?: number;
   stopped?: number;
+  onended: (() => void) | null = null;
   start(time = 0, _offset = 0) { this.started = time; }
   stop(time = 0) { this.stopped = time; }
 }
@@ -230,6 +231,32 @@ describe('mix safety under load', () => {
     expect(automated()).toBe(true);
     // Every value pushed to the bus is a level, never a boost.
     for (const e of sfx.gain.events) expect(e.value).toBeLessThanOrEqual(1);
+  });
+
+  it('restores the effects mix when busy voices finish without another sound', () => {
+    const { audio, ctx } = setup();
+    audio.playCannon();
+    audio.playCannon();
+    audio.playCannon();
+    const sfx = internals(audio).sfx;
+    expect(sfx.gain.value).toBeLessThan(1);
+    const playing = ctx.sources.filter((source) => source.onended);
+    for (const source of playing) source.onended?.();
+    expect(internals(audio).voices.active).toBe(0);
+    expect(sfx.gain.value).toBe(1);
+  });
+
+  it('gives incoming shield and hull damage directional, bounded feedback', () => {
+    const { audio, ctx } = setup();
+    audio.playShieldHit(-0.8);
+    audio.playShieldHit(0.8);
+    audio.playPlayerHit(-0.6, 5);
+    audio.playPlayerHit(0.6, 10000);
+    expect(ctx.panners.map((p) => p.pan.value)).toEqual([-0.8, 0.8, -0.6, 0.6]);
+    const before = ctx.sources.length;
+    audio.playPlayerHit(0.6, 10);
+    expect(ctx.sources.length).toBe(before);
+    expect(ctx.sources.every((source) => source.stopped !== undefined)).toBe(true);
   });
 
   it('throttles engine telemetry instead of pushing it every frame', () => {

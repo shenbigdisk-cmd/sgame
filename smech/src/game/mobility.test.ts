@@ -355,6 +355,7 @@ describe('Round 7 Mobility — Vernier Flight, Jump-Jets & Siege Ram', () => {
       pos: new THREE.Vector3(),
       shake: 0,
       audio: { playShieldHit: vi.fn() },
+      panFor: vi.fn(() => 0),
       dropShield: vi.fn(),
     };
     (Game.prototype as unknown as { damagePlayer: (d: number, f: THREE.Vector3) => void }).damagePlayer.call(

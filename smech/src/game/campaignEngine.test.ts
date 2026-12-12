@@ -183,3 +183,30 @@ describe('CampaignEngine Stage Progression', () => {
     expect(onStageAdvance).toHaveBeenCalledWith(2, expect.any(Array));
   });
 });
+
+describe('installation objective identity and early destruction', () => {
+  it('credits only the destroyed target and preserves early destruction', () => {
+    const engine = new CampaignEngine(CAMPAIGN_MISSIONS[3]);
+    engine.onInstallationDestroyed('obj_ghost_flak_a');
+    expect(engine.currentStage).toBe(1);
+    expect(engine.objectives.find((o) => o.id === 'obj_ghost_generator')?.completed).toBe(false);
+    expect(engine.objectives.find((o) => o.id === 'obj_ghost_flak_a')?.completed).toBe(true);
+    engine.onInstallationDestroyed('obj_ghost_flak_a'); // duplicate notification
+    engine.onInstallationDestroyed('not-an-objective');
+    engine.onInstallationDestroyed('obj_ghost_generator');
+    expect(engine.currentStage).toBe(2);
+    expect(engine.objectives.find((o) => o.id === 'obj_ghost_flak_a')?.currentCount).toBe(1);
+    engine.onInstallationDestroyed('obj_ghost_flak_b');
+    expect(engine.currentStage).toBe(3);
+  });
+
+  it('advances through an already completed future demolition stage', () => {
+    const engine = new CampaignEngine(CAMPAIGN_MISSIONS[2]);
+    engine.onInstallationDestroyed('obj_harvest_roadblock');
+    engine.update(20, 0, 0, 1);
+    expect(engine.currentStage).toBe(2);
+    for (let i = 0; i < 5; i++) engine.onEnemyKilled('tank');
+    expect(engine.currentStage).toBe(4);
+    expect(engine.extractionReady).toBe(true);
+  });
+});

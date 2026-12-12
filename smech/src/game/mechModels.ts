@@ -1248,41 +1248,24 @@ const WEAPON_MODELS: Record<string, ModelBuilder> = {
     const starYellowM = mat(0xf4b924, { roughness: 0.32, metalness: 0.42 });
     const darkM = mat(0x1b232c, { roughness: 0.48, metalness: 0.72 });
 
-    // ---- forearm mount ---------------------------------------------------
-    // The guard is strapped to the outside of the forearm: a clamp jaw hugs the
-    // arm, a tongue bridges to a plate on the shield's back, and a standoff bar
-    // gives the fingers something to close around. Mirror pairs are built so the
-    // shield reads the same whichever arm carries it.
-    const backPlate = box(0.5, 0.94, 0.12, darkM);
-    backPlate.position.set(0, 0.26, -0.17);
-    const mountParts: THREE.Object3D[] = [backPlate];
-    for (const mountSide of [-1, 1]) {
-      const jaw = box(0.26, 0.62, 0.46, darkM);
-      jaw.name = 'shield-forearm-mount';
-      jaw.position.set(mountSide * 0.62, 0.26, -0.3);
-      const tongue = box(0.56, 0.24, 0.26, darkM);
-      tongue.position.set(mountSide * 0.38, 0.26, -0.26);
-      const jawBolt = cyl(0.075, 0.075, 0.3, starYellowM, 10);
-      jawBolt.rotation.x = Math.PI / 2;
-      jawBolt.position.set(mountSide * 0.5, 0.26, -0.5);
-      // hand grip bar, right where the fingers of the guard hand close
-      const gripBar = box(0.13, 0.66, 0.13, darkM);
-      gripBar.name = 'shield-grip-bar';
-      gripBar.position.set(mountSide * 0.86, 0.14, 0.3);
-      const standoffs = [0.42, -0.12].map((gy) => {
-        const standoff = box(0.1, 0.11, 0.46, darkM);
-        standoff.position.set(mountSide * 0.86, gy, 0.08);
-        return standoff;
-      });
-      // Tagged so the mount can drop the hardware on the side that faces away
-      // from the carrying arm: it would otherwise stick out past the shield.
-      for (const part of [jaw, tongue, jawBolt, gripBar, ...standoffs]) {
-        part.userData.mountSide = mountSide;
-      }
-      mountParts.push(jaw, tongue, jawBolt, gripBar, ...standoffs);
-    }
+    // A real rear handle and forearm pad: the coloured face points forward,
+    // while the fist and mounting hardware remain behind the plate.
+    const backPlate = box(0.56, 0.92, 0.12, darkM);
+    backPlate.name = 'shield-back-plate';
+    backPlate.position.set(0, 0.32, -0.16);
+    const gripBar = box(0.14, 0.36, 0.14, darkM);
+    gripBar.name = 'shield-grip-bar';
+    gripBar.position.set(0, -0.15, -0.56);
+    const gripSupports = [-0.3, 0].map((y) => {
+      const support = box(0.12, 0.09, 0.39, darkM);
+      support.position.set(0, y, -0.34);
+      return support;
+    });
+    const strap = box(0.68, 0.18, 0.12, darkM);
+    strap.position.set(0, 0.58, -0.23);
+    const mountParts: THREE.Object3D[] = [backPlate, gripBar, ...gripSupports, strap];
 
-    // Iconic elongated hexagonal Federation Tower Kite Shield (mounted on outer left forearm)
+    // Iconic elongated hexagonal Federation Tower Kite Shield.
     const shieldRig = new THREE.Group();
     shieldRig.name = 'guard-shield-rig';
     shieldRig.position.set(0.46, 0.22, 0.18);
@@ -3385,16 +3368,21 @@ function buildWeaponArm(
   const shoulderPivot = new THREE.Group();
   shoulderPivot.position.set(side * spec.shoulderX, spec.shoulderY, 0.02);
 
-  // Turret-cheek weapon trunnions for Heavy Tank (`type61`) & 6x6 Strike IFV (`stryker`)
+  // Ground vehicles carry their main weapon on the turret centreline. The
+  // M61's twin cannon is the secondary slot; the LAV's autocannon is primary.
+  // The other slot remains a compact, independently animated coaxial mount.
   if (vehicle === 'type61' || vehicle === 'stryker') {
-    const trunnion = cyl(0.24, 0.24, 0.38, m.dark, 14);
+    const mainGun = vehicle === 'type61' ? side === -1 : side === 1;
+    shoulderPivot.name = mainGun ? 'vehicle-main-gun-mount' : 'vehicle-aux-gun-mount';
+    shoulderPivot.position.x = mainGun ? 0 : (vehicle === 'type61' ? 0.86 : -0.83);
+    const trunnion = cyl(mainGun ? 0.33 : 0.2, mainGun ? 0.33 : 0.2, mainGun ? 0.76 : 0.32, m.dark, 14);
     trunnion.rotation.z = Math.PI / 2;
-    const cheekSponson = box(0.44, 0.46, 0.88, m.trim);
-    cheekSponson.position.set(side * 0.08, 0, 0.18);
-    shoulderPivot.add(trunnion, cheekSponson);
+    const housing = box(mainGun ? 0.78 : 0.36, mainGun ? 0.48 : 0.34, 0.62, m.trim);
+    housing.position.set(0, 0, 0.18);
+    shoulderPivot.add(trunnion, housing);
 
     const elbowPivot = new THREE.Group();
-    elbowPivot.position.set(side * 0.08, 0, 0.36);
+    elbowPivot.position.set(0, 0, 0.36);
     const baseForearmZ = 0.42;
     const forearm = new THREE.Group();
     forearm.position.set(0, 0, baseForearmZ);
@@ -3525,12 +3513,11 @@ function buildWeaponArm(
     thumb.rotation.z = -side * 0.3;
     forearm.add(thumb);
 
-    // The guard arm closes its fingers around a real handle instead of miming a
-    // grip in mid-air; the shield's mount jaw is anchored to this bar.
+    // The shield's rear handle is aligned to this point inside the fist.
     if (compId && componentModelKey(compId) === 'star_shield') {
-      const guardHandle = box(0.14, 0.32, 0.14, handM);
+      const guardHandle = new THREE.Object3D();
       guardHandle.name = 'guard-shield-handle';
-      guardHandle.position.set(-side * 0.02, -0.03, 0.8);
+      guardHandle.position.set(0, -0.045, 0.78);
       forearm.add(guardHandle);
     }
 
@@ -3552,7 +3539,7 @@ function buildWeaponArm(
         const fistLocal = new THREE.Vector3(0, -0.06, 0.72);
         weaponGroup.position.copy(fistLocal).sub(gripLocal);
       } else if (modelKey === 'star_shield') {
-        // Shield is pegged to the outside of the left forearm, not the fingertips.
+        // The final shield grip is aligned to the guard hand after posing.
         weaponGroup.position.set(0.05, 0, 0.05);
       } else {
         weaponGroup.position.set(0, 0.04, 0.78);
@@ -3817,64 +3804,34 @@ export function getMechRig(group: THREE.Group): MechRig | undefined {
 }
 
 /**
- * Guard shield mount.
- *
- * A forearm-mounted shield inherits every rotation between the shoulder and the
- * wrist, so a shield authored in the arm's local space ends up canted at
- * whatever angle that frame's rest pose happens to use — the RX-78's guard came
- * out 32 degrees off vertical and 39 degrees off its own facing, like a tray
- * hanging off the elbow. The mount therefore plants the rig in world terms once
- * the rest pose is posed: the shield stands upright, faces the mech's front
- * with a slight outboard cant, and hangs a little below the forearm.
+ * Align the shield's rear handle to the guard fist in the finished rest pose.
+ * The shield remains a child of the forearm, so animation and recoil carry
+ * both together without the handle drifting out of the hand.
  */
-const GUARD_YAW = 0.2;    // face turned outboard, so a front view still reads as a shield
-const GUARD_PITCH = 0.05; // top tipped forward, the way a raised guard sits
-const GUARD_SCALE = 0.86; // a tower shield this size reads as carried, not dragged
-/** Where the shield hangs, measured from the forearm origin in world axes. */
-const GUARD_OFFSET = new THREE.Vector3(0.8, -0.48, 0.02);
-
 function mountGuardShield(rig: MechRig) {
   const shield = rig.root.getObjectByName('guard-shield-rig');
-  const jaw = shield?.getObjectByName('shield-forearm-mount');
+  const grip = shield?.getObjectByName('shield-grip-bar');
+  const arm = rig.secondaryArm.forearm;
+  const hand = arm.getObjectByName('guard-shield-handle');
   const parent = shield?.parent;
-  if (!shield || !jaw || !parent) return;
+  if (!shield || !grip || !hand || !parent) return;
 
   rig.root.updateMatrixWorld(true);
-
-  // The mount is authored for the mech's left arm; mirror it when the shield
-  // rides on the right one.
-  const forearm = rig.secondaryArm?.forearm;
-  if (!forearm) return;
-  const forearmPos = new THREE.Vector3();
-  forearm.getWorldPosition(forearmPos);
+  const forearmPos = arm.getWorldPosition(new THREE.Vector3());
   const outboard = forearmPos.x < 0 ? -1 : 1;
-
-  // Orientation: express the wanted pose in world space, then convert it into
-  // the arm frame the shield actually hangs from.
   const wanted = new THREE.Quaternion().setFromEuler(
-    new THREE.Euler(GUARD_PITCH, GUARD_YAW * outboard, 0, 'YXZ'),
+    new THREE.Euler(0.05, 0.14 * outboard, 0, 'YXZ'),
   );
-  const parentWorld = new THREE.Quaternion();
-  parent.getWorldQuaternion(parentWorld);
+  const parentWorld = parent.getWorldQuaternion(new THREE.Quaternion());
   shield.quaternion.copy(parentWorld.invert().multiply(wanted));
-  shield.scale.setScalar(GUARD_SCALE);
-  shield.updateMatrixWorld(true);
+  shield.scale.setScalar(0.86);
+  rig.root.updateMatrixWorld(true);
 
-  // Position: hang the guard off the elbow end of the forearm and let the clamp
-  // jaw land on the arm's outer face, so the arm stays visible and nothing
-  // pokes through the plate.
-  const anchor = forearmPos.clone();
-  anchor.x += GUARD_OFFSET.x * outboard;
-  anchor.y += GUARD_OFFSET.y;
-  anchor.z += GUARD_OFFSET.z;
-  shield.position.copy(parent.worldToLocal(anchor));
-
-  // Keep only the half of the mount that reaches toward the carrying arm.
-  shield.traverse((part) => {
-    const mountSide = part.userData?.mountSide;
-    if (typeof mountSide === 'number') part.visible = mountSide === -outboard;
-  });
-
+  const gripWorld = grip.getWorldPosition(new THREE.Vector3());
+  const handWorld = hand.getWorldPosition(new THREE.Vector3());
+  const originWorld = shield.getWorldPosition(new THREE.Vector3());
+  originWorld.add(handWorld.sub(gripWorld));
+  shield.position.copy(parent.worldToLocal(originWorld));
   rig.root.updateMatrixWorld(true);
 }
 

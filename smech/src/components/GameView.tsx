@@ -248,6 +248,12 @@ export default function GameView({
           threat: initialThreat.current,
           startHullMul: initialHullMul.current,
           squadCallins: Boolean(campaignMission),
+          onSimulationTick: campaignMission ? (dt, x, z) => {
+            const engine = campaignEngineRef.current;
+            if (!engine) return;
+            engine.update(dt, x, z, 1);
+            worldManagerRef.current?.update(dt, x, z, engine.extractionReady, engine.currentStage, engine.objectives);
+          } : undefined,
           onEnemyKilled: (e) => {
             campaignEngineRef.current?.onEnemyKilled(e.kind, e.pos, e.boss);
           },
@@ -311,21 +317,12 @@ export default function GameView({
             }
 
             if (engine && g) {
-              const hpRatio = nextHud.maxHp > 0 ? nextHud.hp / nextHud.maxHp : 1;
-              engine.update(0.05, g.playerPos.x, g.playerPos.z, hpRatio);
               if (engine.extractionReady !== extractionReadyRef.current) {
                 extractionReadyRef.current = engine.extractionReady;
                 setExtractionReady(engine.extractionReady);
               }
 
               if (worldManagerRef.current) {
-                worldManagerRef.current.update(
-                  0.05,
-                  g.playerPos.x,
-                  g.playerPos.z,
-                  engine.extractionReady,
-                );
-
                 if (now - lastWaypointUpdateRef.current > 200) {
                   lastWaypointUpdateRef.current = now;
                   const wps = worldManagerRef.current.getWaypoints(
@@ -353,8 +350,8 @@ export default function GameView({
         (window as unknown as { __steelGame?: Game }).__steelGame = g;
         if (campaignMission) {
           worldManagerRef.current = new CampaignWorldManager(g.worldScene, campaignMission, audio, {
-            onInstallationDestroyed: (_id, name, x, z) => {
-              campaignEngineRef.current?.onInstallationDestroyed(name, { x, z });
+            onInstallationDestroyed: (id) => {
+              campaignEngineRef.current?.onInstallationDestroyed(id);
             },
           });
           const initialSpawns = campaignEngineRef.current?.getSpawnsForStage(1) || [];
@@ -433,6 +430,7 @@ export default function GameView({
           stage={campaignStage}
           transmission={activeTransmission}
           extractionReady={extractionReady}
+          playerPosition={hud?.alive && game ? game.playerPos : undefined}
           missionTitle={campaignMission.title}
           operationName={campaignMission.operationName}
         />

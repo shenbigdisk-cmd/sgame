@@ -29,6 +29,8 @@ const THREAT_FRAMING: Record<EnemyKind, { dist: number; lookY: number; hoverY?: 
 
 export default function ThreatViewer({ kind, name, role }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const [bossMode, setBossMode] = useState(false);
   const [patrol, setPatrol] = useState(true);
   const [autoSpin, setAutoSpin] = useState(true);
@@ -78,9 +80,22 @@ export default function ThreatViewer({ kind, name, role }: Props) {
     walkPhase: 0,
   });
 
+  // Renderer creation probes an external browser capability; show an explicit
+  // fallback if that probe or the graphics context fails.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || typeof WebGLRenderingContext === 'undefined') return;
+    // React StrictMode replays effects on the same canvas; don't lose the
+    // context between cleanup and its immediate replacement renderer.
+    if (releaseTimerRef.current !== null) {
+      clearTimeout(releaseTimerRef.current);
+      releaseTimerRef.current = null;
+    }
+    if (!canvas) return;
+    if (typeof WebGLRenderingContext === 'undefined') {
+      setUnavailable(true);
+      return;
+    }
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -91,8 +106,17 @@ export default function ThreatViewer({ kind, name, role }: Props) {
         powerPreference: 'high-performance',
       });
     } catch {
+      setUnavailable(true);
       return;
     }
+    setUnavailable(false);
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      setUnavailable(true);
+    };
+    const onContextRestored = () => setUnavailable(false);
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
@@ -104,7 +128,7 @@ export default function ThreatViewer({ kind, name, role }: Props) {
     const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 140);
 
     // Studio PMREM environment map for crisp metallic reflections on hostile armor
-    let envTex: THREE.Texture | null = null;
+    let envTarget: THREE.WebGLRenderTarget | null = null;
     try {
       const pmrem = new THREE.PMREMGenerator(renderer);
       const envScene = new THREE.Scene();
@@ -118,8 +142,8 @@ export default function ThreatViewer({ kind, name, role }: Props) {
       rimStrip.position.set(-7, 7, -6);
       rimStrip.lookAt(0, 2.5, 0);
       envScene.add(rimStrip);
-      envTex = pmrem.fromScene(envScene, 0.035).texture;
-      scene.environment = envTex;
+      envTarget = pmrem.fromScene(envScene, 0.035);
+      scene.environment = envTarget.texture;
       scene.environmentIntensity = 0.85;
       stripGeo.dispose();
       (keyStrip.material as THREE.Material).dispose();
@@ -273,16 +297,25 @@ export default function ThreatViewer({ kind, name, role }: Props) {
       (deck.material as THREE.Material).dispose();
       outerRing.geometry.dispose();
       ringMat.dispose();
-      envTex?.dispose();
+      grid.geometry.dispose();
+      const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
+      gridMaterials.forEach((material) => material.dispose());
+      envTarget?.dispose();
       // `dispose()` frees the render lists but not the WebGL context itself:
       // browsers cap live contexts (~16), and this preview screen is mounted
       // every time the bay is opened, so the old context has to be released
       // explicitly or it eventually evicts the game's own context.
-      renderer.forceContextLoss();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       renderer.dispose();
+      releaseTimerRef.current = setTimeout(() => {
+        renderer.forceContextLoss();
+        releaseTimerRef.current = null;
+      }, 0);
       sceneRef.current = null;
     };
   }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     const ctx = sceneRef.current;
@@ -375,7 +408,14 @@ export default function ThreatViewer({ kind, name, role }: Props) {
         className="op-threat-canvas"
         aria-label={`3D reconnaissance feed of ${name}`}
         role="img"
+        style={unavailable ? { visibility: 'hidden' } : undefined}
       />
+      {unavailable && (
+        <div className="op-threat-unavailable" role="status">
+          <strong>3D RECON FEED UNAVAILABLE</strong>
+          <span>Enemy dossiers remain available below.</span>
+        </div>
+      )}
       <div className="op-threat-hud-tl">
         <span className="op-threat-tag">
           <i /> RECON HOLOTABLE // {bossMode ? 'WARLORD DREADNOUGHT' : 'STANDARD HOSTILE'}
@@ -383,7 +423,7 @@ export default function ThreatViewer({ kind, name, role }: Props) {
         <h4>{bossMode ? `WARLORD ${name.toUpperCase()}` : name}</h4>
         <small>{role}</small>
       </div>
-      <div className="op-threat-controls" aria-label="Threat holotable controls">
+      {!unavailable && <div className="op-threat-controls" aria-label="Threat holotable controls">
         <button
           type="button"
           className={bossMode ? 'is-boss-active' : undefined}
@@ -408,11 +448,11 @@ export default function ThreatViewer({ kind, name, role }: Props) {
         >
           SPIN
         </button>
-      </div>
-      <div className="op-threat-caption">
+      </div>}
+      {!unavailable && <div className="op-threat-caption">
         <span>SELECT ANY THREAT DOSSIER CARD BELOW TO INSPECT CHASSIS</span>
         <em>DRAG TO ORBIT · SCROLL TO ZOOM</em>
-      </div>
+      </div>}
     </div>
   );
 }
