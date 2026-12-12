@@ -396,7 +396,7 @@ class App {
     const service = g.service;
     $('service').hidden = !service;
     if (service) text('service-text', service.label);
-    if (nearby) text('action-text', c ? (CAR[c.model].twoWheels ? 'Dismount' : 'Get out') : `${CAR[nearby.model].twoWheels ? 'Ride' : 'Enter'} ${CAR[nearby.model].name}`);
+    if (nearby) text('action-text', c ? (CAR[c.model].twoWheels ? 'Dismount' : 'Get out') : `${nearby.rider === 'npc' ? 'Hijack' : CAR[nearby.model].twoWheels ? 'Ride' : 'Enter'} ${CAR[nearby.model].name}`);
     $('message').hidden = !g.message;
     if (g.message) {
       $('message').className = `plate ${g.message.color}`;

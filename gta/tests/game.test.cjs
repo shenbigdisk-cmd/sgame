@@ -137,7 +137,7 @@ test('a moving car can be taken, then outrun the pursuit without respawning', ()
   const g = new Game(city);
   // Start on a clear eastbound stretch so this tests evasion, not a head-on arrest.
   g.minutes = 12 * 60; // No rush-hour slowdown in this escape scenario.
-  const c = g.cars.find(o => o.id === 'traffic98');
+  const c = g.cars.find(o => o.id === 'traffic146');
   assert.ok(c && c.traffic && c.a === 0);
   Object.assign(g.player, { x: c.x, y: c.y + 19 });
   g.interact();
@@ -427,7 +427,7 @@ test('high wanted levels can create a temporary physical roadblock', () => {
 
 test('bicycles and motorcycles can be ridden, saved, and dismounted', () => {
   for (const model of ['bicycle','motorcycle']) {
-    let g=new Game(city), ride=g.cars.find(c=>c.model===model);
+    let g=new Game(city), ride=g.cars.find(c=>c.model===model && c.shared);
     assert.ok(ride, `${model} must be available in the city`);
     g.cars=g.cars.filter(c=>c===ride || !c.traffic);
     Object.assign(g.player,{x:ride.x,y:ride.y+17});
@@ -444,7 +444,7 @@ test('bicycles and motorcycles can be ridden, saved, and dismounted', () => {
 });
 
 test('bike deliveries receive a bonus and new rides have distinct models', () => {
-  const g=new Game(city), bike=g.cars.find(c=>c.model==='bicycle');
+  const g=new Game(city), bike=g.cars.find(c=>c.model==='bicycle' && c.shared);
   Object.assign(g.player,{x:bike.x,y:bike.y+17}); g.interact();
   g.sideJob={to:9,title:'Coffee run',text:'Deliver coffee',time:50,reward:450};
   Object.assign(bike,{x:city.taxiStops[9].x,y:city.taxiStops[9].y,speed:0});g.followCar();
@@ -463,5 +463,61 @@ test('waterfront road closures remain blocked while bridge routes remain open', 
     if (city.bridgeXs.some(x=>Math.abs(x-p.x)<70)) continue;
     const bank=city.riverBanks[Math.round(p.x)];
     if (bank) assert.ok(Math.min(Math.abs(p.y-bank[0]),Math.abs(p.y-bank[1]))>40);
+  }
+});
+
+test('traffic turns around at a dead end and then faces the direction it travels', () => {
+  const g = new Game(city);
+  const car = g.cars.find(c => c.traffic);
+  // The east end of City Road has only a westbound exit.
+  const i=8, j=7, x=city.xs[i], y=city.ys[j];
+  Object.assign(car, {x:x-40, y:y-22, a:0, speed:45,
+    traffic:{i,j,d:0,cruise:45,wait:0}});
+  g.traffic.cars=[car]; g.traffic.trams=[];
+  g.traffic.next(car.traffic,car,x,y);
+  assert.equal(car.traffic.d,2);
+  assert.ok(car.traffic.bend);
+  for(let n=0;n<300 && car.traffic.bend;n++) g.traffic.move(car,n/60,1/60);
+  assert.equal(car.traffic.bend,null,'U-turn must finish');
+  assert.ok(Math.abs(Math.atan2(Math.sin(car.a-Math.PI),Math.cos(car.a-Math.PI)))<0.01,
+    'car should face west at the end of the turn');
+  const previous=car.x;
+  for(let n=0;n<15;n++) g.traffic.move(car,n/60,1/60);
+  assert.ok(car.x<previous,'car should move west');
+  assert.ok(Math.abs(Math.atan2(Math.sin(car.a-Math.PI),Math.cos(car.a-Math.PI)))<0.01,
+    'car must not slide sideways after turning');
+});
+
+test('moving cyclists and motorcyclists can be hijacked', () => {
+  for(const model of ['bicycle','motorcycle']) {
+    const g=new Game(city), bike=g.cars.find(c=>c.model===model && c.traffic && c.rider==='npc');
+    assert.ok(bike, `traffic includes a rider on a ${model}`);
+    g.cars=[bike];g.traffic.cars=g.cars;g.traffic.trams=[];
+    const initial={x:bike.x,y:bike.y};
+    for(let n=0;n<60;n++)g.traffic.move(bike,n/60,1/60);
+    assert.ok(Math.hypot(bike.x-initial.x,bike.y-initial.y)>5, 'rider travels on the street');
+    Object.assign(g.player,{x:bike.x,y:bike.y+15});
+    const people=g.traffic.people.length;
+    g.interact();
+    assert.equal(g.car,bike);assert.equal(bike.traffic,null);assert.equal(bike.rider,true);
+    assert.equal(g.heat,1,'hijacking attracts police');
+    assert.equal(g.traffic.people.length,people+1,'former rider is left on foot');
+  }
+});
+
+test('traffic uses river-safe lanes and turning paths', () => {
+  const g=new Game(city), t=g.traffic;
+  assert.equal(t.laneAllowed(0,7,3),false,'a lane crossing the river must be rejected');
+  for(let frame=0;frame<1800;frame++) {
+    for(const car of g.cars) {
+      if(!car.traffic || car.removeTraffic) continue;
+      t.move(car,frame/60,1/60);
+      assert.ok(!city.inRiver(car.x,car.y,10), `${car.id} must stay out of the river`);
+      if (!car.traffic.bend && !car.removeTraffic) {
+        const difference=car.a-car.traffic.d*Math.PI/2;
+        assert.ok(Math.abs(Math.atan2(Math.sin(difference),Math.cos(difference)))<0.01,
+          `${car.id} must face along its lane`);
+      }
+    }
   }
 });
